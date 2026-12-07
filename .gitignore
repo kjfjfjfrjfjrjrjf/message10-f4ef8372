@@ -31,3 +31,12 @@ coverage
 *.njsproj
 *.sln
 *.sw?
+
+# Environment values stay local; commit only the template.
+.env
+.env.*
+!.env.example
+
+# Version manager temporary/lock files
+.version-build.lock
+*.version-tmp

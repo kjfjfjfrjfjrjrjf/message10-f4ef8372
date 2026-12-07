@@ -1,3 +1,5 @@
+export { APP_VERSION } from "./app-version";
+
 export type ReleaseNote = {
   version: string;
   date: string;
@@ -20,6 +22,31 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "2.2.23",
+    date: "2026-12-07",
+    title: "自動バージョン管理と開発基盤を整備しました",
+    items: [
+      "通常ビルドの成功ごとにパッチバージョンを1つ増やします。",
+      "ヘッダーと設定画面に現在のバージョンを表示します。",
+      "同一ビルドの二重更新を防ぎ、失敗時は元のバージョンへ戻します。",
+      "GitHubでの検証とコミット規約を整備し、既存機能とデータベースを維持します。",
+    ],
+    details: [
+      {
+        text: "ビルド番号はversion.jsonから統一して読み込みます。",
+        category: "新機能",
+        usage: "設定の「アプリについて」で現在のバージョンを確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "再ビルドだけでは機能更新のお知らせを再表示しません。",
+        category: "改善",
+        usage: "新しい機能の更新履歴が追加されたときに、新着のお知らせが表示されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
   {
     version: "2.2.22",
     date: "2026-12-07",
@@ -531,7 +558,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
   },
 ];
 
-export const APP_VERSION = RELEASE_NOTES[0]?.version ?? "0.0.0";
+export const LATEST_RELEASE_VERSION = RELEASE_NOTES[0]?.version ?? "0.0.0";
 
 export function detectDeviceKind(userAgent = "", maxTouchPoints = 0): DeviceKind {
   if (/iPad/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1))
@@ -541,6 +568,6 @@ export function detectDeviceKind(userAgent = "", maxTouchPoints = 0): DeviceKind
   return "desktop";
 }
 
-export function releaseSeenKey(device: DeviceKind, version = APP_VERSION) {
+export function releaseSeenKey(device: DeviceKind, version = LATEST_RELEASE_VERSION) {
   return `soratalk:release-seen:${device}:${version}`;
 }

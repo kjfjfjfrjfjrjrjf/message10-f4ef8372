@@ -22,6 +22,7 @@ import { NotificationHistoryPanel } from "@/components/NotificationHistoryPanel"
 import { SessionManagementPanel } from "@/components/SessionManagementPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher } from "@/components/AccountSwitcher";
+import { AppVersion } from "@/components/AppVersion";
 import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
@@ -135,6 +136,7 @@ function SettingsPage() {
         <h2 className="font-bold">表示（ライト／ダーク）</h2>
         <ThemeToggle />
       </section>
+      <AppVersion />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">
           <KeyRound className="h-4 w-4" />

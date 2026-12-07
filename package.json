@@ -3,10 +3,20 @@
   "private": true,
   "sideEffects": false,
   "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "build:dev": "vite build --mode development",
+    "build": "node scripts/build.mjs",
+    "build:dev": "node scripts/build.mjs --mode development",
+    "build:check": "node scripts/build.mjs --no-bump",
+    "typecheck": "tsc --noEmit",
+    "version:show": "node scripts/version.mjs",
+    "version:patch": "node scripts/version.mjs patch",
+    "version:minor": "node scripts/version.mjs minor",
+    "test:version": "node --test scripts/version.test.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",

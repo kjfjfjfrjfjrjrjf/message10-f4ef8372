@@ -176,7 +176,7 @@ export function UpdateNotice() {
     const categoryMatch =
       selectedCategories.length === 0 ||
       details.some((detail) => selectedCategories.includes(detail.category));
-    const newMatch = !newOnly || release.version === APP_VERSION;
+    const newMatch = !newOnly || release.version === latest.version;
     const importantMatch = !importantOnly || details.some((detail) => detail.important);
     return categoryMatch && newMatch && importantMatch;
   };
@@ -227,7 +227,7 @@ export function UpdateNotice() {
               <Sparkles className="h-4 w-4" />
               そらトーク更新のお知らせ
             </div>
-            <h2 className="mt-1 text-xl font-black">v{APP_VERSION}の更新内容</h2>
+            <h2 className="mt-1 text-xl font-black">v{latest.version}の更新内容</h2>
             <p className="mt-1 text-xs text-white/80">
               {deviceName[device]}向け・{formatDate(latest.date)}更新
             </p>

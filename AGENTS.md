@@ -49,3 +49,13 @@ use the editor.
 - Account deletion: settings → `deleteMyAccount` → `deleteAccountAs` (src/lib/account.server.ts) runs the service-only `delete_account_data` SQL function, removes stored files, then deletes the sign-in; it refuses the only admin. A new table holding user ids must be added to that SQL function. Why: app tables have no foreign keys to accounts, so nothing is removed automatically.
 - Voice messages: in-browser Whisper + extractive summary (src/lib/voice-summary.ts), cached in localStorage. Why: stay free.
 - Group weekly summaries: on-device extractive (src/lib/weekly-summary.ts). Why: stay free.
+
+## このプロジェクトの開発ルール
+
+既存の基本構造と画面デザインを維持する。機能単位の変更は`feat: 機能の説明`、不具合修正は`fix: 修正の説明`、開発基盤は`chore:`など、内容が伝わるコミットに分ける。ひと区切りごとに必要な検証を行い、コミット・プッシュできる状態を維持する。GitHub反映先は`kjfjfjfrjfjrjrjf/message10-f4ef8372`の`main`。公開済み履歴を変更する操作や強制プッシュは禁止。
+
+アプリの表示用バージョンは`version.json`を唯一の正とする。通常の更新ビルドには`pnpm build`または`pnpm build:dev`を使い、成功ごとにパッチ番号を1つ上げる。直接`vite build`を呼び出して自動更新を回避しない。検証だけは`pnpm build:check`で番号を保持する。更新された`version.json`も変更とともにコミットする。
+
+機能の説明は`src/lib/release-notes.ts`に追加する。ビルド番号と機能更新の番号は独立しているため、再ビルドだけで説明や既読状態を書き換えない。アプリの表示は`src/lib/app-version.ts`経由で統一する。
+
+秘密情報やサービスロール鍵はGitに追加せず、`VITE_*`に設定しない。`.env.example`は値のないテンプレートとして扱う。詳しい手順は`docs/development.md`を参照する。

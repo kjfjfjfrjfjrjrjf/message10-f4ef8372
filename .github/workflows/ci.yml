@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  pull-request:
+    name: PR verification (no version bump)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test version contract
+        run: pnpm test:version
+
+      - name: Test application
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Verify build without a version bump
+        run: pnpm build:check
+
+      - name: Inspect build output
+        run: |
+          test -d .output/public
+          test -d .output/server
+
+  main:
+    name: Main verification and version persistence
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      !contains(github.event.head_commit.message, '[skip ci]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout the triggering commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.25.0
+          run_install: false
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test version contract
+        run: pnpm test:version
+
+      - name: Test application
+        run: pnpm test
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build once and persist only version.json
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          assert_main_unchanged() {
+            local remote_sha
+            if ! remote_sha="$(git ls-remote --exit-code origin refs/heads/main | cut -f1)"; then
+              echo "::error::Cannot read remote main. Aborting without persisting a version."
+              exit 1
+            fi
+            if [[ "$remote_sha" != "$GITHUB_SHA" ]]; then
+              echo "::error::Remote main differs from checked-out GITHUB_SHA ($GITHUB_SHA -> $remote_sha). Aborting outdated build; no merge or force push will be performed."
+              exit 1
+            fi
+          }
+
+          # Do not build an outdated main commit.
+          assert_main_unchanged
+          pnpm build
+          test -d .output/public
+          test -d .output/server
+
+          # Recheck after the full build, before creating a durable version commit.
+          assert_main_unchanged
+          if git diff --quiet -- version.json; then
+            echo "::error::The normal build did not update version.json. Refusing an empty version commit."
+            exit 1
+          fi
+
+          version="$(node -p "JSON.parse(require('node:fs').readFileSync('version.json', 'utf8')).version")"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- version.json
+          git commit --only -m "chore: bump app version to v${version} [skip ci]" -- version.json
+
+          # A final check plus a non-force push prevents racing writers from overwriting main.
+          assert_main_unchanged
+          if ! git push origin HEAD:refs/heads/main; then
+            echo "::error::Version push rejected. Check whether main advanced, GITHUB_TOKEN write permission is allowed, or branch protection rejected the commit. No force push was used."
+            exit 1
+          fi

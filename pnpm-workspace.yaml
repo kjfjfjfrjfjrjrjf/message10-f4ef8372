@@ -1,0 +1,10 @@
+# 固定したpnpm 11で必要なネイティブビルドのみを許可する。
+allowBuilds:
+  esbuild: true
+  sharp: true
+  onnxruntime-node: true
+  workerd: true
+  "@parcel/watcher": true
+  protobufjs: true
+  msgpackr-extract: true
+  unrs-resolver: true
