@@ -73,8 +73,8 @@ function ChatsPage() {
   }
 
   return (
-    <div className="grid h-[calc(var(--app-h,100dvh)-7.75rem)] gap-3 kb:h-[calc(var(--app-h,100dvh)-0.5rem)] md:grid-cols-[260px_1fr]">
-      <aside className={`flex flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}>
+    <div className="grid h-full min-h-0 gap-3 md:grid-cols-[260px_1fr]">
+      <aside className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}>
         <div className="relative mb-2 px-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で検索" aria-label="フレンド・グループを名前で検索" className="rounded-full pl-9" />
@@ -125,7 +125,7 @@ function ChatsPage() {
           ))}
         </ul>
       </aside>
-      <section className={`flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${open ? "flex" : "hidden md:flex"}`}>
+      <section className={`flex min-h-0 flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${open ? "flex" : "hidden md:flex"}`}>
         {selGroup && me.data ? (
           <GroupConversation key={selGroup.id} me={me.data} group={selGroup} friends={friends.data ?? []} onBack={closeAll} onLeft={closeAll} />
         ) : sel && me.data ? (

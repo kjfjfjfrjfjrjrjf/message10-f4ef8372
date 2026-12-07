@@ -163,6 +163,19 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
+
+  /*
+   * The signed-in app is a fixed frame the size of the visible viewport, so the
+   * page itself must never scroll (iPad Safari otherwise scrolls the body when
+   * the keyboard opens and pushes the chat out of view). Public pages are not
+   * marked and keep their normal scrolling.
+   */
+  html[data-app="shell"],
+  html[data-app="shell"] body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
 }
 
 @utility bg-sky { background-image: var(--gradient-sky); }

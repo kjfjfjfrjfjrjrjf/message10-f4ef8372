@@ -150,22 +150,67 @@ export function AppShell({ children }: { children: ReactNode }) {
     return () => { stop(); clearInterval(beat); clearTimeout(refresh); setOnline([]); supabase.removeChannel(ch); };
   }, [userId, qc]);
 
-  // Keyboard: follow the visible screen height so the message box stays above the keyboard.
+  // The signed-in app is a fixed frame, so lock the page behind it. Public
+  // pages (login, landing, reset) are outside this shell and still scroll.
+  useEffect(() => {
+    document.documentElement.dataset["app"] = "shell";
+    return () => { delete document.documentElement.dataset["app"]; };
+  }, []);
+
+  // Keyboard: keep the whole app inside the visible area. iPadOS can resize
+  // window.innerHeight together with the keyboard, so the comparison base is
+  // the tallest viewport seen while no text field is focused, not innerHeight.
   useEffect(() => {
     const vv = window.visualViewport;
     const root = document.documentElement;
+    let baseline = Math.round(Math.max(vv?.height ?? 0, window.innerHeight));
+    let baselineWidth = window.innerWidth;
+    let frame = 0;
+    const isTyping = () => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el) return false;
+      if (el.isContentEditable) return true;
+      if (el.tagName !== "TEXTAREA" && el.tagName !== "INPUT") return false;
+      return !["button", "submit", "checkbox", "radio", "range", "color", "file", "reset"].includes((el as HTMLInputElement).type);
+    };
     const update = () => {
-      const h = vv?.height ?? window.innerHeight;
+      frame = 0;
+      const h = Math.round(vv?.height ?? window.innerHeight);
+      const top = Math.round(vv?.offsetTop ?? 0);
+      const typing = isTyping();
+      // A width change is a window resize or a rotation, not the keyboard:
+      // learn the new normal height so a desktop resize cannot look like one.
+      if (!typing && window.innerWidth !== baselineWidth) { baseline = h; baselineWidth = window.innerWidth; }
+      const open = typing && baseline - h > 120;
+      if (!open) baseline = Math.max(baseline, h);
       root.style.setProperty("--app-h", `${h}px`);
-      const typing = document.activeElement instanceof HTMLTextAreaElement || document.activeElement instanceof HTMLInputElement;
-      const open = typing && window.innerHeight - h > 120;
+      root.style.setProperty("--app-top", `${top}px`);
       if (open) root.dataset["keyboard"] = "open"; else delete root.dataset["keyboard"];
       if (open) window.scrollTo(0, 0);
     };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    // Rotation changes the normal height; re-learn it once the rotation settles.
+    const rotated = () => setTimeout(() => {
+      if (!isTyping()) { baseline = Math.round(Math.max(vv?.height ?? 0, window.innerHeight)); baselineWidth = window.innerWidth; }
+      schedule();
+    }, 350);
     update();
-    vv?.addEventListener("resize", update); window.addEventListener("resize", update);
-    document.addEventListener("focusin", update); const later = () => setTimeout(update, 100); document.addEventListener("focusout", later);
-    return () => { vv?.removeEventListener("resize", update); window.removeEventListener("resize", update); document.removeEventListener("focusin", update); document.removeEventListener("focusout", later); root.style.removeProperty("--app-h"); delete root.dataset["keyboard"]; };
+    vv?.addEventListener("resize", schedule);
+    vv?.addEventListener("scroll", schedule);
+    window.addEventListener("resize", schedule);
+    window.addEventListener("orientationchange", rotated);
+    document.addEventListener("focusin", schedule);
+    document.addEventListener("focusout", schedule);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      vv?.removeEventListener("resize", schedule);
+      vv?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("orientationchange", rotated);
+      document.removeEventListener("focusin", schedule);
+      document.removeEventListener("focusout", schedule);
+      root.style.removeProperty("--app-h"); root.style.removeProperty("--app-top"); delete root.dataset["keyboard"];
+    };
   }, []);
 
   const { data: pending = 0 } = useQuery({
@@ -192,16 +237,19 @@ export function AppShell({ children }: { children: ReactNode }) {
     <span aria-label={label} className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold text-destructive-foreground">{n > 99 ? "99+" : n}</span>
   );
   return (
-    <div className="flex min-h-[var(--app-h,100dvh)] flex-col bg-sky">
-      <header className="sticky top-0 z-10 border-b kb:hidden bg-card/80 backdrop-blur">
+    <div
+      className="fixed inset-x-0 flex flex-col overflow-hidden bg-sky"
+      style={{ height: "var(--app-h, 100dvh)", top: "var(--app-top, 0px)" }}
+    >
+      <header className="z-10 shrink-0 border-b kb:hidden bg-card/80 backdrop-blur">
         <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-2">
           <Link to="/chats" search={{}} className="flex items-center gap-2 text-lg font-extrabold text-primary">
             <Cloud className="h-6 w-6" /> そらトーク
           </Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-screen-2xl flex-1 p-2 pb-[4.75rem] sm:p-3 sm:pb-[4.75rem] kb:p-1 kb:pb-1">{children}</main>
-      <nav aria-label="メインメニュー" className="fixed inset-x-0 bottom-0 z-20 border-t kb:hidden bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <main className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col overflow-y-auto p-2 sm:p-3 kb:p-1">{children}</main>
+      <nav aria-label="メインメニュー" className="z-20 shrink-0 border-t kb:hidden bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-xl">
           <Link to="/friends" className={tab} activeProps={active}>
             <span className="relative"><Users className="h-6 w-6" />{dot(pending, `未対応の申請 ${pending}件`)}</span>友だち

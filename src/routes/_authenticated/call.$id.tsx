@@ -139,7 +139,7 @@ function CallPage() {
 
   const list = Object.values(peers);
   if (access !== "ok") return (
-    <div className="flex h-[calc(var(--app-h,100dvh)-10rem)] items-center justify-center rounded-3xl bg-stage p-4 text-stage-foreground">
+    <div className="flex h-full items-center justify-center rounded-3xl bg-stage p-4 text-stage-foreground">
       {access === "passcode" ? (
         <form onSubmit={submitPw} className="w-full max-w-sm space-y-3 rounded-3xl bg-card p-6 text-card-foreground">
           <h1 className="text-lg font-bold">会議のパスワード</h1>
@@ -155,7 +155,7 @@ function CallPage() {
   );
   const tiles = list.length + 1;
   return (
-    <div className="flex h-[calc(var(--app-h,100dvh)-10rem)] min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
       <p className="mb-2 shrink-0 text-sm opacity-80">{list.length === 0 ? "相手の参加を待っています…" : `${tiles}人が参加中`}</p>
       <div className={`grid min-h-0 flex-1 auto-rows-fr gap-2 sm:gap-3 ${tiles >= 4 ? "grid-cols-2 md:grid-cols-3" : tiles >= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}>
         <Tile name="あなた" userId={myId} avatar={myId ? faces[myId]?.avatar ?? null : null} initial={myId ? faces[myId]?.name : undefined}>{kind === "video" && cam && <video ref={localRef} autoPlay playsInline muted className="h-full w-full -scale-x-100 object-cover" />}</Tile>
