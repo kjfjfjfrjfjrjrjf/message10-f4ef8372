@@ -5,6 +5,7 @@ import {
   STICKER_CATALOG_SIZE,
   StickerMessage,
   StickerPicker,
+  stickerIdFromBody,
 } from "@/components/StickerKit";
 
 afterEach(() => {
@@ -12,33 +13,33 @@ afterEach(() => {
 });
 
 describe("built-in stickers", () => {
-  it("provides exactly 20,000 searchable sticker combinations", () => {
-    expect(STICKER_CATALOG_SIZE).toBe(20_000);
+  it("provides exactly 1,000 searchable individual sticker illustrations", () => {
+    expect(STICKER_CATALOG_SIZE).toBe(1_000);
   });
 
-  it("renders original SVG artwork and animates the legacy sticker IDs", () => {
+  it("renders standalone SVG assets and animates the legacy sticker IDs", () => {
     const { rerender } = render(<StickerMessage id="heart" />);
     const heart = screen.getByRole("img", { name: "ありがとう" });
     expect(heart).toHaveClass("sticker-pulse");
-    expect(heart.querySelector('svg[data-sticker-artwork="original-svg"]')).toBeInTheDocument();
+    expect(heart).toHaveAttribute("data-sticker-id", "hand-0002");
+    expect(heart.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringContaining("/stickers/handdrawn/0002.svg"),
+    );
     expect(heart).not.toHaveTextContent("💖");
 
     rerender(<StickerMessage id="hello" />);
     expect(screen.getByRole("img", { name: "こんにちは" })).toHaveClass("sticker-wiggle");
   });
 
-  it("renders a distinct deterministic illustration for each generated sticker ID", () => {
+  it("keeps earlier 20,000-combination IDs readable through stable aliases", () => {
     const { rerender } = render(<StickerMessage id="v-0-0-0" />);
-    const first = screen.getByRole("img").querySelector("svg");
-    expect(first).toHaveAttribute("data-character-index", "0");
-    expect(first).toHaveAttribute("data-mood-index", "0");
-    expect(first).toHaveAttribute("data-theme-index", "0");
-    const firstCharacterIndex = first?.getAttribute("data-character-index");
+    expect(screen.getByRole("img")).toHaveAttribute("data-sticker-id", "hand-0001");
+    expect(stickerIdFromBody("[[soratalk-sticker:v-0-0-0]]")).toBe("v-0-0-0");
 
-    rerender(<StickerMessage id="v-1-0-0" />);
-    const second = screen.getByRole("img").querySelector("svg");
-    expect(second).toHaveAttribute("data-character-index", "1");
-    expect(second?.getAttribute("data-character-index")).not.toBe(firstCharacterIndex);
+    rerender(<StickerMessage id="v-39-19-24" />);
+    expect(screen.getByRole("img")).toHaveAttribute("data-sticker-id");
+    expect(stickerIdFromBody("[[soratalk-sticker:v-39-19-24]]")).toBe("v-39-19-24");
   });
 
   it("offers at least eight stickers and sends the stable token when one is picked", () => {
@@ -47,10 +48,10 @@ describe("built-in stickers", () => {
     const options = screen.getAllByRole("button", { name: /^スタンプ:/ });
 
     expect(options.length).toBeGreaterThanOrEqual(8);
-    fireEvent.click(screen.getByRole("button", { name: "スタンプ: こんにちは" }));
+    fireEvent.click(screen.getByRole("button", { name: "スタンプ: こんにちは ねこ・手描き 0001" }));
     expect(onPick).toHaveBeenCalledOnce();
-    expect(onPick).toHaveBeenCalledWith("[[soratalk-sticker:hello]]");
-    expect(createStickerToken("hello")).toBe("[[soratalk-sticker:hello]]");
+    expect(onPick).toHaveBeenCalledWith("[[soratalk-sticker:hand-0001]]");
+    expect(createStickerToken("hand-0001")).toBe("[[soratalk-sticker:hand-0001]]");
   });
 
   it("disables all picker options when disabled", () => {

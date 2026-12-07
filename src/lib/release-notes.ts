@@ -23,6 +23,32 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.3",
+    date: "2026-12-07",
+    title: "個別イラストのアニメーションスタンプを1,000種類に整理しました",
+    items: [
+      "スタンプを1,000種類の独立したSVGイラスト素材に変更しました。絵文字の組み合わせ表示ではありません。",
+      "各画像に固有の輪郭・表情・ポーズ・小物を描き分け、それぞれ動きを付けました。",
+      "画像をアプリ本体へ同梱し、DB変更や端末ごとの保存なしで、どの端末でも同じ絵柄を表示します。",
+      "以前のスタンプメッセージIDも互換表示し、過去の会話で不明なスタンプにならないようにしました。",
+    ],
+    details: [
+      {
+        text: "1,000枚の独立したSVG素材を検索・ページ送りで選択できます。各素材は輪郭・小物・表情・動きに個別の差を持たせ、外部画像サービスに依存しません。",
+        category: "新機能",
+        usage: "トークのスタンプボタンから検索して送信してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "素材はアプリに同梱され、メッセージにはスタンプIDだけを保存します。DBスキーマ変更は不要です。旧20,000件のスタンプIDも新しい1,000素材へ対応付けて表示します。",
+        category: "性能・安全性",
+        usage: "同じアプリ更新版を開けば、他のパソコンでも同じカタログを利用できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+    ],
+  },
+  {
     version: "2.3.2",
     date: "2026-12-07",
     title: "オリジナル絵柄のアニメーションスタンプに対応しました",
