@@ -21,6 +21,37 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.18",
+    date: "2026-12-07",
+    title: "既存グループチャットの表示互換性を修正しました",
+    items: [
+      "グループコード用DB列が未適用でも、これまでのグループを一覧に表示できるようにしました。",
+      "既存のグループ・メンバー・チャット履歴を削除や初期化せず、そのまま利用できるようにしました。",
+      "DB更新前はコード機能だけを準備中と表示し、従来のグループチャットを優先して表示します。",
+    ],
+    details: [
+      {
+        text: "新しいgroup_code列の取得に失敗した場合、旧形式のグループ取得へ自動的に切り替えます。",
+        category: "不具合修正",
+        usage: "通常どおりチャット画面を開いてください。既存グループが一覧に表示されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "既存グループのデータ、メンバー、メッセージ履歴には変更を加えません。",
+        category: "性能・安全性",
+        usage: "以前と同じグループを選択して利用してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "DBマイグレーション前でも、グループ設定画面から従来のグループ機能を利用できます。",
+        category: "改善",
+        usage: "DB更新後にコード機能を利用する場合は、グループ設定からコードを確認してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.17",
     date: "2026-12-07",
     title: "画像・動画・音声・プログラムのファイル保存を強化しました",

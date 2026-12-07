@@ -187,26 +187,34 @@ export type Group = {
 };
 
 export async function getGroups(myId: string): Promise<Group[]> {
-  const { data, error } = await supabase
+  const modern = await supabase
     .from("group_members")
     .select(
       "group_id, muted, last_read_at, chat_groups(id, name, created_at, created_by, group_code)",
     )
     .eq("user_id", myId);
-  if (error) throw error;
-  return (data ?? [])
+  // Keep existing groups visible while a deployment is waiting for migration 0005.
+  // Selecting a not-yet-created group_code column otherwise makes the whole list look empty.
+  const result = modern.error
+    ? await supabase
+        .from("group_members")
+        .select("group_id, muted, last_read_at, chat_groups(id, name, created_at, created_by)")
+        .eq("user_id", myId)
+    : modern;
+  if (result.error) throw result.error;
+  return (result.data ?? [])
     .filter((r) => r.chat_groups)
     .map((r) => {
       const group = r.chat_groups as unknown as {
         id: string;
         name: string;
         created_by: string;
-        group_code: string;
+        group_code?: string | null;
       };
       return {
         id: r.group_id,
         name: group.name,
-        group_code: group.group_code,
+        group_code: group.group_code ?? "",
         created_by: group.created_by,
         muted: r.muted,
         last_read_at: r.last_read_at,

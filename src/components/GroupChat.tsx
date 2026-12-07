@@ -1203,9 +1203,15 @@ function GroupInfoDialog({
         </DialogHeader>
         <div className="rounded-xl bg-muted p-3 text-sm">
           <p className="text-xs text-muted-foreground">参加用グループコード（15桁英数字）</p>
-          <p className="mt-1 select-all font-mono font-bold tracking-widest">{group.group_code}</p>
+          <p className="mt-1 select-all font-mono font-bold tracking-widest">
+            {group.group_code || "コード機能の準備中"}
+          </p>
           <p className="mt-1 text-xs text-muted-foreground">
-            {isAdmin ? "あなたは作成者・管理者です。" : "作成者が参加申請を承認します。"}
+            {group.group_code
+              ? isAdmin
+                ? "あなたは作成者・管理者です。"
+                : "作成者が参加申請を承認します。"
+              : "既存のグループチャットはそのまま利用できます。コード機能はDB更新後に有効になります。"}
           </p>
         </div>
         <div className="flex gap-2">
