@@ -39,18 +39,26 @@ const SHRINK_TYPES = [
   "image/heif",
   "image/bmp",
 ];
-/** Large photos are resized to at most 2560px so chats stay light; anything the browser cannot read is sent as is. */
-export async function shrinkPhoto(file: File): Promise<File> {
+/**
+ * Large photos are resized before upload so storage and downstream image loads stay light.
+ * Images the browser cannot decode are sent as-is to preserve the existing upload behavior.
+ */
+export async function shrinkPhoto(
+  file: File,
+  options: { maxDimension?: number; quality?: number } = {},
+): Promise<File> {
   if (!SHRINK_TYPES.includes(file.type.toLowerCase()) || file.size < 1.5 * 1024 * 1024) return file;
   try {
     const bmp = await createImageBitmap(file);
-    const scale = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+    const maxDimension = options.maxDimension ?? 2560;
+    const quality = options.quality ?? 0.85;
+    const scale = Math.min(1, maxDimension / Math.max(bmp.width, bmp.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);
     canvas.height = Math.round(bmp.height * scale);
     canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
     bmp.close();
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.85));
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
     if (!blob || blob.size >= file.size) return file;
     return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
   } catch {
@@ -58,9 +66,10 @@ export async function shrinkPhoto(file: File): Promise<File> {
   }
 }
 
-/** TUS streams 6MB chunks; the whole video is never read into JavaScript memory. */
-export async function uploadChatFile(
+/** TUS streams 6MB chunks so large files do not require one large server request or buffer. */
+export async function uploadStorageFile(
   file: File,
+  bucketName: "avatars" | "chat-images",
   path: string,
   onProgress: (percent: number) => void,
   signal: AbortSignal,
@@ -76,7 +85,7 @@ export async function uploadChatFile(
         apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
       },
       metadata: {
-        bucketName: "chat-images",
+        bucketName,
         objectName: path,
         contentType: file.type || "application/octet-stream",
         cacheControl: "3600",
@@ -105,6 +114,15 @@ export async function uploadChatFile(
     signal.addEventListener("abort", abort, { once: true });
     upload.start();
   });
+}
+
+export function uploadChatFile(
+  file: File,
+  path: string,
+  onProgress: (percent: number) => void,
+  signal: AbortSignal,
+) {
+  return uploadStorageFile(file, "chat-images", path, onProgress, signal);
 }
 
 export function messageWindow<T extends { id: string; created_at: string }>(

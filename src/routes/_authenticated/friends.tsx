@@ -36,6 +36,7 @@ import { useOnlineIds } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
+import { shrinkPhoto, uploadStorageFile } from "@/lib/chat-media";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -116,6 +117,8 @@ function FriendsPage() {
   const [showQr, setShowQr] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState<string | null>(null);
+  const [avatarProgress, setAvatarProgress] = useState<number | null>(null);
+  const [avatarStage, setAvatarStage] = useState<"optimizing" | "uploading" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = () =>
@@ -246,27 +249,43 @@ function FriendsPage() {
       toast.error(invalid);
       return;
     }
+    const controller = new AbortController();
+    setAvatarProgress(0);
+    setAvatarStage("optimizing");
     const path = `${me.data!.id}/${crypto.randomUUID()}`;
-    const { error } = await supabase.storage
-      .from("avatars")
-      .upload(path, file, { contentType: file.type });
-    if (error) {
-      toast.error("アップロードできませんでした");
-      return;
-    }
-    const old = me.data!.avatar_path;
-    const { error: profileError } = await supabase
-      .from("profiles")
-      .update({ avatar_path: path })
-      .eq("id", me.data!.id);
-    if (profileError) {
+    try {
+      // Resize before the network request so storage and server-side request buffers stay small.
+      const optimized = await shrinkPhoto(file, { maxDimension: 2048, quality: 0.82 });
+      setAvatarStage("uploading");
+      await uploadStorageFile(
+        optimized,
+        "avatars",
+        path,
+        (percent) => setAvatarProgress(10 + Math.round(percent * 0.9)),
+        controller.signal,
+      );
+      const old = me.data!.avatar_path;
+      const { error: profileError } = await supabase
+        .from("profiles")
+        .update({ avatar_path: path })
+        .eq("id", me.data!.id);
+      if (profileError) {
+        await supabase.storage.from("avatars").remove([path]);
+        throw profileError;
+      }
+      if (old) supabase.storage.from("avatars").remove([old]);
+      qc.invalidateQueries({ queryKey: ["me"] });
+      setAvatarProgress(100);
+      toast.success("アイコンを変更しました");
+    } catch (error) {
       await supabase.storage.from("avatars").remove([path]);
-      toast.error("アイコンを変更できませんでした");
-      return;
+      console.error("avatar upload failed", error);
+      toast.error("アイコンをアップロードできませんでした。時間をおいて再試行してください");
+    } finally {
+      controller.abort();
+      setAvatarStage(null);
+      setAvatarProgress(null);
     }
-    if (old) supabase.storage.from("avatars").remove([old]);
-    qc.invalidateQueries({ queryKey: ["me"] });
-    toast.success("アイコンを変更しました");
   }
 
   const incoming = requests.data?.filter((r) => r.incoming) ?? [];
@@ -303,6 +322,29 @@ function FriendsPage() {
                   e.target.value = "";
                 }}
               />
+              {avatarProgress !== null && (
+                <div className="mt-2 min-w-0 flex-1" aria-live="polite">
+                  <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">
+                    <span>
+                      {avatarStage === "optimizing" ? "画像を最適化中…" : "アップロード中…"}
+                    </span>
+                    <span>{avatarProgress}%</span>
+                  </div>
+                  <div
+                    className="h-2 overflow-hidden rounded-full bg-muted"
+                    role="progressbar"
+                    aria-label="プロフィール画像のアップロード進捗"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={avatarProgress}
+                  >
+                    <div
+                      className="h-full rounded-full bg-primary transition-[width] duration-200"
+                      style={{ width: `${avatarProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
               <div>
                 <p className="text-sm font-bold text-muted-foreground">あなたの専用コード</p>
                 <div className="mt-1 flex items-center gap-2">
