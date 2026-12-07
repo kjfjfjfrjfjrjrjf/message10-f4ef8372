@@ -71,6 +71,7 @@ import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtra
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
 import { AttachmentActions } from "@/components/AttachmentActions";
+import { ImageLightbox } from "@/components/ImageLightbox";
 import {
   enqueueTextMessage,
   getQueuedTextMessages,
@@ -1058,6 +1059,7 @@ function Attachment({
 }) {
   const [url, setUrl] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   useEffect(() => {
     let alive = true;
     signedUrl("chat-images", path, type.startsWith("image/") ? CHAT_IMAGE_2K : undefined).then(
@@ -1072,18 +1074,27 @@ function Attachment({
   if (!url) return <div className="mb-1 h-24 w-40 animate-pulse rounded-2xl bg-foreground/10" />;
   if (!broken && type.startsWith("image/"))
     return (
-      <AttachmentActions url={url} name={name} kind="image">
-        <a href={url} target="_blank" rel="noreferrer">
-          <img
-            loading="lazy"
-            decoding="async"
-            src={url}
-            alt={name}
-            onError={() => setBroken(true)}
-            className="max-h-72 rounded-2xl object-contain"
-          />
-        </a>
-      </AttachmentActions>
+      <>
+        <AttachmentActions url={url} name={name} kind="image">
+          <a href={url} target="_blank" rel="noreferrer">
+            <img
+              loading="lazy"
+              decoding="async"
+              src={url}
+              alt={name}
+              onError={() => setBroken(true)}
+              onClick={(event) => {
+                event.preventDefault();
+                setLightboxOpen(true);
+              }}
+              className="max-h-72 cursor-zoom-in rounded-2xl object-contain"
+            />
+          </a>
+        </AttachmentActions>
+        {lightboxOpen && (
+          <ImageLightbox url={url} name={name} onClose={() => setLightboxOpen(false)} />
+        )}
+      </>
     );
   if (!broken && type.startsWith("video/"))
     return (

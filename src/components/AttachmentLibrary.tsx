@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { CHAT_IMAGE_2K, signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
+import { ImageLightbox } from "@/components/ImageLightbox";
 
 type AttachmentItem = {
   id: string;
@@ -67,6 +68,7 @@ function AttachmentCard({
 }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [nearViewport, setNearViewport] = useState(false);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     if (!("IntersectionObserver" in window)) {
@@ -96,6 +98,7 @@ function AttachmentCard({
             <img
               src={item.path}
               alt={item.name}
+              onClick={() => setLightboxOpen(true)}
               className="h-16 w-16 rounded-lg object-cover"
               loading="eager"
               decoding="async"
@@ -142,6 +145,9 @@ function AttachmentCard({
       <AttachmentActions url={item.path} name={item.name} kind={kind(item.type)}>
         <span className="sr-only">{item.name}</span>
       </AttachmentActions>
+      {lightboxOpen && kind(item.type) === "image" && (
+        <ImageLightbox url={item.path} name={item.name} onClose={() => setLightboxOpen(false)} />
+      )}
     </div>
   );
 }

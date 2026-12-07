@@ -21,6 +21,44 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.15",
+    date: "2026-12-07",
+    title: "画像の全画面表示と操作性を強化しました",
+    items: [
+      "個人チャット、グループチャット、添付ファイル専用ページで画像をタップして全画面表示できるようにしました。",
+      "全画面表示の上部に印刷・保存・閉じる操作を追加しました。",
+      "Escapeキー、背景タップ、閉じるボタンで安全に戻れるようにしました。",
+      "既存のコピー・保存・ダウンロード操作と、画面外画像をアンマウントする性能対策を保持しました。",
+    ],
+    details: [
+      {
+        text: "個人チャットとグループチャットの画像をタップすると、画面いっぱいのビューアで確認できます。",
+        category: "新機能",
+        usage: "チャット内の画像をタップしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "添付ファイル専用ページの画像も同じビューアで拡大表示できます。",
+        category: "改善",
+        usage: "添付ページで表示中の画像をタップしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "ビューア上部から印刷画面と端末の保存・共有操作を呼び出せます。",
+        category: "新機能",
+        usage: "全画面表示の上部にある「印刷」または「保存」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "Escapeキー、背景タップ、閉じるボタンに対応し、iPad・iPhoneの狭い画面でも操作が収まります。",
+        category: "性能・安全性",
+        usage: "表示を終了するときはEscape、背景、または右上の閉じるボタンを使ってください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.14",
     date: "2026-12-07",
     title: "グループ参加と管理機能を強化しました",
