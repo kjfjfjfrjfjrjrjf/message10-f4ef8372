@@ -21,6 +21,39 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.16",
+    date: "2026-12-07",
+    title: "画像の大画面表示と印刷を安定化しました",
+    items: [
+      "画像タップ後は画面いっぱいに画像を表示し、画像自体を誤って閉じにくくしました。",
+      "印刷ボタンから画像専用の印刷画面を開き、画像の読み込み完了後に印刷ダイアログを表示します。",
+      "iPad・iPhoneのSafariで新しい印刷画面がブロックされにくいように改善しました。",
+    ],
+    details: [
+      {
+        text: "画像タップ時のビューアを大画面表示に固定し、画像を拡大して確認できます。",
+        category: "改善",
+        usage: "チャットまたは添付ページの画像をタップしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "印刷専用画面で画像を読み込み、読み込み後にブラウザの印刷ダイアログを開きます。",
+        category: "不具合修正",
+        usage: "全画面表示の上部にある「印刷」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "印刷画面をボタン操作と同時に開く方式に変更し、Safariのポップアップ制限に対応しました。",
+        category: "性能・安全性",
+        usage:
+          "印刷画面が開いたら、表示された印刷ダイアログでプリンターやPDF保存を選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.15",
     date: "2026-12-07",
     title: "画像の全画面表示と操作性を強化しました",

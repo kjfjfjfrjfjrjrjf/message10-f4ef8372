@@ -42,12 +42,32 @@ async function saveImage(url: string, name: string) {
 }
 
 function printImage(url: string, name: string) {
-  const printWindow = window.open("", "_blank", "noopener,noreferrer");
+  // Open synchronously from the button event so Safari/iPadOS does not block the print window.
+  const printWindow = window.open("about:blank", "_blank");
   if (!printWindow) throw new Error("印刷画面を開けませんでした");
-  printWindow.document.write(
-    `<!doctype html><title>${name}</title><img src="${url}" style="max-width:100%;max-height:100vh" onload="window.print();window.close()" />`,
-  );
+  printWindow.document.title = name || "そらトークの画像";
+  printWindow.document.body.style.margin = "0";
+  printWindow.document.body.style.display = "grid";
+  printWindow.document.body.style.placeItems = "center";
+  const image = printWindow.document.createElement("img");
+  image.src = url;
+  image.alt = name;
+  image.style.maxWidth = "100vw";
+  image.style.maxHeight = "100vh";
+  image.style.objectFit = "contain";
+  let printed = false;
+  const print = () => {
+    if (printed) return;
+    printed = true;
+    printWindow.focus();
+    printWindow.print();
+  };
+  image.addEventListener("load", print, { once: true });
+  image.addEventListener("error", () => printWindow.close(), { once: true });
+  printWindow.document.body.appendChild(image);
   printWindow.document.close();
+  // Cached images may not emit load in every WebKit version.
+  window.setTimeout(print, 800);
 }
 
 export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
@@ -120,7 +140,8 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
         <img
           src={url}
           alt={name}
-          className="max-h-full max-w-full object-contain"
+          className="max-h-full max-w-full cursor-zoom-out object-contain select-none"
+          draggable={false}
           onClick={(event) => event.stopPropagation()}
         />
       </div>

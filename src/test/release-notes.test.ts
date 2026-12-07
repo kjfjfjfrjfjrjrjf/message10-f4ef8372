@@ -3,13 +3,14 @@ import { APP_VERSION, detectDeviceKind, releaseSeenKey, RELEASE_NOTES } from "@/
 
 describe("Release notes and device targeting", () => {
   it("derives the app version from the newest release note", () => {
-    expect(APP_VERSION).toBe("2.2.15");
+    expect(APP_VERSION).toBe("2.2.16");
     expect(RELEASE_NOTES[0]?.version).toBe(APP_VERSION);
     expect(RELEASE_NOTES.some((release) => release.version === "1.0.1")).toBe(true);
   });
 
   it("includes every release version shown in the update history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "2.2.16",
       "2.2.15",
       "2.2.14",
       "2.2.13",
@@ -37,7 +38,7 @@ describe("Release notes and device targeting", () => {
   });
 
   it("keeps seen state keys separate by device and version", () => {
-    expect(releaseSeenKey("ipad")).toBe("soratalk:release-seen:ipad:2.2.15");
+    expect(releaseSeenKey("ipad")).toBe("soratalk:release-seen:ipad:2.2.16");
     expect(releaseSeenKey("iphone", "1.0.1")).not.toBe(releaseSeenKey("ipad", "1.0.1"));
   });
 });
