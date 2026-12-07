@@ -1,0 +1,443 @@
+import { VoiceMessage } from "@/components/VoiceTranscript";
+import { CopyMessage, VoiceRecorder, ReplyQuote, FormattedText, TextEditor, EditMessage, MessageThread } from "@/components/MessageTools";
+import { mediaError, videoDuration, shrinkPhoto, uploadChatFile, messageWindow, MESSAGE_WINDOW } from "@/lib/chat-media";
+import { GroupReadReceipts, type ReadReceipt } from "@/components/GroupReadReceipts";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Search, X, Send, Paperclip, Trash2, Bell, BellOff, UsersRound, Plus, LogOut, Pencil, FileText, Download, BookUser, UserPlus, Check } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { getProfiles, signedUrl, chatState, type Group, type Profile } from "@/lib/data";
+import { notifyEvent } from "@/lib/notify.functions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { UserAvatar } from "@/components/UserAvatar";
+import { ChatDateSeparator } from "@/components/ChatDateSeparator";
+import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
+import { useReactions } from "@/lib/chat-extras";
+
+type GMsg = {
+  edited_at?: string | null; reply_to_id?: string | null; id: string; group_id: string; sender_id: string; body: string; created_at: string;
+  image_path?: string | null; file_name?: string | null; file_type?: string | null; file_size?: number | null; deleted_at?: string | null;
+};
+type Member = { user_id: string; last_read_at: string };
+
+
+const time = (d: string) => new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+/** Dialog to make a new group from friends. */
+export function CreateGroupDialog({ friends, onCreated }: { friends: Profile[]; onCreated: (id: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function create() {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("create_group", { _name: name, _members: picked });
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success("グループを作りました");
+    setOpen(false); setName(""); setPicked([]);
+    onCreated(data as string);
+  }
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="sm" variant="ghost" aria-label="グループを作る"><Plus className="h-4 w-4" />作成</Button></DialogTrigger>
+      <DialogContent>
+        <DialogHeader><DialogTitle>グループを作る</DialogTitle><DialogDescription>名前を決めて、入れるフレンドを選んでください。</DialogDescription></DialogHeader>
+        <Input placeholder="グループ名（30文字まで）" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} aria-label="グループ名" />
+        <FriendPicker friends={friends} picked={picked} setPicked={setPicked} />
+        <Button disabled={busy || !name.trim() || !picked.length} onClick={create}>{picked.length}人でグループを作る</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function FriendPicker({ friends, picked, setPicked }: { friends: Profile[]; picked: string[]; setPicked: (f: (p: string[]) => string[]) => void }) {
+  if (!friends.length) return <p className="text-sm text-muted-foreground">追加できるフレンドがいません</p>;
+  return (
+    <ul className="max-h-64 space-y-1 overflow-y-auto">
+      {friends.map((f) => (
+        <li key={f.id}><label className="flex items-center gap-3 rounded-xl p-2 hover:bg-muted">
+          <Checkbox checked={picked.includes(f.id)} onCheckedChange={(c) => setPicked((p) => (c ? [...p, f.id] : p.filter((x) => x !== f.id)))} />
+          <UserAvatar name={f.display_name} path={f.avatar_path} className="h-7 w-7 text-xs" />
+          {f.display_name}
+        </label></li>
+      ))}
+    </ul>
+  );
+}
+
+export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: Profile; group: Group; friends: Profile[]; onBack: () => void; onLeft: () => void }) {
+  const qc = useQueryClient();
+  const [msgs, setMsgs] = useState<GMsg[]>([]);
+  const [text, setText] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [before, setBefore] = useState<string | null>(null);
+  const [hasOlder, setHasOlder] = useState(false);
+  const abortUpload = useRef<AbortController | null>(null);
+  useEffect(() => () => { abortUpload.current?.abort(); }, []);
+  const end = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const sendMany = (fs: File[]) => { void (async () => { for (const f of fs) await sendFile(f); })(); };
+  const reactions = useReactions("group", group.id, me.id);
+  const [findOpen, setFindOpen] = useState(false);
+  const [find, setFind] = useState("");
+  const fq = find.trim().toLowerCase();
+  const shown = fq ? msgs.filter((m) => !m.deleted_at && (m.body.toLowerCase().includes(fq) || (m.file_name ?? "").toLowerCase().includes(fq))) : msgs;
+  const [typers, setTypers] = useState<Record<string, string>>({});
+  const [atBottom, setAtBottom] = useState(true);
+  const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const lastTypingSent = useRef(0);
+  useEffect(() => {
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const ch = supabase.channel(`typing-group-${group.id}`, { config: { broadcast: { self: false } } })
+      .on("broadcast", { event: "typing" }, ({ payload }) => {
+        const from = payload?.from; const name = payload?.name;
+        if (typeof from !== "string" || from === me.id) return;
+        setTypers((t) => ({ ...t, [from]: typeof name === "string" ? name : "メンバー" }));
+        clearTimeout(timers.get(from));
+        timers.set(from, setTimeout(() => setTypers((t) => { const n = { ...t }; delete n[from]; return n; }), 4000));
+      })
+      .subscribe();
+    typingCh.current = ch;
+    return () => { timers.forEach(clearTimeout); setTypers({}); typingCh.current = null; supabase.removeChannel(ch); };
+  }, [group.id, me.id]);
+  const onType = (v: string) => {
+    setText(v);
+    const now = Date.now();
+    if (v && now - lastTypingSent.current > 2000 && typingCh.current) { lastTypingSent.current = now; void typingCh.current.send({ type: "broadcast", event: "typing", payload: { from: me.id, name: me.display_name } }); }
+  };
+  const typingNames = Object.values(typers);
+
+  const members = useQuery({
+    queryKey: ["group-members", group.id],
+    queryFn: async () => {
+      const { data } = await supabase.from("group_members").select("user_id, last_read_at").eq("group_id", group.id);
+      const rows = (data ?? []) as Member[];
+      const profiles = await getProfiles(rows.map((r) => r.user_id));
+      return { rows, profiles: new Map(profiles.map((p) => [p.id, p])) };
+    },
+  });
+
+  useEffect(() => {
+    chatState.openGroupId = group.id;
+    const markRead = () => {
+      if (document.visibilityState !== "visible") return;
+      supabase.rpc("mark_group_read", { g: group.id }).then(({ error }) => { if (!error) { void qc.invalidateQueries({ queryKey: ["group-unread"] }); void qc.invalidateQueries({ queryKey: ["group-reads", group.id] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); } });
+    };
+    let history = supabase.from("group_messages").select("*").eq("group_id", group.id).order("created_at", { ascending: false }).limit(MESSAGE_WINDOW);
+    if (before) history = history.lt("created_at", before);
+    let alive = true;
+    history.then(({ data, error }) => { if (!alive) return; if (error) { toast.error("メッセージを取得できませんでした"); return; } setHasOlder(data?.length === MESSAGE_WINDOW); setMsgs((data ?? []).reverse()); });
+    const upsert = (m: GMsg) => setMsgs((prev) => before && !prev.some((x) => x.id === m.id) ? prev : messageWindow(prev, m));
+    const ch = supabase.channel(`group-${group.id}-${Math.random().toString(36).slice(2)}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${group.id}` }, (p) => {
+        const m = p.new as GMsg; upsert(m);
+        if (m.sender_id !== me.id) markRead();
+      })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${group.id}` }, (p) => upsert(p.new as GMsg))
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${group.id}` }, () => {
+        qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+      })
+      .subscribe();
+    markRead();
+    document.addEventListener("visibilitychange", markRead);
+    return () => {
+      alive = false;
+      if (chatState.openGroupId === group.id) chatState.openGroupId = null;
+      supabase.removeChannel(ch); document.removeEventListener("visibilitychange", markRead);
+    };
+  }, [group.id, me.id, qc, before]);
+
+  const lastMsg = msgs[msgs.length - 1];
+  useEffect(() => {
+    if (atBottom || lastMsg?.sender_id === me.id) end.current?.scrollIntoView({ behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [msgs.length]);
+  useEffect(() => { if (typingNames.length && atBottom) end.current?.scrollIntoView({ behavior: "smooth" }); }, [typingNames.length, atBottom]);
+
+  async function insert(row: { body: string; image_path?: string; file_name?: string; file_type?: string; file_size?: number; video_duration?: number }) {
+    const { data, error } = await supabase.from("group_messages").insert({ group_id: group.id, sender_id: me.id, ...row }).select().single();
+    if (error) { toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした"); return false; }
+    setBefore(null); setMsgs((prev) => messageWindow(prev, data));
+    notifyEvent({ data: { kind: "group_message", id: data.id } }).catch(() => {});
+    return true;
+  }
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault();
+    const body = text.trim();
+    if (!body) return;
+    if (body.length > 1000) { toast.error("メッセージは1000文字までです"); return; }
+    setText("");
+    if (!(await insert({ body }))) setText(body);
+  }
+
+  async function sendFile(original: File) {
+    const file = await shrinkPhoto(original);
+    if (uploading) return;
+    setUploading(true); setProgress(0);
+    const controller = new AbortController(); abortUpload.current = controller;
+    const path = `g/${group.id}/${crypto.randomUUID()}`;
+    let uploaded = false;
+    try {
+      const duration = await videoDuration(file);
+      const invalid = mediaError(file.type, file.size);
+      if (invalid) throw new Error(invalid);
+      await uploadChatFile(file, path, setProgress, controller.signal); uploaded = true;
+      if (controller.signal.aborted) throw new Error("送信を中止しました");
+      const sent = await insert({ body: "", image_path: path, file_name: file.name, file_type: file.type || "application/octet-stream", file_size: file.size, ...(duration === undefined ? {} : { video_duration: duration }) });
+      if (!sent) await supabase.storage.from("chat-images").remove([path]);
+    } catch (error) {
+      if (uploaded) await supabase.storage.from("chat-images").remove([path]);
+      toast.error(error instanceof Error ? error.message : "アップロードできませんでした");
+    } finally { setUploading(false); abortUpload.current = null; }
+  }
+
+  async function remove(m: GMsg) {
+    if (!confirm("このメッセージを削除しますか？みんなの画面からも消えます。")) return;
+    const { data: oldPath, error } = await supabase.rpc("delete_my_group_message", { m: m.id });
+    if (error) { toast.error("削除できませんでした"); return; }
+    if (oldPath) supabase.storage.from("chat-images").remove([oldPath as string]);
+    setMsgs((prev) => prev.map((x) => (x.id === m.id ? { ...x, body: "", image_path: null, file_name: null, file_type: null, deleted_at: new Date().toISOString() } : x)));
+  }
+
+  async function toggleMute() {
+    const { error } = await supabase.rpc("set_group_muted", { g: group.id, m: !group.muted });
+    if (error) { toast.error("変更できませんでした"); return; }
+    qc.invalidateQueries({ queryKey: ["groups"] });
+    toast(group.muted ? "このグループの通知をオンにしました" : "このグループの通知をオフにしました");
+  }
+
+  const rows = members.data?.rows ?? [];
+  const profiles = members.data?.profiles;
+  const receiptIds = msgs.map((m) => m.id);
+  const receipts = useQuery({ queryKey: ["group-reads", group.id, receiptIds], enabled: receiptIds.length > 0, refetchInterval: 5000, queryFn: async () => {
+    const { data, error } = await supabase.from("group_message_reads").select("message_id,user_id,read_at,profiles(display_name)").eq("group_id", group.id).in("message_id", receiptIds);
+    if (error) throw error;
+    return (data ?? []) as ReadReceipt[];
+  } });
+
+  return (
+    <>
+      <div className="flex items-center gap-2 border-b p-3">
+        <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack}>戻る</Button>
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"><UsersRound className="h-4 w-4" /></div>
+        <div className="mr-auto min-w-0">
+          <p className="truncate font-bold">{group.name}</p>
+          <p className="text-xs text-muted-foreground">{rows.length}人</p>
+        </div>
+        <PinButton kind="group" id={group.id} />
+        <Button size="icon" variant="ghost" aria-label={group.muted ? "このグループの通知をオンにする" : "このグループの通知をオフにする"} onClick={toggleMute}>{group.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}</Button>
+        <Button size="icon" variant="ghost" aria-label="トーク内を検索" onClick={() => { setFindOpen((v) => !v); setFind(""); }}><Search className="h-4 w-4" /></Button>
+        <GroupRosterDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} />
+        <GroupInfoDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} onLeft={onLeft} />
+      </div>
+      {findOpen && (
+        <div className="flex items-center gap-2 border-b p-2">
+          <Input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="トーク内のことばを検索" aria-label="トーク内のことばを検索" className="rounded-full" />
+          <span className="shrink-0 text-xs text-muted-foreground">{fq ? `${shown.length}件` : ""}</span>
+          <Button size="icon" variant="ghost" aria-label="検索を閉じる" onClick={() => { setFindOpen(false); setFind(""); }}><X className="h-4 w-4" /></Button>
+        </div>
+      )}
+      <div className="relative min-h-0 flex-1"><div onScroll={(e) => { const el = e.currentTarget; setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120); }} className="h-full space-y-2 overflow-y-auto bg-muted p-4">
+        <div className="flex justify-center gap-2">
+          {hasOlder && <Button variant="outline" size="sm" onClick={() => setBefore(msgs[0]?.created_at ?? null)}>以前のメッセージ</Button>}
+          {before && <Button variant="secondary" size="sm" onClick={() => setBefore(null)}>最新に戻る</Button>}
+        </div>
+        {fq && shown.length === 0 && <p className="text-center text-sm text-muted-foreground">見つかりませんでした</p>}
+        {shown.map((m, index) => {
+          const isMine = m.sender_id === me.id;
+          const deleted = !!m.deleted_at;
+          const who = profiles?.get(m.sender_id);
+          const reads = (receipts.data ?? []).filter((r) => r.message_id === m.id);
+          return (
+            <Fragment key={m.id}>
+            <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
+            <div id={`msg-${m.id}`} className={`group flex scroll-mt-4 items-end gap-1.5 rounded-2xl transition-colors ${isMine ? "justify-end" : "justify-start"}`}>
+              {!isMine && <UserAvatar name={who?.display_name ?? "?"} path={who?.avatar_path} className="h-7 w-7 shrink-0 text-xs" />}
+              {isMine && !deleted && (
+                <button onClick={() => remove(m)} aria-label="メッセージを削除" className="rounded-full p-1.5 text-muted-foreground opacity-60 hover:bg-card hover:text-destructive group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+              )}
+              {isMine && !deleted && <ReactionPicker side="right" onPick={(e) => reactions.toggle(m.id, e)} />}
+              <div className={`flex max-w-[75%] flex-col ${isMine ? "items-end" : "items-start"}`}>
+                {!isMine && <p className="mb-0.5 px-2 text-[11px] font-bold text-muted-foreground">{who?.display_name ?? "退出したメンバー"}</p>}
+                <div className={`max-w-full whitespace-pre-wrap break-words rounded-3xl px-4 py-2 shadow-sm ${isMine ? "rounded-br-md bg-bubble-me text-bubble-me-foreground" : "rounded-bl-md bg-bubble-them"}`}>
+                  {deleted ? <span className="italic opacity-70">メッセージは削除されました</span> : (
+                    <>
+                      {m.image_path && <Attachment path={m.image_path} name={m.file_name ?? "ファイル"} type={m.file_type ?? ""} size={m.file_size ?? null} />}
+                      {m.reply_to_id && <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />}<FormattedText body={m.body} />
+                    </>
+                  )}
+                  <div className="mt-0.5 text-[10px] opacity-70">送信 {time(m.created_at)}{m.edited_at && <span className="ml-2">編集済み</span>}</div>
+                </div>
+                {!deleted && <ReactionChips items={reactions.forMessage(m.id)} onToggle={(e) => reactions.toggle(m.id, e)} />}
+                <div className="flex flex-wrap items-center gap-1">
+                  {!deleted && isMine && <EditMessage kind="group" message={m} onEdited={(body, at) => setMsgs((prev) => prev.map((x) => x.id === m.id ? { ...x, body, edited_at: at } : x))} />}
+                  {!deleted && m.body && <CopyMessage body={m.body} />}
+                  {!deleted && <MessageThread kind="group" message={m} myId={me.id} targetId={group.id} />}
+                  {isMine && !deleted && (receipts.isError ? <span className="text-xs">既読情報を取得できません</span> : <GroupReadReceipts receipts={reads} unread={rows.filter((r) => r.user_id !== me.id && !reads.some((x) => x.user_id === r.user_id)).map((r) => profiles?.get(r.user_id)?.display_name ?? "メンバー")} />)}
+                </div>
+              </div>
+              {!isMine && !deleted && <ReactionPicker side="left" onPick={(e) => reactions.toggle(m.id, e)} />}
+            </div>
+            </Fragment>
+          );
+        })}
+        {msgs.length === 0 && <p className="pt-10 text-center text-sm text-muted-foreground">グループができました。最初のメッセージを送ってみましょう</p>}
+        {typingNames.length > 0 && <p role="status" className="flex items-center gap-1 px-2 text-xs text-muted-foreground"><span className="inline-flex gap-0.5"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:150ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:300ms]" /></span>{typingNames.length > 2 ? `${typingNames.slice(0, 2).join("さん、")}さんほか${typingNames.length - 2}人が入力中…` : `${typingNames.join("さん、")}さんが入力中…`}</p>}
+        <div ref={end} />
+      </div>
+      {!atBottom && <Button type="button" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={() => end.current?.scrollIntoView({ behavior: "smooth" })}>↓ 最新のメッセージへ</Button>}
+      </div>
+      {uploading && <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs"><progress value={progress} max={100} className="min-w-0 flex-1" /><span>{progress}%</span><Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>中止</Button></div>}
+      <form ref={formRef} onSubmit={send} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); sendMany([...e.dataTransfer.files]); }} className={`flex items-end gap-2 border-t p-3 transition-colors ${dragging ? "bg-primary/10" : ""}`}>
+        <input ref={fileRef} type="file" className="hidden" multiple onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; sendMany(fs); }} />
+        <Button type="button" size="icon" variant="ghost" className="rounded-full" aria-label="写真・動画・ファイルを送る" disabled={uploading} onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" /></Button>
+        <TextEditor value={text} onChange={onType} disabled={uploading} onSubmit={() => formRef.current?.requestSubmit()} onFiles={sendMany} />
+        <VoiceRecorder disabled={uploading} onDone={(f) => void sendFile(f)} />
+        <Button size="icon" className="rounded-full" aria-label="送信" disabled={uploading || !text.trim()}><Send className="h-4 w-4" /></Button>
+      </form>
+    </>
+  );
+}
+
+/** Group roster: everyone in the group, with a button to send a friend request to members you aren't friends with yet. */
+function GroupRosterDialog({ me, group, friends, memberIds, profiles }: {
+  me: Profile; group: Group; friends: Profile[]; memberIds: string[]; profiles: Map<string, Profile> | undefined;
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const pending = useQuery({
+    queryKey: ["requests", "pending-ids", me.id], enabled: open,
+    queryFn: async () => {
+      const { data } = await supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "pending");
+      const out = new Map<string, "sent" | "received">();
+      for (const r of data ?? []) out.set(r.sender_id === me.id ? r.receiver_id : r.sender_id, r.sender_id === me.id ? "sent" : "received");
+      return out;
+    },
+  });
+  const friendIds = new Set(friends.map((f) => f.id));
+  const sorted = [...memberIds].sort((a, b) => (a === me.id ? -1 : b === me.id ? 1 : (profiles?.get(a)?.display_name ?? "").localeCompare(profiles?.get(b)?.display_name ?? "", "ja")));
+
+  async function request(id: string) {
+    const { data, error } = await supabase.rpc("send_friend_request_to_member", { target: id });
+    if (error) { toast.error(error.message); return; }
+    toast.success(data === "accepted" ? "フレンドになりました！" : "フレンド申請を送りました");
+    if (data === "sent") notifyEvent({ data: { kind: "friend_request" } }).catch(() => {});
+    qc.invalidateQueries({ queryKey: ["requests"] }); qc.invalidateQueries({ queryKey: ["friends"] });
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="icon" variant="ghost" aria-label="グループ名簿"><BookUser className="h-4 w-4" /></Button></DialogTrigger>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>グループ名簿</DialogTitle><DialogDescription>「{group.name}」のメンバー（{memberIds.length}人）。まだフレンドでない人に申請を送れます。</DialogDescription></DialogHeader>
+        <ul className="space-y-1">
+          {sorted.map((id) => {
+            const p = profiles?.get(id);
+            const state = id === me.id ? "me" : friendIds.has(id) ? "friend" : pending.data?.get(id) ?? "none";
+            return (
+              <li key={id} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-muted">
+                <UserAvatar userId={id} name={p?.display_name ?? "?"} path={p?.avatar_path} className="h-9 w-9" />
+                <span className="mr-auto font-bold">{p?.display_name ?? "メンバー"}</span>
+                {state === "me" && <span className="text-xs text-muted-foreground">自分</span>}
+                {state === "friend" && <span className="flex items-center gap-1 text-xs text-muted-foreground"><Check className="h-3.5 w-3.5" />フレンド</span>}
+                {state === "sent" && <span className="text-xs text-muted-foreground">申請済み</span>}
+                {state === "received" && <Button size="sm" onClick={() => request(id)}><Check className="h-4 w-4" />承認</Button>}
+                {state === "none" && <Button size="sm" variant="secondary" onClick={() => request(id)}><UserPlus className="h-4 w-4" />申請</Button>}
+              </li>
+            );
+          })}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function GroupInfoDialog({ me, group, friends, memberIds, profiles, onLeft }: {
+  me: Profile; group: Group; friends: Profile[]; memberIds: string[]; profiles: Map<string, Profile> | undefined; onLeft: () => void;
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(group.name);
+  const [picked, setPicked] = useState<string[]>([]);
+  const addable = friends.filter((f) => !memberIds.includes(f.id));
+  useEffect(() => { if (open) { setName(group.name); setPicked([]); } }, [open, group.name]);
+
+  async function rename() {
+    const { error } = await supabase.rpc("rename_group", { g: group.id, _name: name });
+    if (error) { toast.error(error.message); return; }
+    toast.success("グループ名を変えました");
+    qc.invalidateQueries({ queryKey: ["groups"] });
+  }
+  async function add() {
+    const { error } = await supabase.rpc("add_group_members", { g: group.id, _members: picked });
+    if (error) { toast.error(error.message); return; }
+    toast.success(`${picked.length}人を追加しました`);
+    setPicked([]);
+    qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+  }
+  async function leave() {
+    if (!confirm(`「${group.name}」から退出しますか？`)) return;
+    const { error } = await supabase.rpc("leave_group", { g: group.id });
+    if (error) { toast.error("退出できませんでした"); return; }
+    toast("グループから退出しました");
+    setOpen(false);
+    qc.invalidateQueries({ queryKey: ["groups"] }); qc.invalidateQueries({ queryKey: ["group-unread"] });
+    onLeft();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild><Button size="icon" variant="ghost" aria-label="グループの設定とメンバー"><UsersRound className="h-4 w-4" /></Button></DialogTrigger>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle>グループの設定</DialogTitle><DialogDescription>名前の変更、メンバーの追加、退出ができます。</DialogDescription></DialogHeader>
+        <div className="flex gap-2">
+          <Input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="グループ名" />
+          <Button variant="secondary" disabled={!name.trim() || name.trim() === group.name} onClick={rename}><Pencil className="h-4 w-4" />変更</Button>
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-bold">メンバー（{memberIds.length}人）</h3>
+          <ul className="max-h-48 space-y-1 overflow-y-auto">
+            {memberIds.map((id) => { const p = profiles?.get(id); return (
+              <li key={id} className="flex items-center gap-2 rounded-xl p-1.5">
+                <UserAvatar userId={id} name={p?.display_name ?? "?"} path={p?.avatar_path} className="h-7 w-7 text-xs" />
+                <span className="text-sm">{p?.display_name ?? "メンバー"}{id === me.id && <span className="ml-1 text-xs text-muted-foreground">（自分）</span>}</span>
+              </li>
+            ); })}
+          </ul>
+        </div>
+        <div>
+          <h3 className="mb-1 text-sm font-bold">フレンドを追加</h3>
+          <FriendPicker friends={addable} picked={picked} setPicked={setPicked} />
+          {addable.length > 0 && <Button className="mt-2 w-full" disabled={!picked.length} onClick={add}>{picked.length}人を追加</Button>}
+        </div>
+        <Button variant="ghost" className="text-destructive" onClick={leave}><LogOut className="h-4 w-4" />グループから退出</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Attachment({ path, name, type, size }: { path: string; name: string; type: string; size: number | null }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { let alive = true; signedUrl("chat-images", path).then((u) => { if (alive) setUrl(u); }); return () => { alive = false; }; }, [path]);
+  if (!url) return <div className="mb-1 h-24 w-40 animate-pulse rounded-2xl bg-foreground/10" />;
+  if (!broken && type.startsWith("image/")) return <a href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={name} onError={() => setBroken(true)} className="mb-1 max-h-72 rounded-2xl object-contain" /></a>;
+  if (!broken && type.startsWith("video/")) return <video preload="metadata" src={url} controls playsInline onError={() => setBroken(true)} className="mb-1 max-h-72 rounded-2xl" />;
+  if (!broken && type.startsWith("audio/")) return <VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" download={name} className="mb-1 flex items-center gap-2 rounded-2xl bg-card/60 p-2 text-foreground">
+      <FileText className="h-5 w-5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate text-sm">{name}{size ? <span className="ml-1 text-xs opacity-70">({size >= 1024 ** 3 ? `${(size / 1024 ** 3).toFixed(2)}GB` : `${(size / 1024 / 1024).toFixed(1)}MB`})</span> : null}</span>
+      <Download className="h-4 w-4 shrink-0" />
+    </a>
+  );
+}
