@@ -21,6 +21,7 @@ import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtra
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
 import { AttachmentActions } from "@/components/AttachmentActions";
+import { enqueueTextMessage, getQueuedTextMessages, removeQueuedTextMessage, subscribeToSendQueue } from "@/lib/message-send-queue";
 
 export const Route = createFileRoute("/_authenticated/chats")({
   validateSearch: z.object({ with: z.string().uuid().optional(), group: z.string().uuid().optional() }),
@@ -212,10 +213,18 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [dragging, setDragging] = useState(false);
+  const [queuedCount, setQueuedCount] = useState(0);
+  const flushingQueue = useRef(false);
   const sendMany = (fs: File[]) => { void (async () => { for (const f of fs) await sendFile(f); })(); };
   const mutes = useQuery({ queryKey: ["mutes"], queryFn: getMutes });
   const muted = (mutes.data ?? []).includes(friend.id);
   const reactions = useReactions("friend", friend.id, me.id);
+
+  useEffect(() => {
+    const update = () => setQueuedCount(getQueuedTextMessages(me.id, friend.id).length);
+    update();
+    return subscribeToSendQueue(update);
+  }, [friend.id, me.id]);
 
   useEffect(() => {
     chatState.openFriendId = friend.id;
@@ -257,13 +266,41 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   }, [msgs.length]);
   useEffect(() => { if (friendTyping && atBottom) end.current?.scrollIntoView({ behavior: "smooth" }); }, [friendTyping, atBottom]);
 
-  async function insert(row: { body: string; image_path?: string; file_name?: string; file_type?: string; file_size?: number; video_duration?: number }) {
+  async function insert(row: { body: string; image_path?: string; file_name?: string; file_type?: string; file_size?: number; video_duration?: number }, options?: { silent?: boolean }) {
     const { data, error } = await supabase.from("messages").insert({ sender_id: me.id, receiver_id: friend.id, ...row }).select().single();
-    if (error) { toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした"); return false; }
+    if (error) {
+      if (!options?.silent) toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした");
+      return false;
+    }
     setBefore(null); setMsgs((prev) => messageWindow(prev, data));
     notifyEvent({ data: { kind: "message", id: data.id } }).catch(() => {});
     return true;
   }
+
+  async function flushQueuedMessages() {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (flushingQueue.current) return;
+    flushingQueue.current = true;
+    try {
+      const pending = getQueuedTextMessages(me.id, friend.id);
+      for (const item of pending) {
+        const sent = await insert({ body: item.body }, { silent: true });
+        if (!sent) break;
+        removeQueuedTextMessage(item.id);
+      }
+    } finally {
+      flushingQueue.current = false;
+    }
+  }
+
+  useEffect(() => {
+    const retry = () => { void flushQueuedMessages(); };
+    void flushQueuedMessages();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+    // The queue belongs to this conversation; avoid restarting the retry loop on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [friend.id, me.id]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -271,6 +308,11 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
     if (!body) return;
     if (body.length > 1000) { toast.error("メッセージは1000文字までです"); return; }
     setText("");
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      enqueueTextMessage({ senderId: me.id, receiverId: friend.id, body });
+      toast("オフラインのため送信待ちに保存しました");
+      return;
+    }
     if (!(await insert({ body }))) setText(body);
   }
 
@@ -379,6 +421,7 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
       </div>
       {!atBottom && <Button type="button" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={() => end.current?.scrollIntoView({ behavior: "smooth" })}>↓ 最新のメッセージへ</Button>}
       </div>
+      {queuedCount > 0 && <div role="status" className="border-t bg-amber-50 px-3 py-2 text-xs text-amber-900">送信待ち {queuedCount}件。通信が復旧すると自動送信します。</div>}
       {uploading && <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs"><progress value={progress} max={100} className="min-w-0 flex-1" /><span>{progress}%</span><Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>中止</Button></div>}
       <form ref={formRef} onSubmit={send} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); sendMany([...e.dataTransfer.files]); }} className={`flex items-end gap-2 border-t p-3 transition-colors ${dragging ? "bg-primary/10" : ""}`}>
         <input ref={fileRef} type="file" className="hidden" multiple onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; sendMany(fs); }} />

@@ -10,6 +10,17 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.5",
+    date: "2026-12-07",
+    title: "オフライン送信待ちと自動再送に対応しました",
+    items: [
+      "通信が切れているときもテキストメッセージを送信待ちとして保存します。",
+      "通信が復旧すると、送信待ちのメッセージを順番に自動送信します。",
+      "送信済みのキュー項目はすぐに削除し、同じ項目を二重処理しないようにしました。",
+      "写真・動画・音声はファイル本体を端末へ保持しない安全設計のため、従来どおり通信復旧後に再送してください。",
+    ],
+  },
+  {
     version: "1.0.4",
     date: "2026-12-07",
     title: "オンライン一覧をデスクトップ画面に最適化しました",
