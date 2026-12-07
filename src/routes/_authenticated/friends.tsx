@@ -8,7 +8,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { notifyEvent } from "@/lib/notify.functions";
 import { checkAdminCode } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { getMe, getFriends, getProfiles, checkImage, getMutes, setMuted, getFriendsLastSignIn, type Profile } from "@/lib/data";
+import { getMe, getFriends, getProfiles, IMAGE_TYPES, getMutes, setMuted, getFriendsLastSignIn, type Profile } from "@/lib/data";
 import { lastSignInAgo } from "@/lib/admin";
 import { useOnlineIds } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
@@ -107,7 +107,7 @@ function FriendsPage() {
     setName(null); qc.invalidateQueries({ queryKey: ["me"] }); toast.success("表示名を変更しました");
   }
   async function uploadAvatar(file: File) {
-    const err = checkImage(file, 2); if (err) { toast.error(err); return; }
+   if (!IMAGE_TYPES.includes(file.type)) { toast.error("PNG・JPEG・WebP・GIFの画像を選んでください"); return; }
     const path = `${me.data!.id}/${crypto.randomUUID()}`;
     const { error } = await supabase.storage.from("avatars").upload(path, file, { contentType: file.type });
     if (error) { toast.error("アップロードできませんでした"); return; }
