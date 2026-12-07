@@ -46,6 +46,98 @@ function writeIds(key: string, ids: Set<string>) {
   }
 }
 
+function AttachmentCard({
+  item,
+  favorite,
+  pin,
+  onToggle,
+}: {
+  item: AttachmentItem;
+  favorite: boolean;
+  pin: boolean;
+  onToggle: (id: string, type: "favorite" | "pin") => void;
+}) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [nearViewport, setNearViewport] = useState(false);
+
+  useEffect(() => {
+    if (!("IntersectionObserver" in window)) {
+      setNearViewport(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) setNearViewport(entry.isIntersecting);
+      },
+      { rootMargin: "200px 0px", threshold: 0 },
+    );
+    const node = cardRef.current;
+    if (node) observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={cardRef}
+      className="min-w-0 rounded-2xl border p-3"
+      style={{ contentVisibility: "auto", containIntrinsicSize: "88px" }}
+    >
+      <div className="mb-2 flex items-center gap-2">
+        {item.type.startsWith("image/") ? (
+          nearViewport ? (
+            <img
+              src={item.path}
+              alt={item.name}
+              className="h-16 w-16 rounded-lg object-cover"
+              loading="eager"
+              decoding="async"
+              fetchPriority="auto"
+            />
+          ) : (
+            <div className="h-16 w-16 rounded-lg bg-muted" aria-label="画面外の画像は一時非表示" />
+          )
+        ) : (
+          <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
+            {kind(item.type)}
+          </div>
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{item.name}</p>
+          <p className="text-xs text-muted-foreground">
+            {item.source === "friend" ? "フレンド共有" : "グループ共有"}
+          </p>
+          <time className="text-xs text-muted-foreground">
+            共有日時: {new Date(item.createdAt).toLocaleString("ja-JP")}
+          </time>
+        </div>
+        <div className="flex shrink-0 gap-1">
+          <button
+            type="button"
+            className={`rounded-lg p-1.5 ${favorite ? "text-yellow-500" : "text-muted-foreground"}`}
+            onClick={() => onToggle(item.id, "favorite")}
+            aria-label={favorite ? "お気に入りから外す" : "お気に入りに追加"}
+            title={favorite ? "お気に入りから外す" : "お気に入り"}
+          >
+            <Star className="h-4 w-4" fill={favorite ? "currentColor" : "none"} />
+          </button>
+          <button
+            type="button"
+            className={`rounded-lg p-1.5 ${pin ? "text-primary" : "text-muted-foreground"}`}
+            onClick={() => onToggle(item.id, "pin")}
+            aria-label={pin ? "ピン留めを外す" : "ピン留め"}
+            title={pin ? "ピン留めを外す" : "ピン留め"}
+          >
+            <Pin className="h-4 w-4" fill={pin ? "currentColor" : "none"} />
+          </button>
+        </div>
+      </div>
+      <AttachmentActions url={item.path} name={item.name} kind={kind(item.type)}>
+        <span className="sr-only">{item.name}</span>
+      </AttachmentActions>
+    </div>
+  );
+}
+
 export function AttachmentLibrary({ userId }: { userId: string }) {
   const [page, setPage] = useState(0);
   const [atTop, setAtTop] = useState(true);
@@ -179,60 +271,13 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {attachments.data?.items.map((item) => (
-          <div
+          <AttachmentCard
             key={item.id}
-            className="min-w-0 rounded-2xl border p-3"
-            style={{ contentVisibility: "auto", containIntrinsicSize: "88px" }}
-          >
-            <div className="mb-2 flex items-center gap-2">
-              {item.type.startsWith("image/") ? (
-                <img
-                  src={item.path}
-                  alt={item.name}
-                  className="h-16 w-16 rounded-lg object-cover"
-                  loading="eager"
-                  decoding="async"
-                  fetchPriority="auto"
-                />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
-                  {kind(item.type)}
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{item.name}</p>
-                <time className="text-xs text-muted-foreground">
-                  {new Date(item.createdAt).toLocaleString("ja-JP")}
-                </time>
-              </div>
-              <div className="flex shrink-0 gap-1">
-                <button
-                  type="button"
-                  className={`rounded-lg p-1.5 ${favorites.has(item.id) ? "text-yellow-500" : "text-muted-foreground"}`}
-                  onClick={() => toggleId(item.id, "favorite")}
-                  aria-label={favorites.has(item.id) ? "お気に入りから外す" : "お気に入りに追加"}
-                  title={favorites.has(item.id) ? "お気に入りから外す" : "お気に入り"}
-                >
-                  <Star
-                    className="h-4 w-4"
-                    fill={favorites.has(item.id) ? "currentColor" : "none"}
-                  />
-                </button>
-                <button
-                  type="button"
-                  className={`rounded-lg p-1.5 ${pinned.has(item.id) ? "text-primary" : "text-muted-foreground"}`}
-                  onClick={() => toggleId(item.id, "pin")}
-                  aria-label={pinned.has(item.id) ? "ピン留めを外す" : "ピン留め"}
-                  title={pinned.has(item.id) ? "ピン留めを外す" : "ピン留め"}
-                >
-                  <Pin className="h-4 w-4" fill={pinned.has(item.id) ? "currentColor" : "none"} />
-                </button>
-              </div>
-            </div>
-            <AttachmentActions url={item.path} name={item.name} kind={kind(item.type)}>
-              <span className="sr-only">{item.name}</span>
-            </AttachmentActions>
-          </div>
+            item={item}
+            favorite={favorites.has(item.id)}
+            pin={pinned.has(item.id)}
+            onToggle={toggleId}
+          />
         ))}
       </div>
       <div ref={bottomRef} className="h-px" aria-hidden="true" />
