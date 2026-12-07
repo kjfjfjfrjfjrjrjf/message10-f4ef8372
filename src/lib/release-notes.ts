@@ -21,6 +21,45 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.17",
+    date: "2026-12-07",
+    title: "画像・動画・音声・プログラムのファイル保存を強化しました",
+    items: [
+      "ダウンロードボタンから画像をURLではなく実体ファイルとして保存できるようにしました。",
+      "動画・音声・ZIP・プログラムなどの一般ファイルも、元のファイル名で保存できるようにしました。",
+      "個人チャット、グループチャット、添付ファイル専用ページのダウンロード操作を統一しました。",
+      "ブラウザの制限時は直接ダウンロードへ切り替えるフォールバックを追加しました。",
+    ],
+    details: [
+      {
+        text: "画像のダウンロード時にBlob化して、画像ファイルとして保存します。",
+        category: "改善",
+        usage: "画像の操作メニューまたは全画面表示の「ダウンロード」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "動画、音声、ZIP、プログラムなどの一般ファイルを元のファイル名で保存できます。",
+        category: "新機能",
+        usage: "添付ファイルの操作メニューから「ダウンロード」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "個人チャット・グループチャット・添付専用ページで同じダウンロード処理を利用できます。",
+        category: "改善",
+        usage: "各ファイルの下にあるダウンロード操作を利用してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "Blob保存がブラウザに拒否された場合は、署名URLの直接ダウンロードへ切り替えます。",
+        category: "性能・安全性",
+        usage:
+          "通常は自動処理されます。保存できない場合はブラウザのダウンロード許可を確認してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.16",
     date: "2026-12-07",
     title: "画像の大画面表示と印刷を安定化しました",

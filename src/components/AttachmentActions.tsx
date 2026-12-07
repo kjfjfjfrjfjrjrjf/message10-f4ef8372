@@ -103,15 +103,23 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
     }
   }
 
-  function downloadMedia() {
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name || `soratalk-${kind}`;
-    link.target = "_blank";
-    link.rel = "noreferrer";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  async function downloadMedia() {
+    try {
+      const blob = await fetchMedia(url);
+      downloadBlob(blob, name || `soratalk-${kind}`);
+      toast.success(`${label}をファイルとしてダウンロードしました`);
+    } catch {
+      // Some browsers block cross-origin blob downloads; retain a direct-link fallback.
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name || `soratalk-${kind}`;
+      link.target = "_blank";
+      link.rel = "noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      toast.success(`${label}のダウンロードを開始しました`);
+    }
   }
 
   function startLongPress(event: React.PointerEvent) {

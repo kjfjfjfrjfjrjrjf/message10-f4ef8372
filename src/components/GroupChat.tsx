@@ -1414,27 +1414,29 @@ function Attachment({
       </AttachmentActions>
     );
   return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noreferrer"
-      download={name}
-      className="mb-1 flex items-center gap-2 rounded-2xl bg-card/60 p-2 text-foreground"
-    >
-      <FileText className="h-5 w-5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-sm">
-        {name}
-        {size ? (
-          <span className="ml-1 text-xs opacity-70">
-            (
-            {size >= 1024 ** 3
-              ? `${(size / 1024 ** 3).toFixed(2)}GB`
-              : `${(size / 1024 / 1024).toFixed(1)}MB`}
-            )
-          </span>
-        ) : null}
-      </span>
-      <Download className="h-4 w-4 shrink-0" />
-    </a>
+    <AttachmentActions url={url} name={name} kind="file">
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        download={name}
+        className="mb-1 flex items-center gap-2 rounded-2xl bg-card/60 p-2 text-foreground"
+      >
+        <FileText className="h-5 w-5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate text-sm">
+          {name}
+          {size ? (
+            <span className="ml-1 text-xs opacity-70">
+              (
+              {size >= 1024 ** 3
+                ? `${(size / 1024 ** 3).toFixed(2)}GB`
+                : `${(size / 1024 / 1024).toFixed(1)}MB`}
+              )
+            </span>
+          ) : null}
+        </span>
+        <Download className="h-4 w-4 shrink-0" />
+      </a>
+    </AttachmentActions>
   );
 }

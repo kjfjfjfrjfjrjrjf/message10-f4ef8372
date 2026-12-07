@@ -9,15 +9,18 @@ type ImageLightboxProps = {
   onClose: () => void;
 };
 
-function downloadImage(url: string, name: string) {
+async function downloadImage(url: string, name: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error("画像を取得できませんでした");
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
-  link.href = url;
+  link.href = objectUrl;
   link.download = name || "soratalk-image";
-  link.target = "_blank";
-  link.rel = "noreferrer";
   document.body.appendChild(link);
   link.click();
   link.remove();
+  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 async function saveImage(url: string, name: string) {
@@ -150,7 +153,9 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
           type="button"
           variant="ghost"
           className="text-white hover:bg-white/10 hover:text-white"
-          onClick={() => downloadImage(url, name)}
+          onClick={() =>
+            void run(() => downloadImage(url, name), "画像をファイルとしてダウンロードしました")
+          }
         >
           <Download className="mr-1 h-4 w-4" />
           ダウンロード
