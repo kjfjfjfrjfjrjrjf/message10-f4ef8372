@@ -10,6 +10,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.7",
+    date: "2026-12-07",
+    title: "ログイン・セッション管理を強化しました",
+    items: [
+      "設定画面で現在の端末、ログイン方法、最終ログイン、セッション更新予定を確認できます。",
+      "この端末だけのログアウトと、すべての端末からのログアウトを分けて操作できます。",
+      "全端末ログアウトには確認ダイアログを表示し、意図しない操作を防止します。",
+    ],
+  },
+  {
     version: "1.0.6",
     date: "2026-12-07",
     title: "通知履歴と送信エラーの再試行に対応しました",

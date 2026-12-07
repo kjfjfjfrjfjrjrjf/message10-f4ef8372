@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { supabase } from "@/integrations/supabase/client";
 import { NotificationSettingsPanel } from "@/components/NotificationSettings";
 import { NotificationHistoryPanel } from "@/components/NotificationHistoryPanel";
+import { SessionManagementPanel } from "@/components/SessionManagementPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher, switchToAccount } from "@/components/AccountSwitcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
@@ -53,10 +54,16 @@ function SettingsPage() {
   }
   async function signOut() {
     await qc.cancelQueries(); qc.clear();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     forgetAccount(userId);
     // Another account saved on this device takes over; otherwise back to the sign-in page.
     for (const next of readAccounts()) { if (await switchToAccount(next)) return; }
+    navigate({ to: "/auth", replace: true });
+  }
+  async function signOutAllDevices() {
+    await qc.cancelQueries();
+    qc.clear();
+    forgetAccount(userId);
     navigate({ to: "/auth", replace: true });
   }
 
@@ -67,6 +74,7 @@ function SettingsPage() {
         <NotificationSettingsPanel userId={userId} />
       </section>
       <NotificationHistoryPanel />
+      <SessionManagementPanel onSignOutAll={signOutAllDevices} />
       <section className="flex items-center justify-between rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="font-bold">表示（ライト／ダーク）</h2>
         <ThemeToggle />
