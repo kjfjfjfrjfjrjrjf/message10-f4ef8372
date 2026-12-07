@@ -29,6 +29,18 @@ function downloadBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
+function startStreamingDownload(url: string, name: string) {
+  const downloadUrl = new URL(url);
+  downloadUrl.searchParams.set("download", name || "soratalk-media");
+  const link = document.createElement("a");
+  link.href = downloadUrl.toString();
+  link.download = name || "soratalk-media";
+  link.rel = "noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 export function AttachmentActions({ url, name, kind, children }: AttachmentActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -105,20 +117,17 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
 
   async function downloadMedia() {
     try {
-      const blob = await fetchMedia(url);
-      downloadBlob(blob, name || `soratalk-${kind}`);
-      toast.success(`${label}をファイルとしてダウンロードしました`);
-    } catch {
-      // Some browsers block cross-origin blob downloads; retain a direct-link fallback.
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = name || `soratalk-${kind}`;
-      link.target = "_blank";
-      link.rel = "noreferrer";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+      // Stream directly from storage instead of buffering large media in JavaScript.
+      startStreamingDownload(url, name || `soratalk-${kind}`);
       toast.success(`${label}のダウンロードを開始しました`);
+    } catch {
+      try {
+        const blob = await fetchMedia(url);
+        downloadBlob(blob, name || `soratalk-${kind}`);
+        toast.success(`${label}をファイルとしてダウンロードしました`);
+      } catch {
+        toast.error(`${label}をダウンロードできませんでした`);
+      }
     }
   }
 

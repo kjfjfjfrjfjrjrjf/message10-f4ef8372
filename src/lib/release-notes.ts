@@ -21,6 +21,38 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.20",
+    date: "2026-12-07",
+    title: "受信側のダウンロードを高速化しました",
+    items: [
+      "画像・動画・音声・ZIP・プログラムなどを、JavaScriptで全体読み込みせずサーバーから直接ストリーミングします。",
+      "ダウンロードボタンを押すとすぐにブラウザの保存処理が開始されるようにしました。",
+      "ブラウザが直接保存を制限した場合は、従来のBlob保存へ自動的に切り替えます。",
+      "既存のグループ、メンバー、チャット履歴、添付ファイル機能を保持しています。",
+    ],
+    details: [
+      {
+        text: "受信側の大容量動画・ZIP・プログラムを、ブラウザのストリーミングダウンロードで保存します。",
+        category: "性能・安全性",
+        usage: "ファイルの操作メニューで「ダウンロード」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "画像全画面ビューアのダウンロードも、保存開始までの待ち時間を短縮しました。",
+        category: "改善",
+        usage: "画像を全画面表示して、下部の「ダウンロード」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "直接ストリーミングできない環境では、Blob方式を使うフォールバックを維持しています。",
+        category: "不具合修正",
+        usage: "通常は自動判定されるため、追加設定は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.19",
     date: "2026-12-07",
     title: "大容量ファイルの送信開始を高速化しました",

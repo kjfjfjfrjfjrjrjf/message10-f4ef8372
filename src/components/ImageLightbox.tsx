@@ -10,17 +10,15 @@ type ImageLightboxProps = {
 };
 
 async function downloadImage(url: string, name: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("画像を取得できませんでした");
-  const blob = await response.blob();
-  const objectUrl = URL.createObjectURL(blob);
+  const downloadUrl = new URL(url);
+  downloadUrl.searchParams.set("download", name || "soratalk-image");
   const link = document.createElement("a");
-  link.href = objectUrl;
+  link.href = downloadUrl.toString();
   link.download = name || "soratalk-image";
+  link.rel = "noreferrer";
   document.body.appendChild(link);
   link.click();
   link.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 async function saveImage(url: string, name: string) {
