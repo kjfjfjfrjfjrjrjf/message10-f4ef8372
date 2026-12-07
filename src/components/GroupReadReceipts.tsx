@@ -7,7 +7,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { readTime } from "@/components/MessageTools";
+import { readTime } from "@/lib/chat-date";
 
 export type ReadReceipt = {
   message_id: string;

@@ -20,3 +20,12 @@ export function chatDateLabel(timestamp: string): string {
     weekday: "short",
   });
 }
+
+export function readTime(date: string): string {
+  return new Date(date).toLocaleString("ja-JP", {
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Users, Plus } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe } from "@/lib/data";
+import { switchToAccount } from "@/lib/account-switcher";
 import {
   forgetAccount,
   onAccountsChange,
@@ -14,20 +15,6 @@ import {
   type SavedAccount,
 } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
-
-/** Switches to a saved account. Returns false (and drops it) when its saved sign-in is no longer valid. */
-export async function switchToAccount(a: SavedAccount): Promise<boolean> {
-  const { error } = await supabase.auth.setSession({
-    access_token: a.accessToken,
-    refresh_token: a.refreshToken,
-  });
-  if (error) {
-    forgetAccount(a.id);
-    return false;
-  }
-  window.location.assign("/chats");
-  return true;
-}
 
 export function AccountSwitcher({ userId }: { userId: string }) {
   const qc = useQueryClient();

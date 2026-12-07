@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dialog";
 import { MESSAGE_WINDOW } from "@/lib/chat-media";
 import { startReadPulse } from "@/lib/read-receipts";
+import { readTime } from "@/lib/chat-date";
 
 type Kind = "friend" | "group";
 type Message = {
@@ -39,14 +40,6 @@ type Message = {
   edited_at?: string | null | undefined;
   deleted_at?: string | null | undefined;
 };
-export const readTime = (date: string) =>
-  new Date(date).toLocaleString("ja-JP", {
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-
 export function FormattedText({ body }: { body: string }) {
   return (
     <div className="min-w-0 break-words [&_p]:whitespace-pre-wrap [&_pre]:overflow-x-auto [&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4">
