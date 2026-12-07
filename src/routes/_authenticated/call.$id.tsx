@@ -60,7 +60,8 @@ function CallPage() {
       const { data: parts } = await supabase.rpc("call_participants", { c: id });
       const allowed = new Set<string>((parts ?? []) as string[]);
       setMyId(me.id);
-      getProfiles([...allowed]).then((ps) => { if (!closed) setFaces(Object.fromEntries(ps.map((x) => [x.id, { name: x.display_name, avatar: x.avatar_path }]))); });
+      setFaces((f) => ({ ...f, [me.id]: { name: me.display_name, avatar: me.avatar_path } }));
+      getProfiles([...allowed]).then((ps) => { if (!closed) setFaces((f) => ({ ...f, ...Object.fromEntries(ps.map((x) => [x.id, { name: x.display_name, avatar: x.avatar_path }])) })); });
       if (!allowed.has(me.id)) { toast.error("この通話に参加する権限がありません"); navigate({ to: "/chats" }); return; }
       const k = call.kind === "audio" ? "audio" : "video";
       setKind(k);

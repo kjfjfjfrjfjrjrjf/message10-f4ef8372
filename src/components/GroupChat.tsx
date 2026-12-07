@@ -17,7 +17,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
-import { GroupWeeklySummary } from "@/components/GroupWeeklySummary";
+import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 
 type GMsg = {
   edited_at?: string | null; reply_to_id?: string | null; id: string; group_id: string; sender_id: string; body: string; created_at: string;
@@ -241,6 +241,7 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
         <GroupRosterDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} />
         <GroupInfoDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} onLeft={onLeft} />
       </div>
+      <GroupWeeklyBanner groupId={group.id} />
       {findOpen && (
         <div className="flex items-center gap-2 border-b p-2">
           <Input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="トーク内のことばを検索" aria-label="トーク内のことばを検索" className="rounded-full" />
