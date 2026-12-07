@@ -21,6 +21,39 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.21",
+    date: "2026-12-07",
+    title: "アプリケーションとZIPのファイル形式を保持して保存できるようにしました",
+    items: [
+      "アプリケーション系ファイルは元のMIMEタイプとファイル名を保持してダウンロードします。",
+      "ZIPファイルは必ず.zip拡張子で保存できるようにしました。",
+      "プログラム、実行形式、APK、DMGなどのファイルを内容を変換せず、そのまま保存します。",
+      "個人チャット、グループチャット、添付ファイル専用ページに反映しました。",
+    ],
+    details: [
+      {
+        text: "アプリケーション・プログラムファイルを変換・圧縮せず、Storage上の実体をそのままダウンロードします。",
+        category: "新機能",
+        usage: "ファイルの操作メニューで「ダウンロード」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "application/zipとapplication/x-zip-compressedを判定し、ファイル名に.zipを補完します。",
+        category: "不具合修正",
+        usage: "ZIPファイルをダウンロードすると自動的に.zip形式で保存されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "元のファイル名をダウンロード指定へ渡し、拡張子やアプリケーション形式を維持します。",
+        category: "改善",
+        usage: "追加設定なしで、送信時のファイル名のまま保存できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.20",
     date: "2026-12-07",
     title: "受信側のダウンロードを高速化しました",

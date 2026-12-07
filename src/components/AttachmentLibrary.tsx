@@ -142,7 +142,12 @@ function AttachmentCard({
           </button>
         </div>
       </div>
-      <AttachmentActions url={item.path} name={item.name} kind={kind(item.type)}>
+      <AttachmentActions
+        url={item.path}
+        name={item.name}
+        kind={kind(item.type)}
+        mimeType={item.type}
+      >
         <span className="sr-only">{item.name}</span>
       </AttachmentActions>
       {lightboxOpen && kind(item.type) === "image" && (

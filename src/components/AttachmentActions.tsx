@@ -9,6 +9,7 @@ type AttachmentActionsProps = {
   url: string;
   name: string;
   kind: MediaKind;
+  mimeType?: string;
   children: ReactNode;
 };
 
@@ -29,19 +30,31 @@ function downloadBlob(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
-function startStreamingDownload(url: string, name: string) {
+function downloadName(name: string, mimeType?: string) {
+  const fallback = name || "soratalk-media";
+  if (
+    (mimeType === "application/zip" || mimeType === "application/x-zip-compressed") &&
+    !/\.zip$/i.test(fallback)
+  ) {
+    return `${fallback}.zip`;
+  }
+  return fallback;
+}
+
+function startStreamingDownload(url: string, name: string, mimeType?: string) {
+  const fileName = downloadName(name, mimeType);
   const downloadUrl = new URL(url);
-  downloadUrl.searchParams.set("download", name || "soratalk-media");
+  downloadUrl.searchParams.set("download", fileName);
   const link = document.createElement("a");
   link.href = downloadUrl.toString();
-  link.download = name || "soratalk-media";
+  link.download = fileName;
   link.rel = "noreferrer";
   document.body.appendChild(link);
   link.click();
   link.remove();
 }
 
-export function AttachmentActions({ url, name, kind, children }: AttachmentActionsProps) {
+export function AttachmentActions({ url, name, kind, mimeType, children }: AttachmentActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const canCopyFile =
@@ -98,8 +111,9 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
   async function saveMedia() {
     try {
       const blob = await fetchMedia(url);
+      const fileName = downloadName(name || `soratalk-${kind}`, mimeType);
       if (navigator.share && typeof File !== "undefined") {
-        const file = new File([blob], name || `soratalk-${kind}`, {
+        const file = new File([blob], fileName, {
           type: blob.type || "application/octet-stream",
         });
         if (navigator.canShare?.({ files: [file] })) {
@@ -108,7 +122,7 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
           return;
         }
       }
-      downloadBlob(blob, name || `soratalk-${kind}`);
+      downloadBlob(blob, fileName);
       toast.success(`${label}を保存しました`);
     } catch {
       toast.error(`${label}を保存できませんでした`);
@@ -118,12 +132,12 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
   async function downloadMedia() {
     try {
       // Stream directly from storage instead of buffering large media in JavaScript.
-      startStreamingDownload(url, name || `soratalk-${kind}`);
+      startStreamingDownload(url, name || `soratalk-${kind}`, mimeType);
       toast.success(`${label}のダウンロードを開始しました`);
     } catch {
       try {
         const blob = await fetchMedia(url);
-        downloadBlob(blob, name || `soratalk-${kind}`);
+        downloadBlob(blob, downloadName(name || `soratalk-${kind}`, mimeType));
         toast.success(`${label}をファイルとしてダウンロードしました`);
       } catch {
         toast.error(`${label}をダウンロードできませんでした`);

@@ -1077,7 +1077,7 @@ function Attachment({
   if (!broken && type.startsWith("image/"))
     return (
       <>
-        <AttachmentActions url={url} name={name} kind="image">
+        <AttachmentActions url={url} name={name} kind="image" mimeType={type}>
           <a href={url} target="_blank" rel="noreferrer">
             <img
               loading="lazy"
@@ -1100,7 +1100,7 @@ function Attachment({
     );
   if (!broken && type.startsWith("video/"))
     return (
-      <AttachmentActions url={url} name={name} kind="video">
+      <AttachmentActions url={url} name={name} kind="video" mimeType={type}>
         <video
           preload="metadata"
           src={url}
@@ -1113,12 +1113,12 @@ function Attachment({
     );
   if (!broken && type.startsWith("audio/"))
     return (
-      <AttachmentActions url={url} name={name} kind="audio">
+      <AttachmentActions url={url} name={name} kind="audio" mimeType={type}>
         <VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} />
       </AttachmentActions>
     );
   return (
-    <AttachmentActions url={url} name={name} kind="file">
+    <AttachmentActions url={url} name={name} kind="file" mimeType={type}>
       <a
         href={url}
         target="_blank"
