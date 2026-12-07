@@ -17,6 +17,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
+import { GroupWeeklySummary } from "@/components/GroupWeeklySummary";
 
 type GMsg = {
   edited_at?: string | null; reply_to_id?: string | null; id: string; group_id: string; sender_id: string; body: string; created_at: string;
@@ -236,6 +237,7 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
         <PinButton kind="group" id={group.id} />
         <Button size="icon" variant="ghost" aria-label={group.muted ? "このグループの通知をオンにする" : "このグループの通知をオフにする"} onClick={toggleMute}>{group.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}</Button>
         <Button size="icon" variant="ghost" aria-label="トーク内を検索" onClick={() => { setFindOpen((v) => !v); setFind(""); }}><Search className="h-4 w-4" /></Button>
+        <GroupWeeklySummary groupId={group.id} groupName={group.name} />
         <GroupRosterDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} />
         <GroupInfoDialog me={me} group={group} friends={friends} memberIds={rows.map((r) => r.user_id)} profiles={profiles} onLeft={onLeft} />
       </div>
