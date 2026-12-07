@@ -23,6 +23,41 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.0",
+    date: "2026-12-07",
+    title: "フレンドID検索とQRコードで友だちを追加できるようになりました",
+    items: [
+      "10桁のフレンドIDを入力して、フレンド申請を送れます。",
+      "カメラでフレンド追加用QRコードを読み取り、相手のIDを申請欄に反映できます。",
+      "自分のQRコードと招待リンクを、対面やほかのアプリを通じて共有できます。",
+    ],
+    details: [
+      {
+        text: "友だち画面で10桁のIDを検索して申請できます。全角数字やハイフン付きの入力も正規化し、IDの誤入力を減らします。申請後は従来どおり相手の承認を待ちます。",
+        category: "新機能",
+        usage:
+          "「フレンドIDで追加」欄へ10桁の番号を入力して「申請」を押します。IDは自分の友だち画面に表示される番号を相手から受け取ってください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "カメラでQRコードを読み取ると、対応するフレンドIDだけを申請欄へ入力します。フレンド追加用ではないQRコードは拒否し、申請はユーザーがボタンを押すまで送信しません。",
+        category: "性能・安全性",
+        usage:
+          "「QRコードを読み取る」を押してカメラ利用を許可し、相手のフレンドQRを画面内に映します。読み取ったIDを確認してから「申請」を押してください。カメラが使えない場合は10桁IDを直接入力できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "自分のQRコードを画面に表示し、招待リンクをコピーできます。コピーしたリンクはメッセージなど別のアプリで共有でき、受け取った人はログイン後に申請できます。",
+        category: "改善",
+        usage:
+          "自分のQRコードを開き、「招待リンクをコピー」を選択して共有先へ貼り付けます。QRコードは相手のカメラで読み取ってもらいます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.25",
     date: "2026-12-07",
     title: "ファイル転送と画面更新の無駄な待ち時間を減らしました",

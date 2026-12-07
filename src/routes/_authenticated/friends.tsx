@@ -36,6 +36,8 @@ import { useOnlineIds } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
+import { FriendQrScanner } from "@/components/FriendQrScanner";
+import { parseFriendCodeFromQr } from "@/lib/friend-add";
 import { shrinkPhoto, uploadStorageFile } from "@/lib/chat-media";
 import {
   DropdownMenu,
@@ -112,6 +114,7 @@ function FriendsPage() {
   });
   const onlineIds = useOnlineIds();
   const [showQr, setShowQr] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState<string | null>(null);
   const [avatarProgress, setAvatarProgress] = useState<number | null>(null);
@@ -343,7 +346,7 @@ function FriendsPage() {
                 </div>
               )}
               <div>
-                <p className="text-sm font-bold text-muted-foreground">あなたの専用コード</p>
+                <p className="text-sm font-bold text-muted-foreground">あなたのフレンドID</p>
                 <div className="mt-1 flex items-center gap-2">
                   <span className="font-mono text-2xl font-bold tracking-widest text-primary">
                     {fmt(me.data.friend_code)}
@@ -383,6 +386,22 @@ function FriendsPage() {
                 <p className="text-center text-xs text-muted-foreground">
                   相手のスマホのカメラで読み込むと、あなたにフレンド申請が届きます。
                 </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    const link = `${window.location.origin}/add/${me.data!.friend_code}`;
+                    try {
+                      await navigator.clipboard.writeText(link);
+                      toast.success("招待リンクをコピーしました");
+                    } catch {
+                      toast.error("リンクをコピーできませんでした");
+                    }
+                  }}
+                >
+                  招待リンクをコピー
+                </Button>
               </div>
             )}
             <div className="mt-4 flex items-center gap-2">
@@ -407,11 +426,11 @@ function FriendsPage() {
           </>
         )}
         <form onSubmit={send} className="mt-6 space-y-2">
-          <p className="text-sm font-bold">相手のコードでフレンド申請</p>
+          <p className="text-sm font-bold">フレンドIDで追加</p>
           <div className="flex gap-2">
             <Input
               inputMode="numeric"
-              placeholder="0123456789"
+              placeholder="10桁のID（例: 0123456789）"
               value={code}
               onChange={(e) => setCode(e.target.value)}
               maxLength={13}
@@ -422,7 +441,32 @@ function FriendsPage() {
               申請
             </Button>
           </div>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            onClick={() => setScanOpen(true)}
+          >
+            <QrCode className="h-4 w-4" />
+            QRコードを読み取る
+          </Button>
+          <p className="text-xs text-muted-foreground">
+            相手の10桁フレンドIDを入力するか、相手のQRコードをカメラで読み取ってください。
+          </p>
         </form>
+        <FriendQrScanner
+          open={scanOpen}
+          onOpenChange={setScanOpen}
+          onRead={(value) => {
+            const scannedCode = parseFriendCodeFromQr(value);
+            if (!scannedCode) {
+              toast.error("フレンド追加用のQRコードではありません");
+              return;
+            }
+            setCode(scannedCode);
+            toast.success("IDを読み取りました。申請ボタンで送信できます");
+          }}
+        />
       </section>
 
       <section className="rounded-3xl bg-card p-6 shadow-soft">

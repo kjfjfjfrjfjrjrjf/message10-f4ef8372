@@ -52,7 +52,7 @@ function detailsFor(release: (typeof RELEASE_NOTES)[number]): ReleaseDetail[] {
   return release.items.map((text) => ({
     text,
     category: "改善" as const,
-    usage: "このバージョンの機能は通常どおり利用できます。",
+    usage: `${release.title}の変更は自動で反映されるため、追加の設定や操作は不要です。`,
     platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
   }));
 }
@@ -72,12 +72,26 @@ function ReleaseDetailList({
       className="mt-3 space-y-3 rounded-xl border-2 border-primary/25 bg-muted/30 p-3"
       aria-label={`v${release.version}の詳細`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-          バージョン詳細
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+            v{release.version} 更新内容の詳細
+          </p>
+          <p className="mt-1 text-sm font-bold">{release.title}</p>
+          <p className="mt-1 text-xs text-muted-foreground">更新日：{formatDate(release.date)}</p>
+        </div>
         <span className="text-xs text-muted-foreground">全{detailsFor(release).length}項目</span>
       </div>
+      {selectedCategories.length === 0 && (
+        <div className="rounded-xl border bg-background p-3">
+          <p className="text-xs font-bold text-primary">主な変更点</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed">
+            {release.items.map((item, index) => (
+              <li key={`${item}-${index}`}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {details.map((detail, index) => (
         <div
           key={`${detail.text}-${index}`}
