@@ -23,6 +23,34 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.5",
+    date: "2026-12-08",
+    title: "無料の直結通話を強化しました",
+    items: [
+      "接続候補がSDPより先に届く場合に備え、候補を一時保留してから適用します。",
+      "通話が切れたときはICE再起動を最大2回自動で試し、参加者ごとの接続状態を表示します。",
+      "自動復旧できない場合は、通話画面から直結を手動で再試行できます。",
+      "TURNサーバーや有料サービスは追加せず、無料のSTUN直結方式を維持します。",
+    ],
+    details: [
+      {
+        text: "SDPとICE候補の到着順が前後する競合を抑え、切断時には接続設定を作り直すICE再起動を自動で試します。",
+        category: "改善",
+        usage:
+          "接続中・再接続中は参加者タイルに状態が表示されます。自動復旧に失敗した場合は「直結を再試行」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "通話は引き続きTURN中継を使わないSTUN直結です。追加契約やデータベース変更はありませんが、NAT・VPN・ファイアウォールなどのネットワーク条件によって接続できない場合があります。",
+        category: "性能・安全性",
+        usage:
+          "再試行でもつながらない場合はWi-Fiとモバイル回線を切り替えてください。すべての端末・回線での接続は保証できません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+    ],
+  },
+  {
     version: "2.3.4",
     date: "2026-12-08",
     title: "トーク内の位置案内と通話接続の説明を追加しました",

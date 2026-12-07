@@ -4,6 +4,11 @@ import { toast } from "sonner";
 import { Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Video, VideoOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
+import {
+  isIceCandidateInit,
+  MAX_PENDING_ICE_CANDIDATES,
+  PendingIceCandidates,
+} from "@/lib/ice-candidates";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,9 +29,12 @@ export const Route = createFileRoute("/_authenticated/call/$id")({
 
 const ICE = {
   iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
+  iceCandidatePoolSize: 2,
 };
 type Peer = { id: string; name: string; stream: MediaStream | null };
 type Face = { name: string; avatar: string | null };
+type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
+type CallPeer = Peer & { status: PeerConnectionStatus };
 
 function CallPage() {
   const { id } = Route.useParams();
@@ -36,7 +44,7 @@ function CallPage() {
   const [screen, setScreen] = useState<MediaStream | null>(null);
   const [screenSharing, setScreenSharing] = useState(false);
   const screenControl = useRef<(() => Promise<void>) | null>(null);
-  const [peers, setPeers] = useState<Record<string, Peer>>({});
+  const [peers, setPeers] = useState<Record<string, CallPeer>>({});
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
@@ -44,7 +52,7 @@ function CallPage() {
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
   const [myId, setMyId] = useState<string | null>(null);
-  const [connectionIssue, setConnectionIssue] = useState(false);
+  const retryConnections = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     supabase.rpc("call_access", { c: id }).then(({ data }) => {
@@ -75,6 +83,14 @@ function CallPage() {
     if (access !== "ok") return;
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
+    const incomingCandidates = new Map<string, PendingIceCandidates>();
+    const outgoingCandidates = new Map<string, RTCIceCandidateInit[]>();
+    const localDescriptionAnnounced = new Set<string>();
+    const restartTimers = new Map<string, ReturnType<typeof setTimeout>>();
+    const restartAttempts = new Map<string, number>();
+    const restartInFlight = new Set<string>();
+    const pendingRestarts = new Set<string>();
+    const incomingSignalQueues = new Map<string, Promise<void>>();
     let stream: MediaStream | null = null;
     let screenStream: MediaStream | null = null;
     let screenTrack: MediaStreamTrack | null = null;
@@ -127,11 +143,121 @@ function CallPage() {
       const signal = (to: string, payload: Record<string, unknown>) =>
         ch.send({ type: "broadcast", event: "signal", payload: { from: me.id, to, ...payload } });
 
+      const clearRestartTimer = (peerId: string) => {
+        const timer = restartTimers.get(peerId);
+        if (timer !== undefined) clearTimeout(timer);
+        restartTimers.delete(peerId);
+      };
+      const setPeerStatus = (peerId: string, name: string, status: PeerConnectionStatus) => {
+        setPeers((current) => ({
+          ...current,
+          [peerId]: {
+            id: peerId,
+            name: current[peerId]?.name ?? name,
+            stream: current[peerId]?.stream ?? null,
+            status,
+          },
+        }));
+      };
+      const setLocalDescriptionAndSignal = async (
+        pc: RTCPeerConnection,
+        peerId: string,
+        name: string,
+        description: RTCSessionDescriptionInit,
+      ) => {
+        localDescriptionAnnounced.delete(peerId);
+        outgoingCandidates.set(peerId, []);
+        await pc.setLocalDescription(description);
+        if (!pc.localDescription) throw new Error("Local SDP was not created");
+        await signal(peerId, { sdp: pc.localDescription.toJSON(), name });
+        while (true) {
+          const queued = outgoingCandidates.get(peerId) ?? [];
+          outgoingCandidates.set(peerId, []);
+          if (queued.length === 0) {
+            localDescriptionAnnounced.add(peerId);
+            break;
+          }
+          for (const candidate of queued) await signal(peerId, { candidate });
+        }
+      };
+      const scheduleIceRestart = (peerId: string, delay: number) => {
+        clearRestartTimer(peerId);
+        const timer = setTimeout(() => {
+          restartTimers.delete(peerId);
+          const pc = pcs.get(peerId);
+          if (
+            !pc ||
+            closed ||
+            pc.iceConnectionState === "connected" ||
+            pc.iceConnectionState === "completed"
+          )
+            return;
+          restartInFlight.delete(peerId);
+          requestIceRestart(peerId);
+        }, delay);
+        restartTimers.set(peerId, timer);
+      };
+      function performIceRestart(peerId: string) {
+        const pc = pcs.get(peerId);
+        if (!pc || closed || me.id >= peerId || restartInFlight.has(peerId)) return;
+        if (!pc.remoteDescription || pc.signalingState !== "stable") {
+          pendingRestarts.add(peerId);
+          return;
+        }
+        const attempts = restartAttempts.get(peerId) ?? 0;
+        if (attempts >= 2) {
+          setPeerStatus(peerId, "参加者", "failed");
+          return;
+        }
+        clearRestartTimer(peerId);
+        restartAttempts.set(peerId, attempts + 1);
+        restartInFlight.add(peerId);
+        setPeerStatus(peerId, "参加者", "reconnecting");
+        void (async () => {
+          try {
+            const offer = await pc.createOffer({ iceRestart: true });
+            await setLocalDescriptionAndSignal(pc, peerId, me.display_name, offer);
+            scheduleIceRestart(peerId, 7_000);
+          } catch {
+            restartInFlight.delete(peerId);
+            if (attempts + 1 < 2) scheduleIceRestart(peerId, 2_000);
+            else setPeerStatus(peerId, "参加者", "failed");
+          }
+        })();
+      }
+      function requestIceRestart(peerId: string, force = false) {
+        if (!pcs.has(peerId) || closed) return;
+        if (force) {
+          clearRestartTimer(peerId);
+          restartAttempts.set(peerId, 0);
+          restartInFlight.delete(peerId);
+          pendingRestarts.delete(peerId);
+        } else if (restartTimers.has(peerId)) {
+          return;
+        }
+        if (me.id > peerId) {
+          const attempts = restartAttempts.get(peerId) ?? 0;
+          if (attempts >= 2) {
+            setPeerStatus(peerId, "参加者", "failed");
+            return;
+          }
+          restartAttempts.set(peerId, attempts + 1);
+        }
+        setPeerStatus(peerId, "参加者", "reconnecting");
+        if (me.id < peerId) performIceRestart(peerId);
+        else {
+          void signal(peerId, { iceRestartRequest: true, forceIceRestart: force });
+          scheduleIceRestart(peerId, 7_000);
+        }
+      }
+
       const getPc = (peerId: string, name: string) => {
         let pc = pcs.get(peerId);
         if (pc) return pc;
         pc = new RTCPeerConnection(ICE);
         pcs.set(peerId, pc);
+        incomingCandidates.set(peerId, new PendingIceCandidates());
+        outgoingCandidates.set(peerId, []);
         stream!.getTracks().forEach((track) => {
           if (track.kind === "video" && screenTrack && screenStream) {
             pc!.addTrack(screenTrack, screenStream);
@@ -140,24 +266,67 @@ function CallPage() {
           }
         });
         pc.onicecandidate = (e) => {
-          if (e.candidate) signal(peerId, { candidate: e.candidate.toJSON() });
+          if (!e.candidate) return;
+          const candidate = e.candidate.toJSON();
+          if (!localDescriptionAnnounced.has(peerId)) {
+            const queued = outgoingCandidates.get(peerId) ?? [];
+            if (queued.length >= MAX_PENDING_ICE_CANDIDATES) queued.shift();
+            queued.push(candidate);
+            outgoingCandidates.set(peerId, queued);
+            return;
+          }
+          void signal(peerId, { candidate });
         };
         pc.ontrack = (e) =>
           setPeers((p) => ({
             ...p,
-            [peerId]: { id: peerId, name: p[peerId]?.name ?? name, stream: e.streams[0] ?? null },
+            [peerId]: {
+              id: peerId,
+              name: p[peerId]?.name ?? name,
+              stream: e.streams[0] ?? null,
+              status: p[peerId]?.status ?? "connecting",
+            },
           }));
         pc.oniceconnectionstatechange = () => {
-          if (pc!.iceConnectionState === "failed") setConnectionIssue(true);
-          else if (pc!.iceConnectionState === "connected" || pc!.iceConnectionState === "completed")
-            setConnectionIssue(false);
+          const state = pc!.iceConnectionState;
+          if (state === "connected" || state === "completed") {
+            clearRestartTimer(peerId);
+            restartAttempts.set(peerId, 0);
+            restartInFlight.delete(peerId);
+            pendingRestarts.delete(peerId);
+            setPeerStatus(peerId, name, "connected");
+          } else if (state === "failed") {
+            setPeerStatus(peerId, name, "reconnecting");
+            requestIceRestart(peerId);
+          } else if (state === "disconnected") {
+            setPeerStatus(peerId, name, "reconnecting");
+            if (!restartTimers.has(peerId)) scheduleIceRestart(peerId, 4_000);
+          } else if (state === "checking" || state === "new") {
+            setPeerStatus(
+              peerId,
+              name,
+              (restartAttempts.get(peerId) ?? 0) > 0 ? "reconnecting" : "connecting",
+            );
+          }
         };
-        setPeers((p) => ({ ...p, [peerId]: p[peerId] ?? { id: peerId, name, stream: null } }));
+        pc.onsignalingstatechange = () => {
+          if (pc!.signalingState === "stable" && pendingRestarts.delete(peerId))
+            requestIceRestart(peerId);
+        };
+        setPeerStatus(peerId, name, "connecting");
         return pc;
       };
       const drop = (peerId: string) => {
+        clearRestartTimer(peerId);
         pcs.get(peerId)?.close();
         pcs.delete(peerId);
+        incomingCandidates.get(peerId)?.clear();
+        incomingCandidates.delete(peerId);
+        outgoingCandidates.delete(peerId);
+        localDescriptionAnnounced.delete(peerId);
+        restartAttempts.delete(peerId);
+        restartInFlight.delete(peerId);
+        pendingRestarts.delete(peerId);
         setPeers((p) => {
           const n = { ...p };
           delete n[peerId];
@@ -235,30 +404,50 @@ function CallPage() {
           if (!pcs.has(pid) && me.id < pid) {
             const pc = getPc(pid, name);
             const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            signal(pid, { sdp: pc.localDescription!.toJSON(), name: me.display_name });
+            await setLocalDescriptionAndSignal(pc, pid, me.display_name, offer);
           }
         }
       });
-      ch.on("broadcast", { event: "signal" }, async ({ payload }) => {
+      ch.on("broadcast", { event: "signal" }, ({ payload }) => {
         if (payload.to !== me.id || typeof payload.from !== "string" || !allowed.has(payload.from))
           return;
-        const pc = getPc(payload.from, payload.name ?? "参加者");
-        if (payload.sdp) {
-          await pc.setRemoteDescription(payload.sdp);
-          if (payload.sdp.type === "offer") {
-            const ans = await pc.createAnswer();
-            await pc.setLocalDescription(ans);
-            signal(payload.from, { sdp: pc.localDescription!.toJSON(), name: me.display_name });
-          }
-        } else if (payload.candidate) {
-          try {
-            await pc.addIceCandidate(payload.candidate);
-          } catch {
-            /* ignore */
-          }
-        }
+        const peerId = payload.from as string;
+        const previous = incomingSignalQueues.get(peerId) ?? Promise.resolve();
+        const current = previous
+          .then(async () => {
+            if (closed) return;
+            if (payload.iceRestartRequest === true) {
+              if (me.id < peerId) requestIceRestart(peerId, payload.forceIceRestart === true);
+              return;
+            }
+            const name = typeof payload.name === "string" ? payload.name : "参加者";
+            const pc = getPc(peerId, name);
+            if (payload.sdp) {
+              await pc.setRemoteDescription(payload.sdp);
+              await incomingCandidates.get(peerId)?.flush(pc);
+              if (payload.sdp.type === "offer") {
+                const ans = await pc.createAnswer();
+                await setLocalDescriptionAndSignal(pc, peerId, me.display_name, ans);
+              }
+            } else if (isIceCandidateInit(payload.candidate)) {
+              try {
+                await incomingCandidates.get(peerId)?.addOrQueue(pc, payload.candidate);
+              } catch {
+                /* ignore */
+              }
+            }
+          })
+          .catch(() => {
+            /* Ignore malformed or stale signaling and keep the queue moving. */
+          })
+          .finally(() => {
+            if (incomingSignalQueues.get(peerId) === current) incomingSignalQueues.delete(peerId);
+          });
+        incomingSignalQueues.set(peerId, current);
       });
+      retryConnections.current = () => {
+        for (const peerId of pcs.keys()) requestIceRestart(peerId, true);
+      };
       ch.subscribe(async (s) => {
         if (s === "SUBSCRIBED") await ch.track({ name: me.display_name });
       });
@@ -267,6 +456,13 @@ function CallPage() {
     return () => {
       closed = true;
       screenControl.current = null;
+      retryConnections.current = null;
+      for (const timer of restartTimers.values()) clearTimeout(timer);
+      restartTimers.clear();
+      for (const buffer of incomingCandidates.values()) buffer.clear();
+      incomingCandidates.clear();
+      outgoingCandidates.clear();
+      incomingSignalQueues.clear();
       screenStream?.getTracks().forEach((track) => track.stop());
       pcs.forEach((pc) => pc.close());
       stream?.getTracks().forEach((t) => t.stop());
@@ -288,6 +484,9 @@ function CallPage() {
   };
 
   const list = Object.values(peers);
+  const isConnecting = list.some((peer) => peer.status === "connecting");
+  const isReconnecting = list.some((peer) => peer.status === "reconnecting");
+  const hasFailedPeer = list.some((peer) => peer.status === "failed");
   if (access !== "ok")
     return (
       <div className="flex h-full items-center justify-center rounded-3xl bg-stage p-4 text-stage-foreground">
@@ -332,13 +531,32 @@ function CallPage() {
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
       <p className="mb-2 shrink-0 text-sm opacity-80">
         {list.length === 0 ? "相手の参加を待っています…" : `${tiles}人が参加中`}
+        {isConnecting && <span className="ml-2">相手に接続中…</span>}
       </p>
-      {connectionIssue && (
+      {isReconnecting && !hasFailedPeer && (
+        <div
+          role="status"
+          className="mb-2 shrink-0 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm"
+        >
+          直結を自動で再接続しています。通話が一時的に途切れることがあります。
+        </div>
+      )}
+      {hasFailedPeer && (
         <div
           role="alert"
-          className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
+          className="mb-2 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"
         >
-          この回線では通話を接続できませんでした。TURN中継を使わない無料接続のため、一部のWi-Fi、VPN、ファイアウォールでは接続できないことがあります。Wi-Fiとモバイル回線を切り替えて再試行してください。
+          <span className="flex-1">
+            自動再接続で復旧できませんでした。TURNを使わない無料の直結方式では、一部のWi-Fi、VPN、ファイアウォールで接続できないことがあります。
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="shrink-0 rounded-full"
+            onClick={() => retryConnections.current?.()}
+          >
+            直結を再試行
+          </Button>
         </div>
       )}
       <div
@@ -448,13 +666,34 @@ function Tile({
   );
 }
 
-function Remote({ peer, video, avatar }: { peer: Peer; video: boolean; avatar: string | null }) {
+function Remote({
+  peer,
+  video,
+  avatar,
+}: {
+  peer: CallPeer;
+  video: boolean;
+  avatar: string | null;
+}) {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current && peer.stream) ref.current.srcObject = peer.stream;
   }, [peer.stream]);
+  const statusLabel =
+    peer.status === "connecting"
+      ? "接続中"
+      : peer.status === "reconnecting"
+        ? "再接続中"
+        : peer.status === "failed"
+          ? "接続失敗"
+          : null;
   return (
     <Tile name={peer.name} avatar={avatar} userId={peer.id}>
+      {statusLabel && (
+        <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2.5 py-1 text-xs text-foreground shadow-sm">
+          {statusLabel}
+        </span>
+      )}
       {video && peer.stream ? (
         <video ref={ref} autoPlay playsInline className="h-full w-full object-cover" />
       ) : (
