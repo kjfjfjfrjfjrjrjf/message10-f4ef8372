@@ -1,5 +1,3 @@
-export const APP_VERSION = "1.0.0";
-
 export type ReleaseNote = {
   version: string;
   date: string;
@@ -7,10 +5,23 @@ export type ReleaseNote = {
   items: string[];
 };
 
-/** Add the newest release at the top whenever the app is updated. */
+/**
+ * Add every new release at the top with a new version number.
+ * APP_VERSION is derived from that first entry, so the badge and modal cannot drift apart.
+ */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: APP_VERSION,
+    version: "1.0.1",
+    date: "2026-12-07",
+    title: "更新のお知らせをさらに見やすくしました",
+    items: [
+      "最新アップデートをカード形式で確認できるようになりました。",
+      "バージョン、更新日、変更内容をタイムラインで見やすく整理しました。",
+      "次回以降は新しいバージョンの更新情報を先頭に追加してお知らせします。",
+    ],
+  },
+  {
+    version: "1.0.0",
     date: "2026-12-07",
     title: "メディア操作とトーク体験を強化しました",
     items: [
@@ -22,3 +33,5 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     ],
   },
 ];
+
+export const APP_VERSION = RELEASE_NOTES[0]?.version ?? "0.0.0";

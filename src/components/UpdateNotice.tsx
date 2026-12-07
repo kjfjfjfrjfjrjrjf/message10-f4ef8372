@@ -1,35 +1,69 @@
-import { Megaphone } from "lucide-react";
+import { CalendarDays, CheckCircle2, History, Megaphone, Sparkles } from "lucide-react";
 import { APP_VERSION, RELEASE_NOTES } from "@/lib/release-notes";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
+const formatDate = (date: string) => new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long", day: "numeric" }).format(new Date(`${date}T00:00:00`));
+
 export function UpdateNotice() {
-  const latest = RELEASE_NOTES[0];
+  const [latest, ...history] = RELEASE_NOTES;
+  if (!latest) return null;
+
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1 px-2 text-xs text-muted-foreground" aria-label={`更新のお知らせ。現在のバージョン ${APP_VERSION}`}>
-          <Megaphone className="h-3.5 w-3.5" />v{APP_VERSION}
+        <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 text-xs font-bold text-primary hover:bg-primary/10" aria-label={`更新のお知らせ。現在のバージョン ${APP_VERSION}`}>
+          <Megaphone className="h-3.5 w-3.5" />
+          <span className="hidden sm:inline">更新情報</span>
+          <span>v{APP_VERSION}</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[85dvh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>更新のお知らせ</DialogTitle>
-          <DialogDescription>現在のバージョン：v{APP_VERSION}</DialogDescription>
-        </DialogHeader>
-        <div className="space-y-6">
-          {RELEASE_NOTES.map((release) => (
-            <section key={release.version} className="space-y-2" aria-labelledby={`release-${release.version}`}>
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 id={`release-${release.version}`} className="font-bold">v{release.version}｜{release.title}</h3>
-                <time dateTime={release.date} className="text-xs text-muted-foreground">{release.date}</time>
+      <DialogContent className="max-h-[88dvh] max-w-2xl overflow-y-auto border-0 bg-background/95 p-0 shadow-2xl backdrop-blur sm:rounded-2xl [&>button]:text-white [&>button]:opacity-90">
+        <div className="overflow-hidden rounded-[inherit]">
+          <div className="relative overflow-hidden bg-gradient-to-br from-primary via-sky-500 to-cyan-400 px-6 pb-7 pt-6 text-primary-foreground sm:px-8">
+            <div className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-white/15 blur-2xl" />
+            <div className="pointer-events-none absolute -bottom-20 left-1/3 h-40 w-40 rounded-full bg-cyan-200/20 blur-2xl" />
+            <DialogHeader className="relative text-left">
+              <div className="mb-3 flex items-center gap-2 text-sm font-bold text-white/85"><Sparkles className="h-4 w-4" />そらトークをアップデートしました</div>
+              <DialogTitle className="text-2xl font-black tracking-tight text-white sm:text-3xl">更新のお知らせ</DialogTitle>
+              <DialogDescription className="text-white/80">新しい機能と改善内容をまとめています。</DialogDescription>
+            </DialogHeader>
+            <div className="relative mt-5 flex flex-wrap items-center gap-3">
+              <span className="rounded-full bg-white px-3 py-1 text-sm font-black text-primary shadow-sm">現在 v{APP_VERSION}</span>
+              <span className="flex items-center gap-1.5 text-xs font-medium text-white/85"><CalendarDays className="h-3.5 w-3.5" />{formatDate(latest.date)}更新</span>
+            </div>
+          </div>
+
+          <div className="space-y-7 p-6 sm:p-8">
+            <section className="rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5" aria-labelledby="latest-release-title">
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <div>
+                  <p className="mb-1 text-xs font-bold uppercase tracking-[0.18em] text-primary">Latest update</p>
+                  <h3 id="latest-release-title" className="text-lg font-black leading-snug">v{latest.version}｜{latest.title}</h3>
+                </div>
+                <span className="shrink-0 rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold text-primary-foreground">最新</span>
               </div>
-              <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-                {release.items.map((item) => <li key={item}>{item}</li>)}
+              <ul className="grid gap-2 sm:grid-cols-2">
+                {latest.items.map((item) => <li key={item} className="flex gap-2 text-sm leading-relaxed text-muted-foreground"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /><span>{item}</span></li>)}
               </ul>
             </section>
-          ))}
-          {latest && <p className="border-t pt-3 text-xs text-muted-foreground">新しい更新がある場合は、この画面にバージョンと変更内容を追加してお知らせします。</p>}
+
+            {history.length > 0 && <section aria-labelledby="release-history-title">
+              <div className="mb-4 flex items-center gap-2"><History className="h-4 w-4 text-primary" /><h3 id="release-history-title" className="font-bold">更新履歴</h3></div>
+              <div className="relative space-y-5 pl-5 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-border">
+                {history.map((release) => <article key={release.version} className="relative pl-4">
+                  <span className="absolute -left-[1px] top-1 h-3 w-3 rounded-full border-2 border-background bg-primary ring-1 ring-primary/30" />
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <h4 className="font-bold">v{release.version}｜{release.title}</h4>
+                    <time dateTime={release.date} className="text-xs text-muted-foreground">{formatDate(release.date)}</time>
+                  </div>
+                  <ul className="mt-2 space-y-1 text-sm text-muted-foreground">{release.items.map((item) => <li key={item} className="flex gap-2"><span className="text-primary">•</span><span>{item}</span></li>)}</ul>
+                </article>)}
+              </div>
+            </section>}
+
+            <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs leading-relaxed text-muted-foreground">次回のアップデートでは、更新情報の先頭に新しいバージョンを追加して、この画面に自動反映します。</p>
+          </div>
         </div>
       </DialogContent>
     </Dialog>
