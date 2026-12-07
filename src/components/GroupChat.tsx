@@ -74,6 +74,7 @@ import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
+import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
@@ -269,6 +270,9 @@ export function GroupConversation({
   const [before, setBefore] = useState<string | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
+  const uploadingRef = useRef(false);
+  const sendingFiles = useRef(false);
+  const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   useEffect(
     () => () => {
       abortUpload.current?.abort();
@@ -280,8 +284,14 @@ export function GroupConversation({
   const formRef = useRef<HTMLFormElement>(null);
   const [dragging, setDragging] = useState(false);
   const sendMany = (fs: File[]) => {
+    if (sendingFiles.current || uploadingRef.current) return;
+    sendingFiles.current = true;
     void (async () => {
-      for (const f of fs) await sendFile(f);
+      try {
+        for (const f of fs) await sendFile(f);
+      } finally {
+        sendingFiles.current = false;
+      }
     })();
   };
   const reactions = useReactions("group", group.id, me.id);
@@ -372,23 +382,36 @@ export function GroupConversation({
 
   useEffect(() => {
     chatState.openGroupId = group.id;
+    const refresh = createQueryRefresh(qc);
     const markRead = async () => {
       const { error } = await supabase.rpc("mark_group_read", { g: group.id });
-      if (!error) {
-        void qc.invalidateQueries({ queryKey: ["group-unread"] });
-        void qc.invalidateQueries({ queryKey: ["group-reads", group.id] });
-        void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] });
-      }
+      if (error) throw error;
+      // Unread counts reuse this cache, including the DB-owned last_read_at.
+      refresh.invalidate(["groups"]);
+      refresh.invalidate(["group-unread"]);
+      refresh.invalidate(["group-reads", group.id]);
+      refresh.invalidate(["friends", "last-sign-in"]);
     };
-    const stopReadPulse = startReadPulse({
+    const pulse = startReadPulse({
       channelName: `read-group-${group.id}`,
       event: "read-pulse",
       markRead,
       onPeerPulse: () => {
-        void qc.invalidateQueries({ queryKey: ["group-reads", group.id] });
-        void qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+        refresh.invalidate(["group-reads", group.id]);
+        refresh.invalidate(["group-members", group.id]);
       },
     });
+    readPulse.current = pulse;
+    return () => {
+      if (chatState.openGroupId === group.id) chatState.openGroupId = null;
+      readPulse.current = null;
+      pulse.stop();
+      refresh.dispose();
+    };
+  }, [group.id, me.id, qc]);
+
+  useEffect(() => {
+    const refresh = createQueryRefresh(qc);
     let history = supabase
       .from("group_messages")
       .select("*")
@@ -405,6 +428,9 @@ export function GroupConversation({
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
       setMsgs((data ?? []).reverse());
+      readPulse.current?.notifyDataChange(
+        (data ?? []).filter((m) => m.sender_id !== me.id).map((m) => m.id),
+      );
     });
     const upsert = (m: GMsg) =>
       setMsgs((prev) =>
@@ -423,6 +449,7 @@ export function GroupConversation({
         (p) => {
           const m = p.new as GMsg;
           upsert(m);
+          if (m.sender_id !== me.id) readPulse.current?.notifyDataChange([m.id]);
         },
       )
       .on(
@@ -439,22 +466,22 @@ export function GroupConversation({
         "postgres_changes",
         { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${group.id}` },
         () => {
-          qc.invalidateQueries({ queryKey: ["group-members", group.id] });
-          qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
+          refresh.invalidate(["group-members", group.id]);
+          refresh.invalidate(["group-reads", group.id]);
+          refresh.invalidate(["group-invites-pending", group.id]);
         },
       )
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "group_invites", filter: `group_id=eq.${group.id}` },
         () => {
-          qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
+          refresh.invalidate(["group-invites-pending", group.id]);
         },
       )
       .subscribe();
     return () => {
       alive = false;
-      if (chatState.openGroupId === group.id) chatState.openGroupId = null;
-      stopReadPulse();
+      refresh.dispose();
       supabase.removeChannel(ch);
     };
   }, [group.id, me.id, qc, before]);
@@ -539,8 +566,8 @@ export function GroupConversation({
   }
 
   async function sendFile(original: File) {
-    if (uploading) return;
-    const file = await shrinkPhoto(original);
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
     setUploading(true);
     setProgress(0);
     const controller = new AbortController();
@@ -548,6 +575,8 @@ export function GroupConversation({
     const path = `g/${group.id}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
+      const file = await shrinkPhoto(original);
+      if (controller.signal.aborted) throw new Error("送信を中止しました");
       const invalid = mediaError(file.type, file.size);
       if (invalid) throw new Error(invalid);
       // Do not delay upload start while probing video metadata.
@@ -570,6 +599,7 @@ export function GroupConversation({
       if (uploaded) await supabase.storage.from("chat-images").remove([path]);
       toast.error(error instanceof Error ? error.message : "アップロードできませんでした");
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
       abortUpload.current = null;
     }

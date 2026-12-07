@@ -71,6 +71,7 @@ import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
+import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import {
@@ -139,7 +140,13 @@ function ChatsPage() {
   });
   const groupUnread = useQuery({
     queryKey: ["group-unread", me.data?.id],
-    queryFn: () => getGroupUnread(me.data!.id),
+    queryFn: async () => {
+      const options = { queryKey: ["groups", me.data!.id], queryFn: () => getGroups(me.data!.id) };
+      const knownGroups = qc.getQueryState(options.queryKey)?.isInvalidated
+        ? await qc.fetchQuery(options)
+        : await qc.ensureQueryData(options);
+      return getGroupUnread(me.data!.id, knownGroups);
+    },
     enabled: !!me.data,
   });
   const [sel, setSel] = useState<Profile | null>(null);
@@ -430,6 +437,9 @@ function Conversation({
   const [before, setBefore] = useState<string | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
+  const uploadingRef = useRef(false);
+  const sendingFiles = useRef(false);
+  const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   useEffect(
     () => () => {
       abortUpload.current?.abort();
@@ -494,8 +504,14 @@ function Conversation({
   const [queuedCount, setQueuedCount] = useState(0);
   const flushingQueue = useRef(false);
   const sendMany = (fs: File[]) => {
+    if (sendingFiles.current || uploadingRef.current) return;
+    sendingFiles.current = true;
     void (async () => {
-      for (const f of fs) await sendFile(f);
+      try {
+        for (const f of fs) await sendFile(f);
+      } finally {
+        sendingFiles.current = false;
+      }
     })();
   };
   const mutes = useQuery({ queryKey: ["mutes"], queryFn: getMutes });
@@ -510,18 +526,28 @@ function Conversation({
 
   useEffect(() => {
     chatState.openFriendId = friend.id;
+    const refresh = createQueryRefresh(qc);
     const markRead = async () => {
       const { error } = await supabase.rpc("mark_read", { friend: friend.id });
-      if (!error) {
-        void qc.invalidateQueries({ queryKey: ["unread"] });
-        void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] });
-      }
+      if (error) throw error;
+      refresh.invalidate(["unread"]);
+      refresh.invalidate(["friends", "last-sign-in"]);
     };
-    const stopReadPulse = startReadPulse({
+    const pulse = startReadPulse({
       channelName: `read-friend-${[me.id, friend.id].sort().join("-")}`,
       event: "read-pulse",
       markRead,
     });
+    readPulse.current = pulse;
+    return () => {
+      if (chatState.openFriendId === friend.id) chatState.openFriendId = null;
+      readPulse.current = null;
+      pulse.stop();
+      refresh.dispose();
+    };
+  }, [me.id, friend.id, qc]);
+
+  useEffect(() => {
     let history = supabase
       .from("messages")
       .select("*")
@@ -540,6 +566,9 @@ function Conversation({
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
       setMsgs((data ?? []).reverse());
+      readPulse.current?.notifyDataChange(
+        (data ?? []).filter((m) => m.receiver_id === me.id && !m.read_at).map((m) => m.id),
+      );
     });
     const upsert = (m: Msg) =>
       setMsgs((prev) =>
@@ -554,6 +583,7 @@ function Conversation({
         const m = p.new as Msg;
         if (!mine(m)) return;
         upsert(m);
+        if (m.receiver_id === me.id) readPulse.current?.notifyDataChange([m.id]);
       })
       .on(
         "postgres_changes",
@@ -572,12 +602,8 @@ function Conversation({
         },
       )
       .subscribe();
-    markRead();
-    document.addEventListener("visibilitychange", markRead);
     return () => {
       alive = false;
-      if (chatState.openFriendId === friend.id) chatState.openFriendId = null;
-      stopReadPulse();
       supabase.removeChannel(ch);
     };
   }, [me.id, friend.id, qc, before]);
@@ -664,8 +690,8 @@ function Conversation({
   }
 
   async function sendFile(original: File) {
-    if (uploading) return;
-    const file = await shrinkPhoto(original);
+    if (uploadingRef.current) return;
+    uploadingRef.current = true;
     setUploading(true);
     setProgress(0);
     const controller = new AbortController();
@@ -673,6 +699,8 @@ function Conversation({
     const path = `${me.id}/${friend.id}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
+      const file = await shrinkPhoto(original);
+      if (controller.signal.aborted) throw new Error("送信を中止しました");
       const invalid = mediaError(file.type, file.size);
       if (invalid) throw new Error(invalid);
       // Do not delay upload start while probing video metadata.
@@ -695,6 +723,7 @@ function Conversation({
       if (uploaded) await supabase.storage.from("chat-images").remove([path]);
       toast.error(error instanceof Error ? error.message : "アップロードできませんでした");
     } finally {
+      uploadingRef.current = false;
       setUploading(false);
       abortUpload.current = null;
     }

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/dialog";
 import { MESSAGE_WINDOW } from "@/lib/chat-media";
 import { startReadPulse } from "@/lib/read-receipts";
+import { createQueryRefresh } from "@/lib/query-refresh";
 import { readTime } from "@/lib/chat-date";
 
 type Kind = "friend" | "group";
@@ -331,6 +332,7 @@ export function MessageThread({
   const [busy, setBusy] = useState(false);
   const [before, setBefore] = useState<string | null>(null);
   const qc = useQueryClient();
+  const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   const key = ["thread", kind, message.id, before];
   const replies = useQuery({
     queryKey: key,
@@ -353,19 +355,36 @@ export function MessageThread({
     },
   });
   useEffect(() => {
-    if (!open || document.visibilityState !== "visible" || !replies.data) return;
-    return startReadPulse({
+    if (!open) return;
+    const refresh = createQueryRefresh(qc);
+    const pulse = startReadPulse({
       channelName: `read-thread-${kind}-${targetId}`,
       event: "read-pulse",
       markRead: async () => {
-        if (kind === "friend") await supabase.rpc("mark_read", { friend: targetId });
-        else await supabase.rpc("mark_group_read", { g: targetId });
-        void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] });
-        void qc.invalidateQueries({ queryKey: ["unread"] });
-        void qc.invalidateQueries({ queryKey: ["group-unread"] });
+        const { error } =
+          kind === "friend"
+            ? await supabase.rpc("mark_read", { friend: targetId })
+            : await supabase.rpc("mark_group_read", { g: targetId });
+        if (error) throw error;
+        refresh.invalidate(["friends", "last-sign-in"]);
+        if (kind === "group") refresh.invalidate(["groups"]);
+        refresh.invalidate([kind === "friend" ? "unread" : "group-unread"]);
+        if (kind === "group") refresh.invalidate(["group-reads", targetId]);
       },
     });
-  }, [open, replies.data, kind, targetId, qc]);
+    readPulse.current = pulse;
+    return () => {
+      readPulse.current = null;
+      pulse.stop();
+      refresh.dispose();
+    };
+  }, [open, kind, targetId, message.id, qc]);
+  useEffect(() => {
+    if (!open || !replies.data) return;
+    readPulse.current?.notifyDataChange(
+      replies.data.rows.filter((row) => row.sender_id !== myId).map((row) => row.id),
+    );
+  }, [open, replies.data, myId]);
   async function send() {
     if (!body.trim() || busy) return;
     setBusy(true);

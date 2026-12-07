@@ -73,7 +73,9 @@ export async function transcribeVoice(
   const audio = await decodeTo16k(url);
   const text = await new Promise<string>((resolve, reject) => {
     pending.set(key, { resolve, reject, listen });
-    getWorker().postMessage({ id: key, audio });
+    // Ownership can move to the worker: the main thread never needs this decoded buffer again.
+    const transfer = audio.buffer instanceof ArrayBuffer ? [audio.buffer] : [];
+    getWorker().postMessage({ id: key, audio }, transfer);
   });
   const result: Transcript = { text, summary: summarizeTranscript(text) };
   try {

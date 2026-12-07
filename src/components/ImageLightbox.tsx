@@ -1,46 +1,14 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Printer, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { downloadAttachment, saveAttachment } from "@/lib/attachment-download";
 
 type ImageLightboxProps = {
   url: string;
   name: string;
   onClose: () => void;
 };
-
-async function downloadImage(url: string, name: string) {
-  const downloadUrl = new URL(url);
-  downloadUrl.searchParams.set("download", name || "soratalk-image");
-  const link = document.createElement("a");
-  link.href = downloadUrl.toString();
-  link.download = name || "soratalk-image";
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
-
-async function saveImage(url: string, name: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("画像を取得できませんでした");
-  const blob = await response.blob();
-  if (navigator.share && typeof File !== "undefined") {
-    const file = new File([blob], name || "soratalk-image", { type: blob.type || "image/*" });
-    if (navigator.canShare?.({ files: [file] })) {
-      await navigator.share({ files: [file], title: name || "そらトークの画像" });
-      return;
-    }
-  }
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = name || "soratalk-image";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-}
 
 function printImage(url: string, name: string) {
   // Open synchronously from the button event so Safari/iPadOS does not block the print window.
@@ -72,6 +40,9 @@ function printImage(url: string, name: string) {
 }
 
 export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -86,11 +57,17 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
   }, [onClose]);
 
   const run = async (action: () => void | Promise<void>, success: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     try {
       await action();
       toast.success(success);
     } catch {
       toast.error("画像の操作に失敗しました");
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -99,6 +76,7 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
       role="dialog"
       aria-modal="true"
       aria-label={`${name}の全画面表示`}
+      aria-busy={busy}
       className="fixed inset-0 z-[100] flex flex-col bg-black/95 p-3 text-white sm:p-5"
       onClick={onClose}
     >
@@ -112,6 +90,7 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
             type="button"
             size="sm"
             variant="secondary"
+            disabled={busy}
             onClick={() => void run(() => printImage(url, name), "印刷画面を開きました")}
           >
             <Printer className="mr-1 h-4 w-4" />
@@ -121,7 +100,18 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
             type="button"
             size="sm"
             variant="secondary"
-            onClick={() => void run(() => saveImage(url, name), "画像を保存しました")}
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                await saveAttachment(
+                  url,
+                  name || "soratalk-image",
+                  name || "そらトークの画像",
+                  "image/png",
+                  true,
+                );
+              }, "画像を保存しました")
+            }
           >
             <Save className="mr-1 h-4 w-4" />
             保存
@@ -151,8 +141,12 @@ export function ImageLightbox({ url, name, onClose }: ImageLightboxProps) {
           type="button"
           variant="ghost"
           className="text-white hover:bg-white/10 hover:text-white"
+          disabled={busy}
           onClick={() =>
-            void run(() => downloadImage(url, name), "画像をファイルとしてダウンロードしました")
+            void run(
+              () => downloadAttachment(url, name || "soratalk-image"),
+              "画像をファイルとしてダウンロードしました",
+            )
           }
         >
           <Download className="mr-1 h-4 w-4" />

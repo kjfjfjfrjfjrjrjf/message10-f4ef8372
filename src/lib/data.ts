@@ -9,28 +9,37 @@ export type Profile = {
 };
 const COLS = "id, display_name, friend_code, avatar_path";
 
+// The local session supplies an ID only; database/storage RLS still authenticates every request.
+async function getSessionUser() {
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session?.user ?? null;
+}
+
 export async function getMe(): Promise<Profile> {
-  const { data: u } = await supabase.auth.getUser();
-  const { data, error } = await supabase
-    .from("profiles")
-    .select(COLS)
-    .eq("id", u.user!.id)
-    .single();
+  const user = await getSessionUser();
+  if (!user) throw new Error("ログインしてください");
+  const { data, error } = await supabase.from("profiles").select(COLS).eq("id", user.id).single();
   if (error) throw error;
   return data;
 }
 
 export async function getFriends(myId: string): Promise<Profile[]> {
-  const { data } = await supabase
-    .from("friend_requests")
-    .select("sender_id, receiver_id")
-    .eq("status", "accepted");
-  const { data: blocks } = await supabase.from("blocks").select("blocked_id");
+  const [{ data }, { data: blocks }] = await Promise.all([
+    supabase
+      .from("friend_requests")
+      .select("sender_id, receiver_id")
+      .eq("status", "accepted")
+      .or(`sender_id.eq.${myId},receiver_id.eq.${myId}`),
+    supabase.from("blocks").select("blocked_id").eq("blocker_id", myId),
+  ]);
   const blocked = new Set((blocks ?? []).map((b) => b.blocked_id));
   const ids = [
-    ...(data ?? [])
-      .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id))
-      .filter((id) => !blocked.has(id)),
+    ...new Set(
+      (data ?? [])
+        .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id))
+        .filter((id) => !blocked.has(id)),
+    ),
   ];
   if (!ids.length) return [];
   const { data: ps } = await supabase.from("profiles").select(COLS).in("id", ids);
@@ -39,11 +48,62 @@ export async function getFriends(myId: string): Promise<Profile[]> {
 
 export async function getProfiles(ids: string[]): Promise<Profile[]> {
   if (!ids.length) return [];
-  const { data } = await supabase.from("profiles").select(COLS).in("id", ids);
+  const { data } = await supabase
+    .from("profiles")
+    .select(COLS)
+    .in("id", [...new Set(ids)]);
   return data ?? [];
 }
 
 const urlCache = new Map<string, { url: string; exp: number }>();
+const urlRequests = new Map<string, Promise<string | null>>();
+const URL_CACHE_LIMIT = 100;
+const URL_CACHE_TTL = 50 * 60 * 1000;
+let urlCacheUserId: string | null = null;
+let urlCacheGeneration = 0;
+let urlAuthEvents = 0;
+let urlAuthListening = false;
+let urlAuthReady: Promise<void> | undefined;
+
+function setUrlCacheIdentity(userId: string | null, signedOut = false) {
+  if (userId !== urlCacheUserId || signedOut) {
+    urlCacheUserId = userId;
+    urlCacheGeneration++;
+    urlCache.clear();
+    urlRequests.clear();
+  }
+}
+
+// Initialize lazily: importing image validation must not initialize the generated client.
+function ensureUrlCacheIdentity(): Promise<void> {
+  if (!urlAuthListening) {
+    supabase.auth.onAuthStateChange((event, session) => {
+      urlAuthEvents++;
+      setUrlCacheIdentity(session?.user.id ?? null, event === "SIGNED_OUT");
+    });
+    urlAuthListening = true;
+  }
+  if (!urlAuthReady) {
+    const events = urlAuthEvents;
+    urlAuthReady = getSessionUser()
+      .then((user) => {
+        // An auth event delivered while loading the session is newer than that snapshot.
+        if (events === urlAuthEvents) setUrlCacheIdentity(user?.id ?? null);
+      })
+      .catch((error) => {
+        urlAuthReady = undefined;
+        throw error;
+      });
+  }
+  return urlAuthReady;
+}
+
+type ImageTransform = NonNullable<
+  NonNullable<
+    Parameters<ReturnType<typeof supabase.storage.from>["createSignedUrl"]>[2]
+  >["transform"]
+>;
+
 export const CHAT_IMAGE_2K = {
   width: 2048,
   height: 2048,
@@ -54,23 +114,49 @@ export const CHAT_IMAGE_2K = {
 export async function signedUrl(
   bucket: "avatars" | "chat-images",
   path: string,
-  transform?: typeof CHAT_IMAGE_2K,
+  transform?: ImageTransform,
 ): Promise<string | null> {
-  const key = `${bucket}:${path}:${transform ? "2k" : "original"}`;
-  for (const [cachedKey, cached] of urlCache)
-    if (cached.exp <= Date.now()) urlCache.delete(cachedKey);
-  if (urlCache.size >= 100) {
-    const oldest = urlCache.keys().next().value;
-    if (oldest) urlCache.delete(oldest);
-  }
+  const options = transform ? { ...transform } : undefined;
+  // Include every transform property and canonicalize order, without changing the original request.
+  const transformKey = options
+    ? Object.entries(options)
+        .filter(([, value]) => value !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+    : null;
+  await ensureUrlCacheIdentity();
+  if (!urlCacheUserId) return null;
+  const generation = urlCacheGeneration;
+  const key = JSON.stringify([urlCacheUserId, bucket, path, transformKey]);
   const hit = urlCache.get(key);
-  if (hit && hit.exp > Date.now()) return hit.url;
-  const { data } = await supabase.storage
-    .from(bucket)
-    .createSignedUrl(path, 3600, transform ? { transform } : undefined);
-  if (!data?.signedUrl) return null;
-  urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
-  return data.signedUrl;
+  if (hit) {
+    urlCache.delete(key);
+    if (hit.exp > Date.now()) {
+      urlCache.set(key, hit); // Refresh recency, not expiry. No sweep or eviction on hits.
+      return hit.url;
+    }
+  }
+  const pending = urlRequests.get(key);
+  if (pending) return pending;
+  const request = (async () => {
+    const { data } = await supabase.storage
+      .from(bucket)
+      .createSignedUrl(path, 3600, options ? { transform: options } : undefined);
+    // Never hand a URL from a previous identity back to a mounted component or restore its cache.
+    if (generation !== urlCacheGeneration || !data?.signedUrl) return null;
+    if (urlCache.size >= URL_CACHE_LIMIT) {
+      const oldest = urlCache.keys().next().value;
+      if (oldest !== undefined) urlCache.delete(oldest);
+    }
+    urlCache.set(key, { url: data.signedUrl, exp: Date.now() + URL_CACHE_TTL });
+    return data.signedUrl;
+  })();
+  urlRequests.set(key, request);
+  try {
+    return await request;
+  } finally {
+    // An old request must not delete a newer one after sign-out/sign-in to the same account.
+    if (urlRequests.get(key) === request) urlRequests.delete(key);
+  }
 }
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
@@ -82,10 +168,11 @@ export function checkImage(file: File, maxMb: number): string | null {
 }
 
 export async function startCall(kind: "video" | "audio", friendIds: string[], passcode?: string) {
-  const { data: u } = await supabase.auth.getUser();
+  const user = await getSessionUser();
+  if (!user) throw new Error("ログインしてください");
   const { data: call, error } = await supabase
     .from("calls")
-    .insert({ host_id: u.user!.id, kind })
+    .insert({ host_id: user.id, kind })
     .select("id")
     .single();
   if (error) throw error;
@@ -146,12 +233,9 @@ export async function saveNotifSettings(userId: string, s: NotifSettings) {
 }
 
 export async function getMutes(): Promise<string[]> {
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) return [];
-  const { data } = await supabase
-    .from("friend_mutes")
-    .select("friend_id")
-    .eq("user_id", auth.user.id);
+  const user = await getSessionUser();
+  if (!user) return [];
+  const { data } = await supabase.from("friend_mutes").select("friend_id").eq("user_id", user.id);
   return (data ?? []).map((r) => r.friend_id);
 }
 
@@ -224,19 +308,27 @@ export async function getGroups(myId: string): Promise<Group[]> {
 }
 
 /** Unread message count per group (messages from others after my last read). */
-export async function getGroupUnread(myId: string): Promise<Record<string, number>> {
-  const groups = await getGroups(myId);
+export async function getGroupUnread(
+  myId: string,
+  knownGroups?: readonly Pick<Group, "id" | "last_read_at">[],
+): Promise<Record<string, number>> {
+  // Callers may reuse their current user's membership query; undefined preserves the fallback.
+  const groups = knownGroups ?? (await getGroups(myId));
   const out: Record<string, number> = {};
+  let next = 0;
   await Promise.all(
-    groups.map(async (g) => {
-      const { count } = await supabase
-        .from("group_messages")
-        .select("id", { count: "exact", head: true })
-        .eq("group_id", g.id)
-        .neq("sender_id", myId)
-        .gt("created_at", g.last_read_at)
-        .is("deleted_at", null);
-      if (count) out[g.id] = count;
+    Array.from({ length: Math.min(6, groups.length) }, async () => {
+      let g;
+      while ((g = groups[next++])) {
+        const { count } = await supabase
+          .from("group_messages")
+          .select("id", { count: "exact", head: true })
+          .eq("group_id", g.id)
+          .neq("sender_id", myId)
+          .gt("created_at", g.last_read_at)
+          .is("deleted_at", null);
+        if (count) out[g.id] = count;
+      }
     }),
   );
   return out;

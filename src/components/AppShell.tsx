@@ -30,6 +30,7 @@ import { AuthSessionMonitor } from "@/components/AuthSessionMonitor";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 import { addNotificationHistory } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
+import { createQueryRefresh } from "@/lib/query-refresh";
 
 function ring(): () => void {
   try {
@@ -117,6 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [qc]);
 
   useEffect(() => {
+    const refresh = createQueryRefresh(qc);
     const ch = supabase
       .channel(`invites-${userId}-${Math.random().toString(36).slice(2)}`)
       .on(
@@ -190,8 +192,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, (p) => {
-        qc.invalidateQueries({ queryKey: ["requests"] });
-        qc.invalidateQueries({ queryKey: ["friends"] });
+        refresh.invalidate(["requests"]);
+        refresh.invalidate(["friends"]);
         const r = p.new as { id?: string; receiver_id?: string; status?: string };
         if (
           p.eventType === "INSERT" &&
@@ -216,7 +218,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         "postgres_changes",
         { event: "*", schema: "public", table: "messages", filter: `receiver_id=eq.${userId}` },
         async (p) => {
-          qc.invalidateQueries({ queryKey: ["unread"] });
+          refresh.invalidate(["unread"]);
           if (p.eventType !== "INSERT") return;
           const m = p.new as {
             id: string;
@@ -266,7 +268,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "group_messages" },
         async (p) => {
-          qc.invalidateQueries({ queryKey: ["group-unread"] });
+          refresh.invalidate(["group-unread"]);
           const m = p.new as {
             id: string;
             group_id: string;
@@ -319,15 +321,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         "postgres_changes",
         { event: "*", schema: "public", table: "group_members", filter: `user_id=eq.${userId}` },
         () => {
-          qc.invalidateQueries({ queryKey: ["groups"] });
-          qc.invalidateQueries({ queryKey: ["group-unread"] });
+          refresh.invalidate(["groups"]);
+          refresh.invalidate(["group-unread"]);
         },
       )
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_groups" }, () => {
-        qc.invalidateQueries({ queryKey: ["groups"] });
+        refresh.invalidate(["groups"]);
       })
       .subscribe();
     return () => {
+      refresh.dispose();
       supabase.removeChannel(ch);
     };
   }, [userId, navigate, qc]);
@@ -484,7 +487,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
   const { data: groupUnreadMap } = useQuery({
     queryKey: ["group-unread", userId],
-    queryFn: () => getGroupUnread(userId),
+    queryFn: async () => {
+      const options = { queryKey: ["groups", userId], queryFn: () => getGroups(userId) };
+      const knownGroups = qc.getQueryState(options.queryKey)?.isInvalidated
+        ? await qc.fetchQuery(options)
+        : await qc.ensureQueryData(options);
+      return getGroupUnread(userId, knownGroups);
+    },
   });
   const { data: friendList } = useQuery({
     queryKey: ["friends"],

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Copy, Download, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { downloadAttachment, fetchAttachmentBlob, saveAttachment } from "@/lib/attachment-download";
 
 type MediaKind = "image" | "video" | "audio" | "file";
 
@@ -13,49 +14,10 @@ type AttachmentActionsProps = {
   children: ReactNode;
 };
 
-async function fetchMedia(url: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("メディアを取得できませんでした");
-  return response.blob();
-}
-
-function downloadBlob(blob: Blob, name: string) {
-  const objectUrl = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = objectUrl;
-  link.download = name || "soratalk-media";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
-}
-
-function downloadName(name: string, mimeType?: string) {
-  const fallback = name || "soratalk-media";
-  if (
-    (mimeType === "application/zip" || mimeType === "application/x-zip-compressed") &&
-    !/\.zip$/i.test(fallback)
-  ) {
-    return `${fallback}.zip`;
-  }
-  return fallback;
-}
-
-function startStreamingDownload(url: string, name: string, mimeType?: string) {
-  const fileName = downloadName(name, mimeType);
-  const downloadUrl = new URL(url);
-  downloadUrl.searchParams.set("download", fileName);
-  const link = document.createElement("a");
-  link.href = downloadUrl.toString();
-  link.download = fileName;
-  link.rel = "noreferrer";
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-}
-
 export function AttachmentActions({ url, name, kind, mimeType, children }: AttachmentActionsProps) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const canCopyFile =
     typeof navigator !== "undefined" &&
@@ -89,7 +51,7 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
   async function copyMedia() {
     try {
       if (canCopyFile) {
-        const blob = await fetchMedia(url);
+        const blob = await fetchAttachmentBlob(url);
         await navigator.clipboard.write([new ClipboardItem({ [blob.type || "image/png"]: blob })]);
         toast.success(`${label}をコピーしました`);
         return;
@@ -110,20 +72,23 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
 
   async function saveMedia() {
     try {
-      const blob = await fetchMedia(url);
-      const fileName = downloadName(name || `soratalk-${kind}`, mimeType);
-      if (navigator.share && typeof File !== "undefined") {
-        const file = new File([blob], fileName, {
-          type: blob.type || "application/octet-stream",
-        });
-        if (navigator.canShare?.({ files: [file] })) {
-          await navigator.share({ files: [file], title: name || `そらトークの${label}` });
-          toast.success(`${label}を保存する画面を開きました`);
-          return;
-        }
-      }
-      downloadBlob(blob, fileName);
-      toast.success(`${label}を保存しました`);
+      const result = await saveAttachment(
+        url,
+        name || `soratalk-${kind}`,
+        name || `そらトークの${label}`,
+        mimeType ||
+          (kind === "image"
+            ? "image/png"
+            : kind === "video"
+              ? "video/mp4"
+              : kind === "audio"
+                ? "audio/mpeg"
+                : "application/octet-stream"),
+        kind !== "file",
+      );
+      toast.success(
+        result === "shared" ? `${label}を保存する画面を開きました` : `${label}を保存しました`,
+      );
     } catch {
       toast.error(`${label}を保存できませんでした`);
     }
@@ -131,22 +96,15 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
 
   async function downloadMedia() {
     try {
-      // Stream directly from storage instead of buffering large media in JavaScript.
-      startStreamingDownload(url, name || `soratalk-${kind}`, mimeType);
+      await downloadAttachment(url, name || `soratalk-${kind}`, mimeType);
       toast.success(`${label}のダウンロードを開始しました`);
     } catch {
-      try {
-        const blob = await fetchMedia(url);
-        downloadBlob(blob, downloadName(name || `soratalk-${kind}`, mimeType));
-        toast.success(`${label}をファイルとしてダウンロードしました`);
-      } catch {
-        toast.error(`${label}をダウンロードできませんでした`);
-      }
+      toast.error(`${label}をダウンロードできませんでした`);
     }
   }
 
   function startLongPress(event: React.PointerEvent) {
-    if (event.pointerType !== "touch") return;
+    if (event.pointerType !== "touch" || busyRef.current) return;
     longPressTimer.current = setTimeout(() => setMenuOpen(true), 550);
   }
   function cancelLongPress() {
@@ -154,9 +112,19 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
     longPressTimer.current = undefined;
   }
 
-  const run = (action: () => void | Promise<void>) => {
+  const run = async (action: () => void | Promise<void>) => {
+    // The ref also guards clicks before React has rendered the disabled buttons.
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    cancelLongPress();
     setMenuOpen(false);
-    void action();
+    try {
+      await action();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   };
   const controls = (menu = false) => (
     <div
@@ -168,7 +136,8 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
         size="sm"
         variant="secondary"
         className="h-7 gap-1 px-2 text-xs"
-        onClick={() => run(copyMedia)}
+        disabled={busy}
+        onClick={() => void run(copyMedia)}
       >
         <Copy className="h-3.5 w-3.5" />
         コピー
@@ -178,7 +147,8 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
         size="sm"
         variant="secondary"
         className="h-7 gap-1 px-2 text-xs"
-        onClick={() => run(saveMedia)}
+        disabled={busy}
+        onClick={() => void run(saveMedia)}
       >
         <Save className="h-3.5 w-3.5" />
         保存
@@ -188,7 +158,8 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
         size="sm"
         variant="secondary"
         className="h-7 gap-1 px-2 text-xs"
-        onClick={() => run(downloadMedia)}
+        disabled={busy}
+        onClick={() => void run(downloadMedia)}
       >
         <Download className="h-3.5 w-3.5" />
         ダウンロード
@@ -199,9 +170,10 @@ export function AttachmentActions({ url, name, kind, mimeType, children }: Attac
   return (
     <div
       className="relative mb-1"
+      aria-busy={busy}
       onContextMenu={(event) => {
         event.preventDefault();
-        setMenuOpen(true);
+        if (!busyRef.current) setMenuOpen(true);
       }}
       onPointerDown={startLongPress}
       onPointerUp={cancelLongPress}

@@ -23,6 +23,32 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.25",
+    date: "2026-12-07",
+    title: "ファイル転送と画面更新の無駄な待ち時間を減らしました",
+    items: [
+      "直接Storageホストで、最初のリクエストからファイル送信を開始します。",
+      "同じ署名URLの重複取得と、保存時の不要な全体読み込みを削減します。",
+      "既読と未読更新をまとめ、待機中の余分な通信を抑えます。",
+      "進捗の重複描画と音声解析ワーカーへのメモリコピーを減らします。",
+    ],
+    details: [
+      {
+        text: "ファイルの元データを維持し、Supabase推奨の転送経路と初回データ同時送信を利用します。",
+        category: "性能・安全性",
+        usage: "従来どおりファイルを選択して送信してください。進捗・中止も引き続き利用できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "通信の重複を減らし、既読・未読と更新内容の正確さを保ちます。",
+        category: "改善",
+        usage:
+          "通常どおりチャットや添付一覧を利用してください。実際の速度は回線と端末に依存します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.23",
     date: "2026-12-07",
     title: "自動バージョン管理と開発基盤を整備しました",

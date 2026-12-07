@@ -3,6 +3,16 @@ import { supabase } from "@/integrations/supabase/client";
 
 export const FILE_MAX_BYTES = 5 * 1024 ** 3;
 export const MESSAGE_WINDOW = 100;
+export const UPLOAD_CHUNK_BYTES = 6 * 1024 * 1024;
+
+/** Hosted Supabase has a storage-specific fast path; custom/local endpoints stay unchanged. */
+export function storageUploadEndpoint(baseUrl: string): string {
+  const url = new URL(baseUrl);
+  if (url.protocol === "https:" && /^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)) {
+    url.hostname = url.hostname.replace(".supabase.co", ".storage.supabase.co");
+  }
+  return `${url.toString().replace(/\/$/, "")}/storage/v1/upload/resumable`;
+}
 
 const EXTENSION_TYPES: Record<string, string> = {
   apk: "application/vnd.android.package-archive",
@@ -33,14 +43,20 @@ export async function videoDuration(file: File): Promise<number | undefined> {
   return new Promise((resolve) => {
     const video = document.createElement("video");
     const url = URL.createObjectURL(file);
+    let finished = false;
     const finish = (d?: number) => {
+      if (finished) return;
+      finished = true;
       clearTimeout(timer);
+      video.onloadedmetadata = null;
+      video.onerror = null;
       video.removeAttribute("src");
       video.load();
       URL.revokeObjectURL(url);
       resolve(d !== undefined && Number.isFinite(d) ? d : undefined);
     };
-    const timer = setTimeout(() => finish(), 8000);
+    // Duration is optional; don't hold a completed transfer for eight seconds on an unknown format.
+    const timer = setTimeout(() => finish(), 1500);
     video.preload = "metadata";
     video.onloadedmetadata = () => finish(video.duration);
     video.onerror = () => finish();
@@ -83,7 +99,7 @@ export async function shrinkPhoto(
   }
 }
 
-/** TUS streams adaptive chunks so large files start quickly without one huge request or buffer. */
+/** Direct Storage + creation-with-data avoids an empty setup round trip without buffering the file. */
 export async function uploadStorageFile(
   file: File,
   bucketName: "avatars" | "chat-images",
@@ -91,12 +107,15 @@ export async function uploadStorageFile(
   onProgress: (percent: number) => void,
   signal: AbortSignal,
 ) {
+  if (signal.aborted) throw new Error("送信を中止しました");
   const { data } = await supabase.auth.getSession();
+  if (signal.aborted) throw new Error("送信を中止しました");
   if (!data.session) throw new Error("ログインが必要です");
   const token = data.session.access_token;
+  let lastProgress = -1;
   await new Promise<void>((resolve, reject) => {
     const upload = new Upload(file, {
-      endpoint: `${import.meta.env["VITE_SUPABASE_URL"]}/storage/v1/upload/resumable`,
+      endpoint: storageUploadEndpoint(import.meta.env["VITE_SUPABASE_URL"]),
       headers: {
         authorization: `Bearer ${token}`,
         apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"],
@@ -109,13 +128,21 @@ export async function uploadStorageFile(
         // Profile images remain cacheable, while chat attachments are revalidated instead of persisted.
         cacheControl: bucketName === "chat-images" ? "no-store" : "3600",
       },
-      chunkSize: file.size >= 256 * 1024 * 1024 ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
+      // Supabase's supported TUS chunk size is 6 MiB; send the first chunk with creation.
+      chunkSize: UPLOAD_CHUNK_BYTES,
+      uploadDataDuringCreation: true,
       retryDelays: [0, 1000, 3000, 5000, 10000],
       storeFingerprintForResuming: false,
       removeFingerprintOnSuccess: true,
-      onProgress: (sent, total) => onProgress(Math.round((sent / total) * 100)),
+      onProgress: (sent, total) => {
+        const percent = total > 0 ? Math.min(100, Math.round((sent / total) * 100)) : 0;
+        if (percent === lastProgress) return;
+        lastProgress = percent;
+        onProgress(percent);
+      },
       onSuccess: () => {
         signal.removeEventListener("abort", abort);
+        if (lastProgress !== 100) onProgress(100);
         resolve();
       },
       onError: (error) => {
@@ -124,14 +151,23 @@ export async function uploadStorageFile(
       },
     });
     const abort = () => {
-      void upload.abort(true).finally(() => reject(new Error("送信を中止しました")));
+      signal.removeEventListener("abort", abort);
+      void upload.abort(true).then(
+        () => reject(new Error("送信を中止しました")),
+        () => reject(new Error("送信を中止しました")),
+      );
     };
     if (signal.aborted) {
       reject(new Error("送信を中止しました"));
       return;
     }
     signal.addEventListener("abort", abort, { once: true });
-    upload.start();
+    try {
+      upload.start();
+    } catch (error) {
+      signal.removeEventListener("abort", abort);
+      reject(error);
+    }
   });
 }
 
