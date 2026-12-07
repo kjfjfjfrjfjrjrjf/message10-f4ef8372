@@ -26,7 +26,8 @@
 - [x] Green online dot next to names + online list
 - [x] Group roster with friend requests
 - [x] Forgot-password reset
-- [ ] Import old users and messages — waiting on export from the old project
+- [x] Imported old users (5), friends, messages and groups from the database backup; users set a new password via "forgot password" or Google
+- [ ] Old attached files/avatars — the storage exports were empty; waiting on the real files
 - [x] Resume saved login when reopening the app
 - [x] Calendar date separators in direct and group chats
 - [x] Admin screen: last sign-in shown as time ago
@@ -59,6 +60,6 @@
 - [ ] Improve call signaling stability (TURN/SFU deferred)
 - [ ] Edit messages, thread replies, safe text formatting in direct and group chats
 - [ ] Privacy policy and terms explaining operator access and encryption limits (no contact address, as requested)
-- [x] Moved into this project again (new database; old users/records not imported)
+- [x] Moved into this project again (new database, records imported)
 - [x] Voice messages: free on-device transcription + short summary inside the message
 - [ ] Notifications: every device must turn notifications on again once (new push key)
