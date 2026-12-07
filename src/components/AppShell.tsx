@@ -27,6 +27,7 @@ import { GroupInvitePrompt } from "@/components/GroupInvitePrompt";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
+import { addNotificationHistory } from "@/lib/notification-history";
 
 function ring(): () => void {
   try {
@@ -137,6 +138,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 .maybeSingle()
             : { data: null };
           const stop = st.ringtone ? ring() : () => {};
+          addNotificationHistory({
+            id: `call:${inv.id}`,
+            kind: "call",
+            title: `${host?.display_name ?? "フレンド"}から${call?.kind === "audio" ? "音声通話" : "ビデオ通話"}`,
+            body: "タップして参加",
+            url: `/call/${inv.call_id}`,
+          });
           toast(
             `${host?.display_name ?? "フレンド"}から${call?.kind === "audio" ? "音声通話" : "ビデオ通話"}`,
             {
@@ -173,13 +181,20 @@ export function AppShell({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, (p) => {
         qc.invalidateQueries({ queryKey: ["requests"] });
         qc.invalidateQueries({ queryKey: ["friends"] });
-        const r = p.new as { receiver_id?: string; status?: string };
+        const r = p.new as { id?: string; receiver_id?: string; status?: string };
         if (
           p.eventType === "INSERT" &&
           r.receiver_id === userId &&
           prefs.current.s.friend_requests
         ) {
           if (prefs.current.s.ringtone) chime();
+          addNotificationHistory({
+            id: `friend-request:${r.id ?? `${r.receiver_id}:${Date.now()}`}`,
+            kind: "friend_request",
+            title: "新しいフレンド申請",
+            body: "フレンド画面で確認してください",
+            url: "/friends",
+          });
           toast("新しいフレンド申請が届きました", {
             action: { label: "見る", onClick: () => navigate({ to: "/friends" }) },
           });
@@ -191,7 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         async (p) => {
           qc.invalidateQueries({ queryKey: ["unread"] });
           if (p.eventType !== "INSERT") return;
-          const m = p.new as { sender_id: string; body: string; file_type: string | null };
+          const m = p.new as { id: string; sender_id: string; body: string; file_type: string | null };
           const { s: st, muted } = prefs.current;
           if (!st.messages || muted.has(m.sender_id) || chatState.openFriendId === m.sender_id)
             return;
@@ -209,6 +224,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
+          addNotificationHistory({
+            id: `message:${m.id}`,
+            kind: "message",
+            title: who?.display_name ?? "フレンド",
+            body: preview,
+            url: `/chats?with=${m.sender_id}`,
+          });
           if (st.ringtone) chime();
           toast(`${who?.display_name ?? "フレンド"}: ${preview}`, {
             action: {
@@ -224,6 +246,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         async (p) => {
           qc.invalidateQueries({ queryKey: ["group-unread"] });
           const m = p.new as {
+            id: string;
             group_id: string;
             sender_id: string;
             body: string;
@@ -253,6 +276,13 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
+          addNotificationHistory({
+            id: `group-message:${m.id}`,
+            kind: "group_message",
+            title: `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}`,
+            body: preview,
+            url: `/chats?group=${m.group_id}`,
+          });
           if (st.ringtone) chime();
           toast(`${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}: ${preview}`, {
             action: {

@@ -10,6 +10,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.6",
+    date: "2026-12-07",
+    title: "通知履歴と送信エラーの再試行に対応しました",
+    items: [
+      "受信したメッセージ・グループ・通話・フレンド申請を端末の通知履歴へ保存します。",
+      "設定画面から通知履歴の確認、個別既読、全件既読、削除ができます。",
+      "送信待ちメッセージに「今すぐ再試行」ボタンを追加しました。",
+    ],
+  },
+  {
     version: "1.0.5",
     date: "2026-12-07",
     title: "オフライン送信待ちと自動再送に対応しました",

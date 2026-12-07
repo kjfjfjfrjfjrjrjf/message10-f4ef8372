@@ -421,7 +421,7 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
       </div>
       {!atBottom && <Button type="button" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={() => end.current?.scrollIntoView({ behavior: "smooth" })}>↓ 最新のメッセージへ</Button>}
       </div>
-      {queuedCount > 0 && <div role="status" className="border-t bg-amber-50 px-3 py-2 text-xs text-amber-900">送信待ち {queuedCount}件。通信が復旧すると自動送信します。</div>}
+      {queuedCount > 0 && <div role="status" className="flex items-center gap-2 border-t bg-amber-50 px-3 py-2 text-xs text-amber-900"><span className="mr-auto">送信待ち {queuedCount}件。通信が復旧すると自動送信します。</span><Button type="button" size="sm" variant="outline" onClick={() => void flushQueuedMessages()}>今すぐ再試行</Button></div>}
       {uploading && <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs"><progress value={progress} max={100} className="min-w-0 flex-1" /><span>{progress}%</span><Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>中止</Button></div>}
       <form ref={formRef} onSubmit={send} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); sendMany([...e.dataTransfer.files]); }} className={`flex items-end gap-2 border-t p-3 transition-colors ${dragging ? "bg-primary/10" : ""}`}>
         <input ref={fileRef} type="file" className="hidden" multiple onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; sendMany(fs); }} />

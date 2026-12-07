@@ -9,6 +9,7 @@ import { DELETE_CONFIRM_WORD } from "@/lib/account";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { NotificationSettingsPanel } from "@/components/NotificationSettings";
+import { NotificationHistoryPanel } from "@/components/NotificationHistoryPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher, switchToAccount } from "@/components/AccountSwitcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
@@ -65,6 +66,7 @@ function SettingsPage() {
         <h1 className="mb-4 text-lg font-bold">通知</h1>
         <NotificationSettingsPanel userId={userId} />
       </section>
+      <NotificationHistoryPanel />
       <section className="flex items-center justify-between rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="font-bold">表示（ライト／ダーク）</h2>
         <ThemeToggle />

@@ -1,0 +1,88 @@
+export type NotificationKind = "message" | "group_message" | "call" | "friend_request";
+
+export type NotificationHistoryItem = {
+  id: string;
+  kind: NotificationKind;
+  title: string;
+  body: string;
+  url: string;
+  createdAt: string;
+  read: boolean;
+};
+
+const STORAGE_KEY = "soratalk:notification-history";
+const CHANGE_EVENT = "soratalk:notification-history-changed";
+const MAX_ITEMS = 100;
+
+function storage(): Storage | null {
+  return typeof window === "undefined" ? null : window.localStorage;
+}
+
+function isItem(value: unknown): value is NotificationHistoryItem {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (
+    typeof item["id"] === "string" &&
+    typeof item["kind"] === "string" &&
+    typeof item["title"] === "string" &&
+    typeof item["body"] === "string" &&
+    typeof item["url"] === "string" &&
+    typeof item["createdAt"] === "string" &&
+    typeof item["read"] === "boolean"
+  );
+}
+
+function readAll(): NotificationHistoryItem[] {
+  const raw = storage()?.getItem(STORAGE_KEY);
+  if (!raw) return [];
+  try {
+    const value: unknown = JSON.parse(raw);
+    return Array.isArray(value) ? value.filter(isItem) : [];
+  } catch {
+    return [];
+  }
+}
+
+function notifyChanged() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
+function save(items: NotificationHistoryItem[]) {
+  storage()?.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));
+  notifyChanged();
+}
+
+export function getNotificationHistory() {
+  return readAll();
+}
+
+export function getUnreadNotificationCount() {
+  return readAll().filter((item) => !item.read).length;
+}
+
+export function addNotificationHistory(input: Omit<NotificationHistoryItem, "createdAt" | "read">) {
+  const current = readAll();
+  if (current.some((item) => item.id === input.id)) return;
+  save([{ ...input, createdAt: new Date().toISOString(), read: false }, ...current]);
+}
+
+export function markNotificationHistoryRead(id: string) {
+  save(readAll().map((item) => (item.id === id ? { ...item, read: true } : item)));
+}
+
+export function markAllNotificationsRead() {
+  save(readAll().map((item) => ({ ...item, read: true })));
+}
+
+export function clearNotificationHistory() {
+  storage()?.removeItem(STORAGE_KEY);
+  notifyChanged();
+}
+
+export function subscribeToNotificationHistory(listener: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(CHANGE_EVENT, listener);
+  return () => window.removeEventListener(CHANGE_EVENT, listener);
+}
+
+export const notificationHistoryStorageKey = STORAGE_KEY;
