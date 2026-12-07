@@ -44,11 +44,19 @@ export async function getProfiles(ids: string[]): Promise<Profile[]> {
 }
 
 const urlCache = new Map<string, { url: string; exp: number }>();
+export const CHAT_IMAGE_2K = {
+  width: 2048,
+  height: 2048,
+  resize: "contain" as const,
+  quality: 80,
+};
+
 export async function signedUrl(
   bucket: "avatars" | "chat-images",
   path: string,
+  transform?: typeof CHAT_IMAGE_2K,
 ): Promise<string | null> {
-  const key = `${bucket}:${path}`;
+  const key = `${bucket}:${path}:${transform ? "2k" : "original"}`;
   for (const [cachedKey, cached] of urlCache)
     if (cached.exp <= Date.now()) urlCache.delete(cachedKey);
   if (urlCache.size >= 100) {
@@ -57,7 +65,9 @@ export async function signedUrl(
   }
   const hit = urlCache.get(key);
   if (hit && hit.exp > Date.now()) return hit.url;
-  const { data } = await supabase.storage.from(bucket).createSignedUrl(path, 3600);
+  const { data } = await supabase.storage
+    .from(bucket)
+    .createSignedUrl(path, 3600, transform ? { transform } : undefined);
   if (!data?.signedUrl) return null;
   urlCache.set(key, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
   return data.signedUrl;

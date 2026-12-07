@@ -39,7 +39,14 @@ import {
   Check,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getProfiles, signedUrl, chatState, type Group, type Profile } from "@/lib/data";
+import {
+  getProfiles,
+  signedUrl,
+  CHAT_IMAGE_2K,
+  chatState,
+  type Group,
+  type Profile,
+} from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
 import { inviteGroupMembers, getGroupPendingInvites, cancelGroupInvite } from "@/lib/group-invites";
 import { Button } from "@/components/ui/button";
@@ -1213,13 +1220,15 @@ function Attachment({
   const [broken, setBroken] = useState(false);
   useEffect(() => {
     let alive = true;
-    signedUrl("chat-images", path).then((u) => {
-      if (alive) setUrl(u);
-    });
+    signedUrl("chat-images", path, type.startsWith("image/") ? CHAT_IMAGE_2K : undefined).then(
+      (u) => {
+        if (alive) setUrl(u);
+      },
+    );
     return () => {
       alive = false;
     };
-  }, [path]);
+  }, [path, type]);
   if (!url) return <div className="mb-1 h-24 w-40 animate-pulse rounded-2xl bg-foreground/10" />;
   if (!broken && type.startsWith("image/"))
     return (
@@ -1245,7 +1254,7 @@ function Attachment({
           controls
           playsInline
           onError={() => setBroken(true)}
-          className="max-h-72 rounded-2xl"
+          className="max-h-[2048px] max-w-[2048px] rounded-2xl"
         />
       </AttachmentActions>
     );

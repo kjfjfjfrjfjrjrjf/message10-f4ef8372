@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, FileArchive, Pin, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { signedUrl } from "@/lib/data";
+import { CHAT_IMAGE_2K, signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
 
 type AttachmentItem = {
@@ -174,7 +174,15 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       ]
         .filter((row): row is typeof row & { image_path: string } => Boolean(row.image_path))
         .sort((a, b) => b.created_at.localeCompare(a.created_at));
-      const urls = await Promise.all(rows.map((row) => signedUrl("chat-images", row.image_path)));
+      const urls = await Promise.all(
+        rows.map((row) =>
+          signedUrl(
+            "chat-images",
+            row.image_path,
+            row.file_type?.startsWith("image/") ? CHAT_IMAGE_2K : undefined,
+          ),
+        ),
+      );
       return {
         items: rows.flatMap((row, index) =>
           urls[index]
