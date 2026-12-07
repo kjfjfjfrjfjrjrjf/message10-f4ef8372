@@ -186,8 +186,9 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
                   src={item.path}
                   alt={item.name}
                   className="h-16 w-16 rounded-lg object-cover"
-                  loading="lazy"
+                  loading="eager"
                   decoding="async"
+                  fetchPriority="auto"
                 />
               ) : (
                 <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
