@@ -82,7 +82,7 @@ import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
-import { StickerMessage, StickerPicker, stickerIdFromBody } from "@/components/StickerKit";
+import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
 import {
   displayMentionText,
   encodeMention,
@@ -92,6 +92,7 @@ import {
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { GroupBoardDialog } from "@/components/GroupBoardDialog";
 import { decodeAlbumMetadata, decodeNoteEvent } from "@/lib/group-board";
+import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 import {
   enqueueTextMessage,
@@ -842,6 +843,7 @@ export function GroupConversation({
           {shown.map((m, index) => {
             const isMine = m.sender_id === me.id;
             const deleted = !!m.deleted_at;
+            const location = decodeSharedLocation(m.body);
             const who = profiles?.get(m.sender_id);
             const reads = (receipts.data ?? []).filter((r) => r.message_id === m.id);
             return (
@@ -896,8 +898,12 @@ export function GroupConversation({
                           {m.reply_to_id && (
                             <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />
                           )}
-                          {stickerIdFromBody(m.body) ? (
-                            <StickerMessage id={stickerIdFromBody(m.body)!} />
+                          {location ? (
+                            <LocationCard location={location} />
+                          ) : isRetiredStickerMessage(m.body) ? (
+                            <p className="text-sm italic text-muted-foreground">
+                              スタンプ機能は終了しました
+                            </p>
                           ) : (
                             <FormattedText body={displayMentionText(m.body)} />
                           )}
@@ -1050,31 +1056,6 @@ export function GroupConversation({
             sendMany(fs);
           }}
         />
-        <Dialog>
-          <DialogTrigger asChild>
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label="スタンプを選ぶ"
-              title="スタンプを選ぶ"
-              disabled={uploading}
-            >
-              <span aria-hidden="true" className="text-lg">
-                ✨
-              </span>
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-2xl">
-            <DialogHeader>
-              <DialogTitle>スタンプを選ぶ</DialogTitle>
-              <DialogDescription>
-                20,000種類から検索できます。選択後、送信ボタンを押してください。
-              </DialogDescription>
-            </DialogHeader>
-            <StickerPicker onPick={(token) => setText(token)} disabled={uploading} />
-          </DialogContent>
-        </Dialog>
         <Button
           type="button"
           size="icon"
@@ -1086,6 +1067,7 @@ export function GroupConversation({
         >
           <Paperclip className="h-4 w-4" />
         </Button>
+        <ShareLocationButton disabled={uploading} onShare={(body) => insert({ body })} />
         <div className="relative min-w-0 flex-1">
           <TextEditor
             value={text}

@@ -17,7 +17,6 @@
     "version:patch": "node scripts/version.mjs patch",
     "version:minor": "node scripts/version.mjs minor",
     "test:version": "node --test scripts/version.test.mjs",
-    "generate:stickers": "node scripts/generate-sticker-assets.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write .",

@@ -1,7 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Mic, MicOff, PhoneOff, Video, VideoOff } from "lucide-react";
+import { Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Video, VideoOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -33,6 +33,9 @@ function CallPage() {
   const navigate = useNavigate();
   const localRef = useRef<HTMLVideoElement>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
+  const [screen, setScreen] = useState<MediaStream | null>(null);
+  const [screenSharing, setScreenSharing] = useState(false);
+  const screenControl = useRef<(() => Promise<void>) | null>(null);
   const [peers, setPeers] = useState<Record<string, Peer>>({});
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
@@ -72,6 +75,8 @@ function CallPage() {
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
     let stream: MediaStream | null = null;
+    let screenStream: MediaStream | null = null;
+    let screenTrack: MediaStreamTrack | null = null;
     let channel: ReturnType<typeof supabase.channel> | null = null;
 
     (async () => {
@@ -126,7 +131,13 @@ function CallPage() {
         if (pc) return pc;
         pc = new RTCPeerConnection(ICE);
         pcs.set(peerId, pc);
-        stream!.getTracks().forEach((t) => pc!.addTrack(t, stream!));
+        stream!.getTracks().forEach((track) => {
+          if (track.kind === "video" && screenTrack && screenStream) {
+            pc!.addTrack(screenTrack, screenStream);
+          } else {
+            pc!.addTrack(track, stream!);
+          }
+        });
         pc.onicecandidate = (e) => {
           if (e.candidate) signal(peerId, { candidate: e.candidate.toJSON() });
         };
@@ -146,6 +157,66 @@ function CallPage() {
           delete n[peerId];
           return n;
         });
+      };
+
+      const stopScreenShare = async () => {
+        if (!screenTrack) return;
+        const cameraTrack = stream?.getVideoTracks()[0] ?? null;
+        screenTrack.onended = null;
+        for (const pc of pcs.values()) {
+          const sender = pc.getSenders().find((item) => item.track?.kind === "video");
+          if (sender) await sender.replaceTrack(cameraTrack);
+        }
+        screenStream?.getTracks().forEach((track) => track.stop());
+        screenTrack = null;
+        screenStream = null;
+        if (!closed) {
+          setScreen(null);
+          setScreenSharing(false);
+        }
+      };
+
+      screenControl.current = async () => {
+        if (screenTrack) {
+          await stopScreenShare();
+          return;
+        }
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          toast.error("このブラウザーでは画面共有を利用できません");
+          return;
+        }
+        try {
+          const display = await navigator.mediaDevices.getDisplayMedia({
+            video: true,
+            audio: false,
+          });
+          const track = display.getVideoTracks()[0];
+          if (!track) {
+            display.getTracks().forEach((item) => item.stop());
+            toast.error("共有する画面を選択してください");
+            return;
+          }
+          const activePeers = [...pcs.values()];
+          if (
+            activePeers.some((pc) => !pc.getSenders().some((item) => item.track?.kind === "video"))
+          ) {
+            display.getTracks().forEach((item) => item.stop());
+            toast.error("画面共有の前にカメラを許可してください");
+            return;
+          }
+          screenStream = display;
+          screenTrack = track;
+          setScreen(display);
+          setScreenSharing(true);
+          for (const pc of activePeers) {
+            const sender = pc.getSenders().find((item) => item.track?.kind === "video");
+            if (sender) await sender.replaceTrack(track);
+          }
+          track.onended = () => void stopScreenShare();
+        } catch {
+          if (screenTrack) await stopScreenShare();
+          toast.error("画面共有を開始できませんでした");
+        }
       };
 
       ch.on("presence", { event: "sync" }, async () => {
@@ -189,6 +260,8 @@ function CallPage() {
 
     return () => {
       closed = true;
+      screenControl.current = null;
+      screenStream?.getTracks().forEach((track) => track.stop());
       pcs.forEach((pc) => pc.close());
       stream?.getTracks().forEach((t) => t.stop());
       if (channel) supabase.removeChannel(channel);
@@ -196,8 +269,8 @@ function CallPage() {
   }, [id, navigate, access]);
 
   useEffect(() => {
-    if (localRef.current && local) localRef.current.srcObject = local;
-  }, [local, cam]);
+    if (localRef.current) localRef.current.srcObject = screen ?? local;
+  }, [local, screen, cam]);
 
   const toggle = (type: "audio" | "video") => {
     local
@@ -263,7 +336,7 @@ function CallPage() {
           avatar={myId ? (faces[myId]?.avatar ?? null) : null}
           initial={myId ? faces[myId]?.name : undefined}
         >
-          {kind === "video" && cam && (
+          {kind === "video" && (cam || screenSharing) && (
             <video
               ref={localRef}
               autoPlay
@@ -299,8 +372,21 @@ function CallPage() {
             className="rounded-full"
             onClick={() => toggle("video")}
             aria-label={cam ? "カメラをオフ" : "カメラをオン"}
+            disabled={screenSharing}
           >
             {cam ? <Video /> : <VideoOff />}
+          </Button>
+        )}
+        {kind === "video" && (
+          <Button
+            size="lg"
+            variant="secondary"
+            className="rounded-full"
+            onClick={() => void screenControl.current?.()}
+            aria-label={screenSharing ? "画面共有を停止" : "画面共有を開始"}
+            title={screenSharing ? "画面共有を停止" : "画面共有"}
+          >
+            {screenSharing ? <MonitorOff /> : <MonitorUp />}
           </Button>
         )}
         <Button

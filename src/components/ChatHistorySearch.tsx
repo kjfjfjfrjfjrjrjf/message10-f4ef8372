@@ -3,8 +3,10 @@ import { History, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { StickerMessage, stickerIdFromBody } from "@/components/StickerKit";
+import { LocationCard } from "@/components/LocationShare";
 import { displayMentionText } from "@/lib/group-mentions";
+import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
+import { decodeAlbumMetadata } from "@/lib/group-board";
 import {
   Dialog,
   DialogContent,
@@ -164,35 +166,48 @@ export function ChatHistorySearch({
             <p className="py-6 text-center text-sm text-muted-foreground">見つかりませんでした</p>
           )}
           <ul className="space-y-2">
-            {results.map((message) => (
-              <li key={message.id} className="rounded-xl border p-3">
-                <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                  <span className="font-semibold">
-                    {names.get(message.sender_id) ?? "メンバー"}
-                  </span>
-                  <time dateTime={message.created_at}>
-                    {new Date(message.created_at).toLocaleString("ja-JP", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </time>
-                </div>
-                {message.deleted_at ? (
-                  <span className="text-sm italic text-muted-foreground">
-                    メッセージは削除されました
-                  </span>
-                ) : stickerIdFromBody(message.body) ? (
-                  <StickerMessage id={stickerIdFromBody(message.body)!} />
-                ) : (
-                  <p className="whitespace-pre-wrap break-words text-sm">
-                    {displayMentionText(
-                      message.body ||
-                        (message.file_name ? `添付: ${message.file_name}` : "添付ファイル"),
-                    )}
-                  </p>
-                )}
-              </li>
-            ))}
+            {results.map((message) => {
+              const location = decodeSharedLocation(message.body);
+              const album = decodeAlbumMetadata(message.body);
+              return (
+                <li key={message.id} className="rounded-xl border p-3">
+                  <div className="mb-1 flex items-center justify-between gap-3 text-xs text-muted-foreground">
+                    <span className="font-semibold">
+                      {names.get(message.sender_id) ?? "メンバー"}
+                    </span>
+                    <time dateTime={message.created_at}>
+                      {new Date(message.created_at).toLocaleString("ja-JP", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                      })}
+                    </time>
+                  </div>
+                  {message.deleted_at ? (
+                    <span className="text-sm italic text-muted-foreground">
+                      メッセージは削除されました
+                    </span>
+                  ) : location ? (
+                    <LocationCard location={location} />
+                  ) : album ? (
+                    <p className="whitespace-pre-wrap break-words text-sm">
+                      アルバム：{album.albumName}
+                      {album.caption ? ` — ${album.caption}` : ""}
+                    </p>
+                  ) : isRetiredStickerMessage(message.body) ? (
+                    <p className="text-sm italic text-muted-foreground">
+                      スタンプ機能は終了しました
+                    </p>
+                  ) : (
+                    <p className="whitespace-pre-wrap break-words text-sm">
+                      {displayMentionText(
+                        message.body ||
+                          (message.file_name ? `添付: ${message.file_name}` : "添付ファイル"),
+                      )}
+                    </p>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {searched && results.length < total && (
             <Button
