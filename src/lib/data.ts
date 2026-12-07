@@ -177,22 +177,41 @@ export const chatState: { openFriendId: string | null; openGroupId: string | nul
   openGroupId: null,
 };
 
-export type Group = { id: string; name: string; muted: boolean; last_read_at: string };
+export type Group = {
+  id: string;
+  name: string;
+  group_code: string;
+  created_by: string;
+  muted: boolean;
+  last_read_at: string;
+};
 
 export async function getGroups(myId: string): Promise<Group[]> {
   const { data, error } = await supabase
     .from("group_members")
-    .select("group_id, muted, last_read_at, chat_groups(id, name, created_at)")
+    .select(
+      "group_id, muted, last_read_at, chat_groups(id, name, created_at, created_by, group_code)",
+    )
     .eq("user_id", myId);
   if (error) throw error;
   return (data ?? [])
     .filter((r) => r.chat_groups)
-    .map((r) => ({
-      id: r.group_id,
-      name: r.chat_groups!.name,
-      muted: r.muted,
-      last_read_at: r.last_read_at,
-    }))
+    .map((r) => {
+      const group = r.chat_groups as unknown as {
+        id: string;
+        name: string;
+        created_by: string;
+        group_code: string;
+      };
+      return {
+        id: r.group_id,
+        name: group.name,
+        group_code: group.group_code,
+        created_by: group.created_by,
+        muted: r.muted,
+        last_read_at: r.last_read_at,
+      };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 

@@ -21,6 +21,44 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.14",
+    date: "2026-12-07",
+    title: "グループ参加と管理機能を強化しました",
+    items: [
+      "15桁の英数字グループコードから参加申請を送れるようにしました。",
+      "グループ作成者を管理者として、参加申請の承認・拒否に対応しました。",
+      "管理者がメンバーをグループからキックできるようにしました。",
+      "今回の更新から、機能追加ごとに新しいバージョン番号を更新情報へ追加します。",
+    ],
+    details: [
+      {
+        text: "グループ情報画面に15桁の英数字コードを表示し、コード入力から参加申請を送信できます。",
+        category: "新機能",
+        usage: "グループ情報でコードを確認し、グループ参加画面に入力してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "グループ作成者を管理者として扱い、届いた参加申請を承認または拒否できます。",
+        category: "新機能",
+        usage: "管理者がグループ情報を開き、参加申請の操作ボタンを選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "管理者が既存メンバーをグループから削除できます。",
+        category: "新機能",
+        usage: "管理者がグループ情報のメンバー一覧からキックを選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "機能追加時にリリースノートの先頭へ新しいバージョンを追加する運用を明記しました。",
+        category: "改善",
+        usage: "ヘッダーの更新情報ボタンから最新バージョンの内容を確認してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.13",
     date: "2026-12-07",
     title: "更新履歴の絞り込みを使いやすくしました",

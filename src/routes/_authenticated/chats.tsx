@@ -52,7 +52,7 @@ import {
   getGroupUnread,
   type Profile,
 } from "@/lib/data";
-import { CreateGroupDialog, GroupConversation } from "@/components/GroupChat";
+import { CreateGroupDialog, GroupConversation, JoinGroupDialog } from "@/components/GroupChat";
 import { notifyEvent } from "@/lib/notify.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -230,6 +230,7 @@ function ChatsPage() {
               pickGroup(id);
             }}
           />
+          <JoinGroupDialog />
         </div>
         <ul className="mt-1 space-y-1">
           {groups.data?.length === 0 && (

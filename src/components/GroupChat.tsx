@@ -48,7 +48,15 @@ import {
   type Profile,
 } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
-import { inviteGroupMembers, getGroupPendingInvites, cancelGroupInvite } from "@/lib/group-invites";
+import {
+  inviteGroupMembers,
+  getGroupPendingInvites,
+  cancelGroupInvite,
+  requestGroupJoin,
+  getGroupJoinRequests,
+  respondGroupJoinRequest,
+  kickGroupMember,
+} from "@/lib/group-invites";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -92,6 +100,60 @@ type Member = { user_id: string; last_read_at: string };
 
 const time = (d: string) =>
   new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+
+export function JoinGroupDialog() {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit() {
+    const normalized = code.trim().toUpperCase();
+    if (!/^[A-Z0-9]{15}$/.test(normalized)) {
+      toast.error("グループコードは15桁の英数字で入力してください");
+      return;
+    }
+    setBusy(true);
+    try {
+      await requestGroupJoin(normalized);
+      toast.success("参加申請を送りました。管理者の承認を待ってください");
+      setCode("");
+      setOpen(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "参加申請を送れませんでした");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          コードで参加
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>グループコードで参加</DialogTitle>
+          <DialogDescription>
+            15桁の英数字を入力すると管理者へ参加申請が届きます。
+          </DialogDescription>
+        </DialogHeader>
+        <Input
+          value={code}
+          maxLength={15}
+          autoCapitalize="characters"
+          placeholder="例：AB12CD34EF56G78"
+          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
+          aria-label="15桁のグループコード"
+        />
+        <Button disabled={busy || code.length !== 15} onClick={submit}>
+          {busy ? "申請中…" : "参加申請を送る"}
+        </Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /** Dialog to make a new group from friends. */
 export function CreateGroupDialog({
@@ -1037,10 +1099,16 @@ function GroupInfoDialog({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(group.name);
   const [picked, setPicked] = useState<string[]>([]);
+  const isAdmin = group.created_by === me.id;
   const pending = useQuery({
     queryKey: ["group-invites-pending", group.id],
     enabled: open,
     queryFn: () => getGroupPendingInvites(group.id),
+  });
+  const joinRequests = useQuery({
+    queryKey: ["group-join-requests", group.id],
+    enabled: open && isAdmin,
+    queryFn: () => getGroupJoinRequests(group.id),
   });
   const pendingIds = new Set((pending.data ?? []).map((i) => i.invitee_id));
   const addable = friends.filter((f) => !memberIds.includes(f.id) && !pendingIds.has(f.id));
@@ -1084,6 +1152,26 @@ function GroupInfoDialog({
       toast.error(e instanceof Error ? e.message : "取り消せませんでした");
     }
   }
+  async function respondJoinRequest(id: string, accept: boolean) {
+    try {
+      await respondGroupJoinRequest(id, accept);
+      toast(accept ? "参加申請を承認しました" : "参加申請を拒否しました");
+      qc.invalidateQueries({ queryKey: ["group-join-requests", group.id] });
+      qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "参加申請を処理できませんでした");
+    }
+  }
+  async function kick(id: string, displayName: string) {
+    if (!confirm(`「${displayName}」をグループからキックしますか？`)) return;
+    try {
+      await kickGroupMember(group.id, id);
+      toast(`${displayName}さんをグループから外しました`);
+      qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "キックできませんでした");
+    }
+  }
   async function leave() {
     if (!confirm(`「${group.name}」から退出しますか？`)) return;
     const { error } = await supabase.rpc("leave_group", { g: group.id });
@@ -1108,8 +1196,17 @@ function GroupInfoDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>グループの設定</DialogTitle>
-          <DialogDescription>名前の変更、メンバーの招待、退出ができます。</DialogDescription>
+          <DialogDescription>
+            名前の変更、メンバーの招待、参加申請の承認、退出ができます。
+          </DialogDescription>
         </DialogHeader>
+        <div className="rounded-xl bg-muted p-3 text-sm">
+          <p className="text-xs text-muted-foreground">参加用グループコード（15桁英数字）</p>
+          <p className="mt-1 select-all font-mono font-bold tracking-widest">{group.group_code}</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            {isAdmin ? "あなたは作成者・管理者です。" : "作成者が参加申請を承認します。"}
+          </p>
+        </div>
         <div className="flex gap-2">
           <Input
             value={name}
@@ -1145,6 +1242,16 @@ function GroupInfoDialog({
                       <span className="ml-1 text-xs text-muted-foreground">（自分）</span>
                     )}
                   </span>
+                  {isAdmin && id !== me.id && (
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`${p?.display_name ?? "メンバー"}さんをキック`}
+                      onClick={() => kick(id, p?.display_name ?? "メンバー")}
+                    >
+                      <X className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
                 </li>
               );
             })}
@@ -1179,6 +1286,37 @@ function GroupInfoDialog({
                       <X className="h-4 w-4" />
                     </Button>
                   )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {isAdmin && !!joinRequests.data?.length && (
+          <div>
+            <h3 className="mb-1 text-sm font-bold">コードからの参加申請</h3>
+            <ul className="max-h-40 space-y-1 overflow-y-auto">
+              {joinRequests.data.map((request) => (
+                <li
+                  key={request.request_id}
+                  className="flex items-center gap-2 rounded-xl bg-muted p-1.5"
+                >
+                  <UserAvatar
+                    userId={request.requester_id}
+                    name={request.requester_name}
+                    path={request.requester_avatar}
+                    className="h-7 w-7 text-xs"
+                  />
+                  <span className="mr-auto min-w-0 truncate text-sm">{request.requester_name}</span>
+                  <Button size="sm" onClick={() => respondJoinRequest(request.request_id, true)}>
+                    承認
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => respondJoinRequest(request.request_id, false)}
+                  >
+                    拒否
+                  </Button>
                 </li>
               ))}
             </ul>
