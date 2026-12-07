@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { FileArchive } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileArchive, Pin, Star } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
@@ -14,8 +14,9 @@ type AttachmentItem = {
   source: "friend" | "group";
 };
 
-const PAGE_SIZE = 50;
 type AttachmentPage = { items: AttachmentItem[]; hasMore: boolean };
+
+const PAGE_SIZE = 50;
 
 function kind(type: string): "image" | "video" | "audio" | "file" {
   if (type.startsWith("image/")) return "image";
@@ -24,8 +25,37 @@ function kind(type: string): "image" | "video" | "audio" | "file" {
   return "file";
 }
 
+function readIds(key: string): Set<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return new Set(
+      Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
+function writeIds(key: string, ids: Set<string>) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(key, JSON.stringify([...ids]));
+  } catch {
+    // Favorites are an enhancement; storage restrictions must not break attachment browsing.
+  }
+}
+
 export function AttachmentLibrary({ userId }: { userId: string }) {
   const [page, setPage] = useState(0);
+  const [atTop, setAtTop] = useState(true);
+  const [atBottom, setAtBottom] = useState(false);
+  const [favorites, setFavorites] = useState<Set<string>>(() =>
+    readIds(`attachment-favorites:${userId}`),
+  );
+  const [pinned, setPinned] = useState<Set<string>>(() => readIds(`attachment-pins:${userId}`));
+  const topRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLDivElement>(null);
   const attachments = useQuery({
     queryKey: ["attachment-library", userId, page],
     queryFn: async (): Promise<AttachmentPage> => {
@@ -73,14 +103,55 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
           (groupMessages.data?.length ?? 0) === PAGE_SIZE,
       };
     },
-    // Keep only the active page in React Query memory when navigating through a large library.
     gcTime: 0,
   });
 
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) setAtTop(entry.isIntersecting);
+      },
+      {
+        threshold: 0.95,
+      },
+    );
+    const node = topRef.current;
+    if (node) observer.observe(node);
+    return () => observer.disconnect();
+  }, [page]);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) setAtBottom(entry.isIntersecting);
+      },
+      {
+        threshold: 0.95,
+      },
+    );
+    const node = bottomRef.current;
+    if (node) observer.observe(node);
+    return () => observer.disconnect();
+  }, [page, attachments.data?.items.length]);
+
   const pageHasMore = attachments.data?.hasMore ?? false;
+  const favoriteKey = `attachment-favorites:${userId}`;
+  const pinKey = `attachment-pins:${userId}`;
+  const toggleId = (id: string, type: "favorite" | "pin") => {
+    const key = type === "favorite" ? favoriteKey : pinKey;
+    const setter = type === "favorite" ? setFavorites : setPinned;
+    setter((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      writeIds(key, next);
+      return next;
+    });
+  };
 
   return (
     <section className="rounded-3xl bg-card p-6 shadow-soft">
+      <div ref={topRef} className="h-px" aria-hidden="true" />
       <div className="flex items-center gap-2">
         <FileArchive className="h-5 w-5 text-primary" />
         <h2 className="font-bold">添付ファイル管理</h2>
@@ -88,6 +159,17 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       <p className="mt-1 text-xs text-muted-foreground">
         全件をページ単位で表示します。写真本体は一覧に保存せず、表示中のページだけを読み込みます。
       </p>
+      {atTop && page > 0 && (
+        <button
+          type="button"
+          className="mt-3 flex w-full items-center justify-center rounded-xl border py-2 text-sm hover:bg-muted disabled:opacity-50"
+          disabled={attachments.isFetching}
+          onClick={() => setPage((current) => Math.max(0, current - 1))}
+          aria-label="前のページへ移動"
+        >
+          <ChevronLeft className="h-4 w-4" /> 前のページ
+        </button>
+      )}
       {attachments.isPending && <p className="mt-4 text-sm text-muted-foreground">読み込み中…</p>}
       {attachments.isError && (
         <p className="mt-4 text-sm text-destructive">添付ファイルを取得できませんでした。</p>
@@ -112,11 +194,34 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
                   {kind(item.type)}
                 </div>
               )}
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium">{item.name}</p>
                 <time className="text-xs text-muted-foreground">
                   {new Date(item.createdAt).toLocaleString("ja-JP")}
                 </time>
+              </div>
+              <div className="flex shrink-0 gap-1">
+                <button
+                  type="button"
+                  className={`rounded-lg p-1.5 ${favorites.has(item.id) ? "text-yellow-500" : "text-muted-foreground"}`}
+                  onClick={() => toggleId(item.id, "favorite")}
+                  aria-label={favorites.has(item.id) ? "お気に入りから外す" : "お気に入りに追加"}
+                  title={favorites.has(item.id) ? "お気に入りから外す" : "お気に入り"}
+                >
+                  <Star
+                    className="h-4 w-4"
+                    fill={favorites.has(item.id) ? "currentColor" : "none"}
+                  />
+                </button>
+                <button
+                  type="button"
+                  className={`rounded-lg p-1.5 ${pinned.has(item.id) ? "text-primary" : "text-muted-foreground"}`}
+                  onClick={() => toggleId(item.id, "pin")}
+                  aria-label={pinned.has(item.id) ? "ピン留めを外す" : "ピン留め"}
+                  title={pinned.has(item.id) ? "ピン留めを外す" : "ピン留め"}
+                >
+                  <Pin className="h-4 w-4" fill={pinned.has(item.id) ? "currentColor" : "none"} />
+                </button>
               </div>
             </div>
             <AttachmentActions url={item.path} name={item.name} kind={kind(item.type)}>
@@ -125,27 +230,19 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
           </div>
         ))}
       </div>
-      {(page > 0 || pageHasMore) && (
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
-            disabled={page === 0 || attachments.isFetching}
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
-          >
-            前のページ
-          </button>
-          <span className="text-xs text-muted-foreground">{page + 1}ページ目</span>
-          <button
-            type="button"
-            className="rounded-xl border px-3 py-2 text-sm disabled:opacity-50"
-            disabled={!pageHasMore || attachments.isFetching}
-            onClick={() => setPage((current) => current + 1)}
-          >
-            次のページ
-          </button>
-        </div>
+      <div ref={bottomRef} className="h-px" aria-hidden="true" />
+      {atBottom && pageHasMore && (
+        <button
+          type="button"
+          className="mt-3 flex w-full items-center justify-center rounded-xl border py-2 text-sm hover:bg-muted disabled:opacity-50"
+          disabled={attachments.isFetching}
+          onClick={() => setPage((current) => current + 1)}
+          aria-label="次のページへ移動"
+        >
+          次のページ <ChevronRight className="h-4 w-4" />
+        </button>
       )}
+      <div className="mt-3 text-center text-xs text-muted-foreground">{page + 1}ページ目</div>
     </section>
   );
 }
