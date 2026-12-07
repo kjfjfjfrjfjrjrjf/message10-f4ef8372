@@ -19,6 +19,7 @@ import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
+import { AttachmentActions } from "@/components/AttachmentActions";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 
 type GMsg = {
@@ -473,7 +474,7 @@ function Attachment({ path, name, type, size }: { path: string; name: string; ty
   const [broken, setBroken] = useState(false);
   useEffect(() => { let alive = true; signedUrl("chat-images", path).then((u) => { if (alive) setUrl(u); }); return () => { alive = false; }; }, [path]);
   if (!url) return <div className="mb-1 h-24 w-40 animate-pulse rounded-2xl bg-foreground/10" />;
-  if (!broken && type.startsWith("image/")) return <a href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={name} onError={() => setBroken(true)} className="mb-1 max-h-72 rounded-2xl object-contain" /></a>;
+  if (!broken && type.startsWith("image/")) return <div className="mb-1"><a href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={name} onError={() => setBroken(true)} className="max-h-72 rounded-2xl object-contain" /></a><AttachmentActions url={url} name={name} /></div>;
   if (!broken && type.startsWith("video/")) return <video preload="metadata" src={url} controls playsInline onError={() => setBroken(true)} className="mb-1 max-h-72 rounded-2xl" />;
   if (!broken && type.startsWith("audio/")) return <VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} />;
   return (
