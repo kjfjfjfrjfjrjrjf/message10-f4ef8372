@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 
-export const VAPID_PUBLIC_KEY = "BL1BlxdPXR-NOj15DCdGlu9CuGRAhMFD1YBaAUND6ZMIpOqkVzEW6SHzilB4VM64gmqyUBUQIdByPTPWQ13NroU";
+export const VAPID_PUBLIC_KEY =
+  "BL1BlxdPXR-NOj15DCdGlu9CuGRAhMFD1YBaAUND6ZMIpOqkVzEW6SHzilB4VM64gmqyUBUQIdByPTPWQ13NroU";
 
 export type PushState = "unsupported" | "ios-install" | "denied" | "off" | "on";
 
@@ -12,11 +13,22 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function isIos() { return /iphone|ipad|ipod/i.test(navigator.userAgent); }
-function isStandalone() { return window.matchMedia("(display-mode: standalone)").matches || (navigator as unknown as { standalone?: boolean }).standalone === true; }
+function isIos() {
+  return /iphone|ipad|ipod/i.test(navigator.userAgent);
+}
+function isStandalone() {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
 
 export async function getPushState(): Promise<PushState> {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) {
+  if (
+    !("serviceWorker" in navigator) ||
+    !("PushManager" in window) ||
+    !("Notification" in window)
+  ) {
     return isIos() && !isStandalone() ? "ios-install" : "unsupported";
   }
   if (Notification.permission === "denied") return "denied";
@@ -32,12 +44,18 @@ export async function refreshPushSubscription() {
     const reg = await navigator.serviceWorker.getRegistration("/push-sw.js");
     const sub = await reg?.pushManager.getSubscription();
     if (sub) await save(sub);
-  } catch { /* ignore */ }
+  } catch {
+    /* ignore */
+  }
 }
 
 async function save(sub: PushSubscription) {
   const j = sub.toJSON();
-  await supabase.rpc("save_push_subscription", { _endpoint: j.endpoint!, _p256dh: j.keys!["p256dh"]!, _auth: j.keys!["auth"]! });
+  await supabase.rpc("save_push_subscription", {
+    _endpoint: j.endpoint!,
+    _p256dh: j.keys!["p256dh"]!,
+    _auth: j.keys!["auth"]!,
+  });
 }
 
 export async function enablePush(): Promise<PushState> {
@@ -46,7 +64,11 @@ export async function enablePush(): Promise<PushState> {
   const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
+  if (!sub)
+    sub = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY),
+    });
   await save(sub);
   return "on";
 }

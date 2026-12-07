@@ -22,7 +22,9 @@ describe("Last sign-in shown as time ago", () => {
 
 describe("Coming online counts as signing in", () => {
   it("uses whichever is later: the last sign-in or the last time online", () => {
-    expect(latestOf("2026-12-01T09:00:00Z", "2026-12-01T11:00:00+00:00")).toBe("2026-12-01T11:00:00+00:00");
+    expect(latestOf("2026-12-01T09:00:00Z", "2026-12-01T11:00:00+00:00")).toBe(
+      "2026-12-01T11:00:00+00:00",
+    );
     expect(latestOf("2026-12-01T09:00:00Z", null)).toBe("2026-12-01T09:00:00Z");
     expect(latestOf(null, null)).toBeNull();
   });

@@ -23,7 +23,6 @@ export function startReadPulse({ channelName, event, markRead, onPeerPulse }: Re
   let active = true;
   let lastDbSync = 0;
   let pendingDbSync: Promise<void> | null = null;
-  let timer: ReturnType<typeof setInterval> | undefined;
   let delayedSync: ReturnType<typeof setTimeout> | undefined;
 
   const channel = supabase
@@ -36,12 +35,20 @@ export function startReadPulse({ channelName, event, markRead, onPeerPulse }: Re
     const now = Date.now();
     const wait = READ_DB_SYNC_MS - (now - lastDbSync);
     if (wait > 0) {
-      if (!delayedSync) delayedSync = setTimeout(() => { delayedSync = undefined; syncDatabase(); }, wait);
+      if (!delayedSync)
+        delayedSync = setTimeout(() => {
+          delayedSync = undefined;
+          syncDatabase();
+        }, wait);
       return;
     }
     if (pendingDbSync) return;
     lastDbSync = now;
-    pendingDbSync = markRead().catch(() => {}).finally(() => { pendingDbSync = null; });
+    pendingDbSync = markRead()
+      .catch(() => {})
+      .finally(() => {
+        pendingDbSync = null;
+      });
   };
 
   const pulse = () => {
@@ -50,14 +57,16 @@ export function startReadPulse({ channelName, event, markRead, onPeerPulse }: Re
     syncDatabase();
   };
 
-  const onVisibility = () => { if (document.visibilityState === "visible") pulse(); };
+  const onVisibility = () => {
+    if (document.visibilityState === "visible") pulse();
+  };
   document.addEventListener("visibilitychange", onVisibility);
   pulse();
-  timer = setInterval(pulse, READ_PULSE_MS);
+  const timer = setInterval(pulse, READ_PULSE_MS);
 
   return () => {
     active = false;
-    if (timer) clearInterval(timer);
+    clearInterval(timer);
     if (delayedSync) clearTimeout(delayedSync);
     document.removeEventListener("visibilitychange", onVisibility);
     void supabase.removeChannel(channel);

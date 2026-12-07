@@ -2,131 +2,270 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Copy, Check, X, UserPlus, Camera, Ban, UserMinus, MoreVertical, QrCode, Bell, BellOff } from "lucide-react";
+import {
+  Copy,
+  Check,
+  X,
+  UserPlus,
+  Camera,
+  Ban,
+  UserMinus,
+  MoreVertical,
+  QrCode,
+  Bell,
+  BellOff,
+} from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useServerFn } from "@tanstack/react-start";
 import { notifyEvent } from "@/lib/notify.functions";
 import { checkAdminCode } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { getMe, getFriends, getProfiles, checkImage, getMutes, setMuted, getFriendsLastSignIn, type Profile } from "@/lib/data";
+import {
+  getMe,
+  getFriends,
+  getProfiles,
+  checkImage,
+  getMutes,
+  setMuted,
+  getFriendsLastSignIn,
+  type Profile,
+} from "@/lib/data";
 import { lastSignInAgo } from "@/lib/admin";
 import { useOnlineIds } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export const Route = createFileRoute("/_authenticated/friends")({
-  head: () => ({ meta: [{ title: "フレンド｜そらトーク" }, { name: "description", content: "フレンド申請と管理" }, { property: "og:title", content: "フレンド｜そらトーク" }, { property: "og:description", content: "フレンド申請と管理" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  head: () => ({
+    meta: [
+      { title: "フレンド｜そらトーク" },
+      { name: "description", content: "フレンド申請と管理" },
+      { property: "og:title", content: "フレンド｜そらトーク" },
+      { property: "og:description", content: "フレンド申請と管理" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: FriendsPage,
 });
 
-function fmt(c: string) { return `${c.slice(0, 3)}-${c.slice(3, 6)}-${c.slice(6)}`; }
+function fmt(c: string) {
+  return `${c.slice(0, 3)}-${c.slice(3, 6)}-${c.slice(6)}`;
+}
 
 function FriendsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const checkCode = useServerFn(checkAdminCode);
   const me = useQuery({ queryKey: ["me"], queryFn: getMe });
-  const friends = useQuery({ queryKey: ["friends"], queryFn: () => getFriends(me.data!.id), enabled: !!me.data });
+  const friends = useQuery({
+    queryKey: ["friends"],
+    queryFn: () => getFriends(me.data!.id),
+    enabled: !!me.data,
+  });
   const blocked = useQuery({
-    queryKey: ["blocks"], enabled: !!me.data,
+    queryKey: ["blocks"],
+    enabled: !!me.data,
     queryFn: async () => {
-      const { data } = await supabase.from("blocks").select("id, blocked_id").eq("blocker_id", me.data!.id);
+      const { data } = await supabase
+        .from("blocks")
+        .select("id, blocked_id")
+        .eq("blocker_id", me.data!.id);
       const ps = await getProfiles((data ?? []).map((b) => b.blocked_id));
       const by = new Map(ps.map((p) => [p.id, p]));
       return (data ?? []).map((b) => ({ ...b, other: by.get(b.blocked_id) }));
     },
   });
   const requests = useQuery({
-    queryKey: ["requests"], enabled: !!me.data,
+    queryKey: ["requests"],
+    enabled: !!me.data,
     queryFn: async () => {
-      const { data } = await supabase.from("friend_requests").select("id, sender_id, receiver_id").eq("status", "pending").or(`sender_id.eq.${me.data!.id},receiver_id.eq.${me.data!.id}`);
+      const { data } = await supabase
+        .from("friend_requests")
+        .select("id, sender_id, receiver_id")
+        .eq("status", "pending")
+        .or(`sender_id.eq.${me.data!.id},receiver_id.eq.${me.data!.id}`);
       const rows = data ?? [];
-      const ps = await getProfiles(rows.map((r) => (r.sender_id === me.data!.id ? r.receiver_id : r.sender_id)));
+      const ps = await getProfiles(
+        rows.map((r) => (r.sender_id === me.data!.id ? r.receiver_id : r.sender_id)),
+      );
       const by = new Map(ps.map((p) => [p.id, p]));
-      return rows.map((r) => ({ ...r, incoming: r.receiver_id === me.data!.id, other: by.get(r.sender_id === me.data!.id ? r.receiver_id : r.sender_id) }));
+      return rows.map((r) => ({
+        ...r,
+        incoming: r.receiver_id === me.data!.id,
+        other: by.get(r.sender_id === me.data!.id ? r.receiver_id : r.sender_id),
+      }));
     },
   });
   const mutes = useQuery({ queryKey: ["mutes"], queryFn: getMutes });
-  const lastSignIn = useQuery({ queryKey: ["friends", "last-sign-in"], queryFn: getFriendsLastSignIn, enabled: !!me.data, refetchInterval: 60_000 });
+  const lastSignIn = useQuery({
+    queryKey: ["friends", "last-sign-in"],
+    queryFn: getFriendsLastSignIn,
+    enabled: !!me.data,
+    refetchInterval: 60_000,
+  });
   const onlineIds = useOnlineIds();
   const [showQr, setShowQr] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const refresh = () => ["requests", "friends", "blocks"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
+  const refresh = () =>
+    ["requests", "friends", "blocks"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const clean = code.normalize("NFKC").replace(/\D/g, ""); // NFKC: full-width digits from a Japanese keyboard count too
     if (clean.length !== 10) {
       // A non-friend-code number may be the one that opens the admin screen; the server knows it and the screen still checks the admin role.
-      const match = clean ? await checkCode({ data: { code: clean } }).then((r) => r.match).catch(() => false) : false;
-      if (match) { setCode(""); navigate({ to: "/admin" }); return; }
-      toast.error("10桁の数字を入力してください"); return;
+      const match = clean
+        ? await checkCode({ data: { code: clean } })
+            .then((r) => r.match)
+            .catch(() => false)
+        : false;
+      if (match) {
+        setCode("");
+        navigate({ to: "/admin" });
+        return;
+      }
+      toast.error("10桁の数字を入力してください");
+      return;
     }
     const { data, error } = await supabase.rpc("send_friend_request", { code: clean });
-    if (error) { toast.error(error.message); return; }
-    if (data === "notfound" || data === "invalid") { toast.error("そのコードのユーザーは見つかりません"); return; }
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    if (data === "notfound" || data === "invalid") {
+      toast.error("そのコードのユーザーは見つかりません");
+      return;
+    }
     toast.success(data === "accepted" ? "フレンドになりました！" : "フレンド申請を送りました");
     if (data === "sent") notifyEvent({ data: { kind: "friend_request" } }).catch(() => {});
-    setCode(""); refresh();
+    setCode("");
+    refresh();
   }
   async function respond(id: string, status: "accepted" | "rejected") {
     const { error } = await supabase.from("friend_requests").update({ status }).eq("id", id);
-    if (error) { toast.error(error.message); return; }
-    toast.success(status === "accepted" ? "承認しました" : "拒否しました"); refresh();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(status === "accepted" ? "承認しました" : "拒否しました");
+    refresh();
   }
-  async function cancel(id: string) { await supabase.from("friend_requests").delete().eq("id", id); refresh(); }
+  async function cancel(id: string) {
+    await supabase.from("friend_requests").delete().eq("id", id);
+    refresh();
+  }
   async function removeRelation(otherId: string) {
     const myId = me.data!.id;
-    await supabase.from("friend_requests").delete()
-      .or(`and(sender_id.eq.${myId},receiver_id.eq.${otherId}),and(sender_id.eq.${otherId},receiver_id.eq.${myId})`);
+    await supabase
+      .from("friend_requests")
+      .delete()
+      .or(
+        `and(sender_id.eq.${myId},receiver_id.eq.${otherId}),and(sender_id.eq.${otherId},receiver_id.eq.${myId})`,
+      );
   }
   async function unfriend(f: Profile) {
     if (!confirm(`${f.display_name}さんとのフレンドを解除しますか？`)) return;
-    await removeRelation(f.id); toast("フレンドを解除しました"); refresh();
+    await removeRelation(f.id);
+    toast("フレンドを解除しました");
+    refresh();
   }
   async function block(f: Profile) {
-    if (!confirm(`${f.display_name}さんをブロックしますか？メッセージや通話、申請が届かなくなります。`)) return;
-    const { error } = await supabase.from("blocks").insert({ blocker_id: me.data!.id, blocked_id: f.id });
-    if (error) { toast.error("ブロックできませんでした"); return; }
-    await removeRelation(f.id); toast("ブロックしました"); refresh();
+    if (
+      !confirm(
+        `${f.display_name}さんをブロックしますか？メッセージや通話、申請が届かなくなります。`,
+      )
+    )
+      return;
+    const { error } = await supabase
+      .from("blocks")
+      .insert({ blocker_id: me.data!.id, blocked_id: f.id });
+    if (error) {
+      toast.error("ブロックできませんでした");
+      return;
+    }
+    await removeRelation(f.id);
+    toast("ブロックしました");
+    refresh();
   }
   async function toggleMute(f: Profile, muted: boolean) {
-    try { await setMuted(me.data!.id, f.id, !muted); }
-    catch { toast.error("通知設定を変更できませんでした"); return; }
+    try {
+      await setMuted(me.data!.id, f.id, !muted);
+    } catch {
+      toast.error("通知設定を変更できませんでした");
+      return;
+    }
     qc.invalidateQueries({ queryKey: ["mutes"] });
-    toast(muted ? `${f.display_name}さんの通知をオンにしました` : `${f.display_name}さんの通知をオフにしました`);
+    toast(
+      muted
+        ? `${f.display_name}さんの通知をオンにしました`
+        : `${f.display_name}さんの通知をオフにしました`,
+    );
   }
   async function unblock(id: string) {
-    const { error } = await supabase.from("blocks").delete().eq("id", id).eq("blocker_id", me.data!.id);
-    if (error) { toast.error("ブロックを解除できませんでした"); return; }
-    toast("ブロックを解除しました"); refresh();
+    const { error } = await supabase
+      .from("blocks")
+      .delete()
+      .eq("id", id)
+      .eq("blocker_id", me.data!.id);
+    if (error) {
+      toast.error("ブロックを解除できませんでした");
+      return;
+    }
+    toast("ブロックを解除しました");
+    refresh();
   }
   async function saveName() {
     if (!name?.trim()) return;
-    const { error } = await supabase.from("profiles").update({ display_name: name.trim() }).eq("id", me.data!.id);
-    if (error) { toast.error("表示名を変更できませんでした"); return; }
-    setName(null); qc.invalidateQueries({ queryKey: ["me"] }); toast.success("表示名を変更しました");
+    const { error } = await supabase
+      .from("profiles")
+      .update({ display_name: name.trim() })
+      .eq("id", me.data!.id);
+    if (error) {
+      toast.error("表示名を変更できませんでした");
+      return;
+    }
+    setName(null);
+    qc.invalidateQueries({ queryKey: ["me"] });
+    toast.success("表示名を変更しました");
   }
   async function uploadAvatar(file: File) {
     const invalid = checkImage(file, 5);
-    if (invalid) { toast.error(invalid); return; }
+    if (invalid) {
+      toast.error(invalid);
+      return;
+    }
     const path = `${me.data!.id}/${crypto.randomUUID()}`;
-    const { error } = await supabase.storage.from("avatars").upload(path, file, { contentType: file.type });
-    if (error) { toast.error("アップロードできませんでした"); return; }
+    const { error } = await supabase.storage
+      .from("avatars")
+      .upload(path, file, { contentType: file.type });
+    if (error) {
+      toast.error("アップロードできませんでした");
+      return;
+    }
     const old = me.data!.avatar_path;
-    const { error: profileError } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", me.data!.id);
+    const { error: profileError } = await supabase
+      .from("profiles")
+      .update({ avatar_path: path })
+      .eq("id", me.data!.id);
     if (profileError) {
       await supabase.storage.from("avatars").remove([path]);
       toast.error("アイコンを変更できませんでした");
       return;
     }
     if (old) supabase.storage.from("avatars").remove([old]);
-    qc.invalidateQueries({ queryKey: ["me"] }); toast.success("アイコンを変更しました");
+    qc.invalidateQueries({ queryKey: ["me"] });
+    toast.success("アイコンを変更しました");
   }
 
   const incoming = requests.data?.filter((r) => r.incoming) ?? [];
@@ -138,31 +277,91 @@ function FriendsPage() {
         {me.data && (
           <>
             <div className="flex items-center gap-4">
-              <button className="group relative" onClick={() => fileRef.current?.click()} aria-label="アイコンを変更">
-                <UserAvatar name={me.data.display_name} path={me.data.avatar_path} className="h-20 w-20 text-3xl" />
-                <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground shadow"><Camera className="h-4 w-4" /></span>
+              <button
+                className="group relative"
+                onClick={() => fileRef.current?.click()}
+                aria-label="アイコンを変更"
+              >
+                <UserAvatar
+                  name={me.data.display_name}
+                  path={me.data.avatar_path}
+                  className="h-20 w-20 text-3xl"
+                />
+                <span className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full bg-secondary text-secondary-foreground shadow">
+                  <Camera className="h-4 w-4" />
+                </span>
               </button>
-              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadAvatar(f); e.target.value = ""; }} />
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) uploadAvatar(f);
+                  e.target.value = "";
+                }}
+              />
               <div>
                 <p className="text-sm font-bold text-muted-foreground">あなたの専用コード</p>
                 <div className="mt-1 flex items-center gap-2">
-                  <span className="font-mono text-2xl font-bold tracking-widest text-primary">{fmt(me.data.friend_code)}</span>
-                  <Button size="icon" variant="secondary" aria-label="コピー" onClick={() => { navigator.clipboard.writeText(me.data!.friend_code); toast("コピーしました"); }}><Copy className="h-4 w-4" /></Button>
-                  <Button size="icon" variant="secondary" aria-label="QRコードを表示" onClick={() => setShowQr((v) => !v)}><QrCode className="h-4 w-4" /></Button>
+                  <span className="font-mono text-2xl font-bold tracking-widest text-primary">
+                    {fmt(me.data.friend_code)}
+                  </span>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label="コピー"
+                    onClick={() => {
+                      navigator.clipboard.writeText(me.data!.friend_code);
+                      toast("コピーしました");
+                    }}
+                  >
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="icon"
+                    variant="secondary"
+                    aria-label="QRコードを表示"
+                    onClick={() => setShowQr((v) => !v)}
+                  >
+                    <QrCode className="h-4 w-4" />
+                  </Button>
                 </div>
               </div>
             </div>
             {showQr && (
               <div className="mt-4 flex flex-col items-center gap-2 rounded-2xl bg-muted p-4">
-                <div className="rounded-2xl bg-[#ffffff] p-3"><QRCodeSVG value={`${window.location.origin}/add/${me.data.friend_code}`} size={180} marginSize={0} title="フレンド追加用QRコード" /></div>
-                <p className="text-center text-xs text-muted-foreground">相手のスマホのカメラで読み込むと、あなたにフレンド申請が届きます。</p>
+                <div className="rounded-2xl bg-[#ffffff] p-3">
+                  <QRCodeSVG
+                    value={`${window.location.origin}/add/${me.data.friend_code}`}
+                    size={180}
+                    marginSize={0}
+                    title="フレンド追加用QRコード"
+                  />
+                </div>
+                <p className="text-center text-xs text-muted-foreground">
+                  相手のスマホのカメラで読み込むと、あなたにフレンド申請が届きます。
+                </p>
               </div>
             )}
             <div className="mt-4 flex items-center gap-2">
               {name === null ? (
-                <><span className="text-sm">表示名: <b>{me.data.display_name}</b></span><Button variant="link" size="sm" onClick={() => setName(me.data!.display_name)}>変更</Button></>
+                <>
+                  <span className="text-sm">
+                    表示名: <b>{me.data.display_name}</b>
+                  </span>
+                  <Button variant="link" size="sm" onClick={() => setName(me.data!.display_name)}>
+                    変更
+                  </Button>
+                </>
               ) : (
-                <><Input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} /><Button size="sm" onClick={saveName}>保存</Button></>
+                <>
+                  <Input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+                  <Button size="sm" onClick={saveName}>
+                    保存
+                  </Button>
+                </>
               )}
             </div>
           </>
@@ -170,8 +369,18 @@ function FriendsPage() {
         <form onSubmit={send} className="mt-6 space-y-2">
           <p className="text-sm font-bold">相手のコードでフレンド申請</p>
           <div className="flex gap-2">
-            <Input inputMode="numeric" placeholder="0123456789" value={code} onChange={(e) => setCode(e.target.value)} maxLength={13} className="font-mono" />
-            <Button><UserPlus className="h-4 w-4" />申請</Button>
+            <Input
+              inputMode="numeric"
+              placeholder="0123456789"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+              maxLength={13}
+              className="font-mono"
+            />
+            <Button>
+              <UserPlus className="h-4 w-4" />
+              申請
+            </Button>
           </div>
         </form>
       </section>
@@ -182,10 +391,20 @@ function FriendsPage() {
         <ul className="mt-2 space-y-2">
           {incoming.map((r) => (
             <li key={r.id} className="flex items-center gap-2 rounded-2xl bg-muted p-3">
-              <UserAvatar name={r.other?.display_name ?? "ユ"} path={r.other?.avatar_path} className="h-8 w-8 text-sm" />
+              <UserAvatar
+                name={r.other?.display_name ?? "ユ"}
+                path={r.other?.avatar_path}
+                className="h-8 w-8 text-sm"
+              />
               <span className="mr-auto font-bold">{r.other?.display_name ?? "ユーザー"}</span>
-              <Button size="sm" onClick={() => respond(r.id, "accepted")}><Check className="h-4 w-4" />承認</Button>
-              <Button size="sm" variant="outline" onClick={() => respond(r.id, "rejected")}><X className="h-4 w-4" />拒否</Button>
+              <Button size="sm" onClick={() => respond(r.id, "accepted")}>
+                <Check className="h-4 w-4" />
+                承認
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => respond(r.id, "rejected")}>
+                <X className="h-4 w-4" />
+                拒否
+              </Button>
             </li>
           ))}
         </ul>
@@ -194,8 +413,13 @@ function FriendsPage() {
         <ul className="mt-2 space-y-2">
           {outgoing.map((r) => (
             <li key={r.id} className="flex items-center gap-2 rounded-2xl bg-muted p-3">
-              <span className="mr-auto">{r.other?.display_name ?? "ユーザー"}<span className="ml-2 text-xs text-muted-foreground">承認待ち</span></span>
-              <Button size="sm" variant="ghost" onClick={() => cancel(r.id)}>取り消し</Button>
+              <span className="mr-auto">
+                {r.other?.display_name ?? "ユーザー"}
+                <span className="ml-2 text-xs text-muted-foreground">承認待ち</span>
+              </span>
+              <Button size="sm" variant="ghost" onClick={() => cancel(r.id)}>
+                取り消し
+              </Button>
             </li>
           ))}
         </ul>
@@ -203,19 +427,59 @@ function FriendsPage() {
         <ul className="mt-2 space-y-1">
           {friends.data?.map((f) => (
             <li key={f.id} className="flex items-center gap-3 rounded-2xl p-2 hover:bg-muted">
-              <UserAvatar userId={f.id} name={f.display_name} path={f.avatar_path} className="h-9 w-9" />
+              <UserAvatar
+                userId={f.id}
+                name={f.display_name}
+                path={f.avatar_path}
+                className="h-9 w-9"
+              />
               <div className="mr-auto min-w-0">
-                <p className="truncate font-bold">{f.display_name}{(mutes.data ?? []).includes(f.id) && <BellOff aria-label="通知オフ" className="ml-1 inline h-3.5 w-3.5 text-muted-foreground" />}</p>
-                {onlineIds.has(f.id) ? <p className="truncate text-xs text-primary">オンライン中</p> : lastSignIn.data && f.id in lastSignIn.data && <p className="truncate text-xs text-muted-foreground">最終ログイン {lastSignInAgo(lastSignIn.data[f.id] ?? null)}</p>}
+                <p className="truncate font-bold">
+                  {f.display_name}
+                  {(mutes.data ?? []).includes(f.id) && (
+                    <BellOff
+                      aria-label="通知オフ"
+                      className="ml-1 inline h-3.5 w-3.5 text-muted-foreground"
+                    />
+                  )}
+                </p>
+                {onlineIds.has(f.id) ? (
+                  <p className="truncate text-xs text-primary">オンライン中</p>
+                ) : (
+                  lastSignIn.data &&
+                  f.id in lastSignIn.data && (
+                    <p className="truncate text-xs text-muted-foreground">
+                      最終ログイン {lastSignInAgo(lastSignIn.data[f.id] ?? null)}
+                    </p>
+                  )
+                )}
               </div>
               <DropdownMenu>
-                <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" aria-label="メニュー"><MoreVertical className="h-4 w-4" /></Button></DropdownMenuTrigger>
+                <DropdownMenuTrigger asChild>
+                  <Button size="icon" variant="ghost" aria-label="メニュー">
+                    <MoreVertical className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {(mutes.data ?? []).includes(f.id)
-                    ? <DropdownMenuItem onClick={() => toggleMute(f, true)}><Bell className="h-4 w-4" />通知をオンにする</DropdownMenuItem>
-                    : <DropdownMenuItem onClick={() => toggleMute(f, false)}><BellOff className="h-4 w-4" />通知をオフにする</DropdownMenuItem>}
-                  <DropdownMenuItem onClick={() => unfriend(f)}><UserMinus className="h-4 w-4" />フレンド解除</DropdownMenuItem>
-                  <DropdownMenuItem className="text-destructive" onClick={() => block(f)}><Ban className="h-4 w-4" />ブロック</DropdownMenuItem>
+                  {(mutes.data ?? []).includes(f.id) ? (
+                    <DropdownMenuItem onClick={() => toggleMute(f, true)}>
+                      <Bell className="h-4 w-4" />
+                      通知をオンにする
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem onClick={() => toggleMute(f, false)}>
+                      <BellOff className="h-4 w-4" />
+                      通知をオフにする
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onClick={() => unfriend(f)}>
+                    <UserMinus className="h-4 w-4" />
+                    フレンド解除
+                  </DropdownMenuItem>
+                  <DropdownMenuItem className="text-destructive" onClick={() => block(f)}>
+                    <Ban className="h-4 w-4" />
+                    ブロック
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </li>
@@ -228,7 +492,9 @@ function FriendsPage() {
               {blocked.data.map((b) => (
                 <li key={b.id} className="flex items-center gap-2 rounded-2xl bg-muted p-3">
                   <span className="mr-auto">{b.other?.display_name ?? "ユーザー"}</span>
-                  <Button size="sm" variant="ghost" onClick={() => unblock(b.id)}>解除</Button>
+                  <Button size="sm" variant="ghost" onClick={() => unblock(b.id)}>
+                    解除
+                  </Button>
                 </li>
               ))}
             </ul>

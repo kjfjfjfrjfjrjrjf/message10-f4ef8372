@@ -5,20 +5,33 @@ const SALT = "test-salt";
 const mocks = vi.hoisted(() => ({
   role: null as { id: string } | null,
   settings: { entry_code: "1111", change_salt: "test-salt", change_hash: "" },
-  upsert: vi.fn(), del: vi.fn(), update: vi.fn(),
+  upsert: vi.fn(),
+  del: vi.fn(),
+  update: vi.fn(),
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
-    from: (table: string) => table === "admin_settings"
-      ? { select: () => ({ maybeSingle: async () => ({ data: mocks.settings }) }), update: (v: unknown) => ({ eq: async () => mocks.update(v) }) }
-      : {
-          select: () => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mocks.role }) }) }) }),
-          upsert: mocks.upsert,
-          delete: () => ({ eq: () => ({ eq: mocks.del }) }),
-        },
+    from: (table: string) =>
+      table === "admin_settings"
+        ? {
+            select: () => ({ maybeSingle: async () => ({ data: mocks.settings }) }),
+            update: (v: unknown) => ({ eq: async () => mocks.update(v) }),
+          }
+        : {
+            select: () => ({
+              eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data: mocks.role }) }) }),
+            }),
+            upsert: mocks.upsert,
+            delete: () => ({ eq: () => ({ eq: mocks.del }) }),
+          },
   },
 }));
-import { changeEntryCodeAs, matchesEntryCode, opensAdminScreen, setAdminAs } from "@/lib/admin.server";
+import {
+  changeEntryCodeAs,
+  matchesEntryCode,
+  opensAdminScreen,
+  setAdminAs,
+} from "@/lib/admin.server";
 import { entryCodeSchema } from "@/lib/admin";
 
 beforeEach(() => {
@@ -37,7 +50,10 @@ describe("Giving admin-screen access", () => {
   it("lets an admin add another admin", async () => {
     mocks.role = { id: "r1" };
     expect(await setAdminAs("admin", "target", true)).toEqual({ ok: true });
-    expect(mocks.upsert).toHaveBeenCalledWith({ user_id: "target", role: "admin" }, expect.anything());
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      { user_id: "target", role: "admin" },
+      expect.anything(),
+    );
   });
   it("lets an admin remove another admin but not themselves", async () => {
     mocks.role = { id: "r1" };

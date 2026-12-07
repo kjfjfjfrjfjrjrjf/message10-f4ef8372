@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ admins: [] as { user_id: string }[], rpc: vi.fn(), deleteUser: vi.fn(), remove: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  admins: [] as { user_id: string }[],
+  rpc: vi.fn(),
+  deleteUser: vi.fn(),
+  remove: vi.fn(),
+}));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {
     from: () => ({ select: () => ({ eq: async () => ({ data: mocks.admins }) }) }),

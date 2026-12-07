@@ -1,52 +1,144 @@
 import { VoiceMessage } from "@/components/VoiceTranscript";
-import { CopyMessage, VoiceRecorder, ReplyQuote, FormattedText, TextEditor, EditMessage, MessageThread } from "@/components/MessageTools";
-import { mediaError, videoDuration, shrinkPhoto, uploadChatFile, messageWindow, MESSAGE_WINDOW } from "@/lib/chat-media";
+import {
+  CopyMessage,
+  VoiceRecorder,
+  ReplyQuote,
+  FormattedText,
+  TextEditor,
+  EditMessage,
+  MessageThread,
+} from "@/components/MessageTools";
+import {
+  mediaError,
+  videoDuration,
+  shrinkPhoto,
+  uploadChatFile,
+  messageWindow,
+  MESSAGE_WINDOW,
+} from "@/lib/chat-media";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Phone, Send, Video, UsersRound, Paperclip, Clock, Trash2, Bell, BellOff, FileText, Download, X, Search, Pin } from "lucide-react";
+import {
+  Phone,
+  Send,
+  Video,
+  UsersRound,
+  Paperclip,
+  Clock,
+  Trash2,
+  Bell,
+  BellOff,
+  FileText,
+  Download,
+  X,
+  Search,
+  Pin,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { getMe, getFriends, getUnread, getMutes, setMuted, startCall, signedUrl, chatState, getGroups, getGroupUnread, type Profile } from "@/lib/data";
+import {
+  getMe,
+  getFriends,
+  getUnread,
+  getMutes,
+  setMuted,
+  startCall,
+  signedUrl,
+  chatState,
+  getGroups,
+  getGroupUnread,
+  type Profile,
+} from "@/lib/data";
 import { CreateGroupDialog, GroupConversation } from "@/components/GroupChat";
 import { notifyEvent } from "@/lib/notify.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
 import { AttachmentActions } from "@/components/AttachmentActions";
-import { enqueueTextMessage, getQueuedTextMessages, removeQueuedTextMessage, subscribeToSendQueue } from "@/lib/message-send-queue";
+import {
+  enqueueTextMessage,
+  getQueuedTextMessages,
+  removeQueuedTextMessage,
+  subscribeToSendQueue,
+} from "@/lib/message-send-queue";
 
 export const Route = createFileRoute("/_authenticated/chats")({
-  validateSearch: z.object({ with: z.string().uuid().optional(), group: z.string().uuid().optional() }),
-  head: () => ({ meta: [{ title: "チャット｜そらトーク" }, { name: "description", content: "フレンドとメッセージ" }, { property: "og:title", content: "チャット｜そらトーク" }, { property: "og:description", content: "フレンドとメッセージ" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
+  validateSearch: z.object({
+    with: z.string().uuid().optional(),
+    group: z.string().uuid().optional(),
+  }),
+  head: () => ({
+    meta: [
+      { title: "チャット｜そらトーク" },
+      { name: "description", content: "フレンドとメッセージ" },
+      { property: "og:title", content: "チャット｜そらトーク" },
+      { property: "og:description", content: "フレンドとメッセージ" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: ChatsPage,
 });
 
 type Msg = {
-  edited_at?: string | null; reply_to_id?: string | null; id: string; sender_id: string; receiver_id: string; body: string; created_at: string;
-  read_at?: string | null | undefined; image_path?: string | null | undefined; file_name?: string | null | undefined;
-  file_type?: string | null | undefined; file_size?: number | null | undefined; deleted_at?: string | null | undefined;
+  edited_at?: string | null;
+  reply_to_id?: string | null;
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  body: string;
+  created_at: string;
+  read_at?: string | null | undefined;
+  image_path?: string | null | undefined;
+  file_name?: string | null | undefined;
+  file_type?: string | null | undefined;
+  file_size?: number | null | undefined;
+  deleted_at?: string | null | undefined;
 };
 
-
-const time = (d: string) => new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+const time = (d: string) =>
+  new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
 function ChatsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const search = Route.useSearch();
   const me = useQuery({ queryKey: ["me"], queryFn: getMe });
-  const friends = useQuery({ queryKey: ["friends"], queryFn: () => getFriends(me.data!.id), enabled: !!me.data });
-  const unread = useQuery({ queryKey: ["unread", me.data?.id], queryFn: () => getUnread(me.data!.id), enabled: !!me.data });
-  const groups = useQuery({ queryKey: ["groups", me.data?.id], queryFn: () => getGroups(me.data!.id), enabled: !!me.data });
-  const groupUnread = useQuery({ queryKey: ["group-unread", me.data?.id], queryFn: () => getGroupUnread(me.data!.id), enabled: !!me.data });
+  const friends = useQuery({
+    queryKey: ["friends"],
+    queryFn: () => getFriends(me.data!.id),
+    enabled: !!me.data,
+  });
+  const unread = useQuery({
+    queryKey: ["unread", me.data?.id],
+    queryFn: () => getUnread(me.data!.id),
+    enabled: !!me.data,
+  });
+  const groups = useQuery({
+    queryKey: ["groups", me.data?.id],
+    queryFn: () => getGroups(me.data!.id),
+    enabled: !!me.data,
+  });
+  const groupUnread = useQuery({
+    queryKey: ["group-unread", me.data?.id],
+    queryFn: () => getGroupUnread(me.data!.id),
+    enabled: !!me.data,
+  });
   const [sel, setSel] = useState<Profile | null>(null);
   const [selGroupId, setSelGroupId] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -54,51 +146,118 @@ function ChatsPage() {
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
   const pinnedGroups = new Set(pins.data?.group ?? []);
   const pinnedFriends = new Set(pins.data?.friend ?? []);
-  const shownGroups = groups.data && pinnedFirst(groups.data.filter((g) => !qn || g.name.toLowerCase().includes(qn)), pinnedGroups);
-  const shownFriends = friends.data && pinnedFirst(friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)), pinnedFriends);
+  const shownGroups =
+    groups.data &&
+    pinnedFirst(
+      groups.data.filter((g) => !qn || g.name.toLowerCase().includes(qn)),
+      pinnedGroups,
+    );
+  const shownFriends =
+    friends.data &&
+    pinnedFirst(
+      friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)),
+      pinnedFriends,
+    );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
 
   useEffect(() => {
     if (!search.with || !friends.data) return;
     const f = friends.data.find((x) => x.id === search.with);
-    if (f) { setSel(f); setSelGroupId(null); }
+    if (f) {
+      setSel(f);
+      setSelGroupId(null);
+    }
   }, [search.with, friends.data]);
-  useEffect(() => { if (search.group) { setSelGroupId(search.group); setSel(null); } }, [search.group]);
+  useEffect(() => {
+    if (search.group) {
+      setSelGroupId(search.group);
+      setSel(null);
+    }
+  }, [search.group]);
 
-  function pickFriend(f: Profile) { setSel(f); setSelGroupId(null); }
-  function pickGroup(id: string) { setSelGroupId(id); setSel(null); }
-  function closeAll() { setSel(null); setSelGroupId(null); navigate({ to: "/chats", search: {} }); }
+  function pickFriend(f: Profile) {
+    setSel(f);
+    setSelGroupId(null);
+  }
+  function pickGroup(id: string) {
+    setSelGroupId(id);
+    setSel(null);
+  }
+  function closeAll() {
+    setSel(null);
+    setSelGroupId(null);
+    navigate({ to: "/chats", search: {} });
+  }
 
   async function call(kind: "video" | "audio", ids: string[], passcode?: string) {
-    try { const id = await startCall(kind, ids, passcode); navigate({ to: "/call/$id", params: { id } }); }
-    catch (e) { toast.error((e as Error).message); }
+    try {
+      const id = await startCall(kind, ids, passcode);
+      navigate({ to: "/call/$id", params: { id } });
+    } catch (e) {
+      toast.error((e as Error).message);
+    }
   }
 
   return (
     <div className="grid h-full min-h-0 gap-3 md:grid-cols-[260px_1fr]">
-      <aside className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}>
+      <aside
+        className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}
+      >
         <div className="relative mb-2 px-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="名前で検索" aria-label="フレンド・グループを名前で検索" className="rounded-full pl-9" />
+          <Input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="名前で検索"
+            aria-label="フレンド・グループを名前で検索"
+            className="rounded-full pl-9"
+          />
         </div>
         <div className="flex items-center justify-between px-2 py-1">
           <h2 className="font-bold">グループ</h2>
-          <CreateGroupDialog friends={friends.data ?? []} onCreated={(id) => { qc.invalidateQueries({ queryKey: ["groups"] }); pickGroup(id); }} />
+          <CreateGroupDialog
+            friends={friends.data ?? []}
+            onCreated={(id) => {
+              qc.invalidateQueries({ queryKey: ["groups"] });
+              pickGroup(id);
+            }}
+          />
         </div>
         <ul className="mt-1 space-y-1">
-          {groups.data?.length === 0 && <li className="px-3 py-2 text-sm text-muted-foreground">「作成」からフレンドとグループを作れます</li>}
+          {groups.data?.length === 0 && (
+            <li className="px-3 py-2 text-sm text-muted-foreground">
+              「作成」からフレンドとグループを作れます
+            </li>
+          )}
           {shownGroups?.map((g) => {
             const n = groupUnread.data?.[g.id] ?? 0;
             return (
               <li key={g.id}>
-                <button onClick={() => pickGroup(g.id)} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted ${selGroupId === g.id ? "bg-secondary" : ""}`}>
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary"><UsersRound className="h-5 w-5" /></span>
+                <button
+                  onClick={() => pickGroup(g.id)}
+                  className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted ${selGroupId === g.id ? "bg-secondary" : ""}`}
+                >
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
+                    <UsersRound className="h-5 w-5" />
+                  </span>
                   <span className="mr-auto min-w-0 truncate font-bold">{g.name}</span>
-                  {pinnedGroups.has(g.id) && <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="ピン留め中" />}
-                  {g.muted && <BellOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="通知オフ" />}
+                  {pinnedGroups.has(g.id) && (
+                    <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="ピン留め中" />
+                  )}
+                  {g.muted && (
+                    <BellOff
+                      className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                      aria-label="通知オフ"
+                    />
+                  )}
                   {selGroupId !== g.id && n > 0 && (
-                    <span aria-label={`未読 ${n}件`} className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground">{n > 99 ? "99+" : n}</span>
+                    <span
+                      aria-label={`未読 ${n}件`}
+                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
+                    >
+                      {n > 99 ? "99+" : n}
+                    </span>
                   )}
                 </button>
               </li>
@@ -111,66 +270,148 @@ function ChatsPage() {
         </div>
         <ul className="mt-2 space-y-1">
           {friends.data?.length === 0 && (
-            <li className="p-3 text-sm text-muted-foreground">まだフレンドがいません。<Link to="/friends" className="font-bold text-primary">コードで申請</Link>しましょう。</li>
+            <li className="p-3 text-sm text-muted-foreground">
+              まだフレンドがいません。
+              <Link to="/friends" className="font-bold text-primary">
+                コードで申請
+              </Link>
+              しましょう。
+            </li>
           )}
-          {qn && shownFriends?.length === 0 && shownGroups?.length === 0 && <li className="p-3 text-sm text-muted-foreground">見つかりませんでした</li>}
+          {qn && shownFriends?.length === 0 && shownGroups?.length === 0 && (
+            <li className="p-3 text-sm text-muted-foreground">見つかりませんでした</li>
+          )}
           {shownFriends?.map((f) => (
             <li key={f.id}>
-              <button onClick={() => pickFriend(f)} className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted ${sel?.id === f.id ? "bg-secondary" : ""}`}>
+              <button
+                onClick={() => pickFriend(f)}
+                className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition-colors hover:bg-muted ${sel?.id === f.id ? "bg-secondary" : ""}`}
+              >
                 <UserAvatar userId={f.id} name={f.display_name} path={f.avatar_path} />
                 <span className="mr-auto min-w-0 truncate font-bold">{f.display_name}</span>
-                {pinnedFriends.has(f.id) && <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="ピン留め中" />}
+                {pinnedFriends.has(f.id) && (
+                  <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="ピン留め中" />
+                )}
                 {sel?.id !== f.id && (unread.data?.[f.id] ?? 0) > 0 && (
-                  <span aria-label={`未読 ${unread.data?.[f.id]}件`} className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground">{(unread.data?.[f.id] ?? 0) > 99 ? "99+" : unread.data?.[f.id]}</span>
+                  <span
+                    aria-label={`未読 ${unread.data?.[f.id]}件`}
+                    className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
+                  >
+                    {(unread.data?.[f.id] ?? 0) > 99 ? "99+" : unread.data?.[f.id]}
+                  </span>
                 )}
               </button>
             </li>
           ))}
         </ul>
       </aside>
-      <section className={`flex min-h-0 flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${open ? "flex" : "hidden md:flex"}`}>
+      <section
+        className={`flex min-h-0 flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${open ? "flex" : "hidden md:flex"}`}
+      >
         {selGroup && me.data ? (
-          <GroupConversation key={selGroup.id} me={me.data} group={selGroup} friends={friends.data ?? []} onBack={closeAll} onLeft={closeAll} />
+          <GroupConversation
+            key={selGroup.id}
+            me={me.data}
+            group={selGroup}
+            friends={friends.data ?? []}
+            onBack={closeAll}
+            onLeft={closeAll}
+          />
         ) : sel && me.data ? (
-          <Conversation key={sel.id} me={me.data} friend={sel} onBack={closeAll} onCall={(k) => call(k, [sel.id])} />
+          <Conversation
+            key={sel.id}
+            me={me.data}
+            friend={sel}
+            onBack={closeAll}
+            onCall={(k) => call(k, [sel.id])}
+          />
         ) : (
-          <div className="flex flex-1 items-center justify-center text-muted-foreground">フレンドかグループを選んで会話をはじめましょう</div>
+          <div className="flex flex-1 items-center justify-center text-muted-foreground">
+            フレンドかグループを選んで会話をはじめましょう
+          </div>
         )}
       </section>
     </div>
   );
 }
 
-function GroupDialog({ friends, onStart }: { friends: Profile[]; onStart: (ids: string[], passcode?: string) => void }) {
+function GroupDialog({
+  friends,
+  onStart,
+}: {
+  friends: Profile[];
+  onStart: (ids: string[], passcode?: string) => void;
+}) {
   const [picked, setPicked] = useState<string[]>([]);
   const [pw, setPw] = useState("");
   const pwOk = pw === "" || (pw.length >= 4 && pw.length <= 20);
   return (
     <Dialog>
-      <DialogTrigger asChild><Button size="sm" variant="secondary"><UsersRound className="h-4 w-4" />会議</Button></DialogTrigger>
+      <DialogTrigger asChild>
+        <Button size="sm" variant="secondary">
+          <UsersRound className="h-4 w-4" />
+          会議
+        </Button>
+      </DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>ビデオ会議に招待</DialogTitle><DialogDescription>招待するフレンドを選んでください。</DialogDescription></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>ビデオ会議に招待</DialogTitle>
+          <DialogDescription>招待するフレンドを選んでください。</DialogDescription>
+        </DialogHeader>
         <ul className="max-h-72 space-y-2 overflow-y-auto">
           {friends.map((f) => (
-            <li key={f.id}><label className="flex items-center gap-3 rounded-xl p-2 hover:bg-muted">
-              <Checkbox checked={picked.includes(f.id)} onCheckedChange={(c) => setPicked((p) => (c ? [...p, f.id] : p.filter((x) => x !== f.id)))} />
-              {f.display_name}
-            </label></li>
+            <li key={f.id}>
+              <label className="flex items-center gap-3 rounded-xl p-2 hover:bg-muted">
+                <Checkbox
+                  checked={picked.includes(f.id)}
+                  onCheckedChange={(c) =>
+                    setPicked((p) => (c ? [...p, f.id] : p.filter((x) => x !== f.id)))
+                  }
+                />
+                {f.display_name}
+              </label>
+            </li>
           ))}
         </ul>
         <div className="space-y-1">
-          <label className="text-sm font-bold" htmlFor="meeting-pw">会議のパスワード（なしでもOK）</label>
-          <Input id="meeting-pw" type="text" autoComplete="off" maxLength={20} placeholder="4〜20文字" value={pw} onChange={(e) => setPw(e.target.value)} />
+          <label className="text-sm font-bold" htmlFor="meeting-pw">
+            会議のパスワード（なしでもOK）
+          </label>
+          <Input
+            id="meeting-pw"
+            type="text"
+            autoComplete="off"
+            maxLength={20}
+            placeholder="4〜20文字"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+          />
           {!pwOk && <p className="text-xs text-destructive">パスワードは4〜20文字にしてください</p>}
-          {pw && pwOk && <p className="text-xs text-muted-foreground">招待した人には、このパスワードを別に伝えてください。</p>}
+          {pw && pwOk && (
+            <p className="text-xs text-muted-foreground">
+              招待した人には、このパスワードを別に伝えてください。
+            </p>
+          )}
         </div>
-        <Button disabled={!picked.length || !pwOk} onClick={() => onStart(picked, pw || undefined)}>{picked.length}人と会議をはじめる</Button>
+        <Button disabled={!picked.length || !pwOk} onClick={() => onStart(picked, pw || undefined)}>
+          {picked.length}人と会議をはじめる
+        </Button>
       </DialogContent>
     </Dialog>
   );
 }
 
-function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Profile; onBack: () => void; onCall: (k: "video" | "audio") => void }) {
+function Conversation({
+  me,
+  friend,
+  onBack,
+  onCall,
+}: {
+  me: Profile;
+  friend: Profile;
+  onBack: () => void;
+  onCall: (k: "video" | "audio") => void;
+}) {
   const qc = useQueryClient();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -179,7 +420,12 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   const [before, setBefore] = useState<string | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
-  useEffect(() => () => { abortUpload.current?.abort(); }, []);
+  useEffect(
+    () => () => {
+      abortUpload.current?.abort();
+    },
+    [],
+  );
   const [findOpen, setFindOpen] = useState(false);
   const [find, setFind] = useState("");
   const [friendTyping, setFriendTyping] = useState(false);
@@ -190,32 +436,58 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   useEffect(() => {
     const room = [me.id, friend.id].sort().join("-");
     let hide: ReturnType<typeof setTimeout> | undefined;
-    const ch = supabase.channel(`typing-${room}`, { config: { broadcast: { self: false } } })
+    const ch = supabase
+      .channel(`typing-${room}`, { config: { broadcast: { self: false } } })
       .on("broadcast", { event: "typing" }, ({ payload }) => {
         if (payload?.from !== friend.id) return;
-        setFriendTyping(true); clearTimeout(hide); hide = setTimeout(() => setFriendTyping(false), 4000);
+        setFriendTyping(true);
+        clearTimeout(hide);
+        hide = setTimeout(() => setFriendTyping(false), 4000);
       })
       .subscribe();
     typingCh.current = ch;
-    return () => { clearTimeout(hide); setFriendTyping(false); typingCh.current = null; supabase.removeChannel(ch); };
+    return () => {
+      clearTimeout(hide);
+      setFriendTyping(false);
+      typingCh.current = null;
+      supabase.removeChannel(ch);
+    };
   }, [me.id, friend.id]);
   const onType = (v: string) => {
     setText(v);
     const now = Date.now();
-    if (v && now - lastTypingSent.current > 2000 && typingCh.current) { lastTypingSent.current = now; void typingCh.current.send({ type: "broadcast", event: "typing", payload: { from: me.id } }); }
+    if (v && now - lastTypingSent.current > 2000 && typingCh.current) {
+      lastTypingSent.current = now;
+      void typingCh.current.send({ type: "broadcast", event: "typing", payload: { from: me.id } });
+    }
   };
   const fq = find.trim().toLowerCase();
-  const shown = fq ? msgs.filter((m) => !m.deleted_at && (m.body.toLowerCase().includes(fq) || (m.file_name ?? "").toLowerCase().includes(fq))) : msgs;
+  const shown = fq
+    ? msgs.filter(
+        (m) =>
+          !m.deleted_at &&
+          (m.body.toLowerCase().includes(fq) || (m.file_name ?? "").toLowerCase().includes(fq)),
+      )
+    : msgs;
   const draftKey = `soratalk-draft-${me.id}-${friend.id}`;
-  useEffect(() => { setText(localStorage.getItem(draftKey) ?? ""); }, [draftKey]);
-  useEffect(() => { if (text) localStorage.setItem(draftKey, text); else localStorage.removeItem(draftKey); }, [text, draftKey]);
+  useEffect(() => {
+    setText(localStorage.getItem(draftKey) ?? "");
+  }, [draftKey]);
+  useEffect(() => {
+    if (text) localStorage.setItem(draftKey, text);
+    else localStorage.removeItem(draftKey);
+  }, [text, draftKey]);
   const end = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [dragging, setDragging] = useState(false);
   const [queuedCount, setQueuedCount] = useState(0);
   const flushingQueue = useRef(false);
-  const sendMany = (fs: File[]) => { void (async () => { for (const f of fs) await sendFile(f); })(); };
+  const sendMany = (fs: File[]) => {
+    void (async () => {
+      for (const f of fs) await sendFile(f);
+    })();
+  };
   const mutes = useQuery({ queryKey: ["mutes"], queryFn: getMutes });
   const muted = (mutes.data ?? []).includes(friend.id);
   const reactions = useReactions("friend", friend.id, me.id);
@@ -230,49 +502,109 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
     chatState.openFriendId = friend.id;
     const markRead = async () => {
       const { error } = await supabase.rpc("mark_read", { friend: friend.id });
-      if (!error) { void qc.invalidateQueries({ queryKey: ["unread"] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); }
+      if (!error) {
+        void qc.invalidateQueries({ queryKey: ["unread"] });
+        void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] });
+      }
     };
-    const stopReadPulse = startReadPulse({ channelName: `read-friend-${[me.id, friend.id].sort().join("-")}`, event: "read-pulse", markRead });
-    let history = supabase.from("messages").select("*")
-      .or(`and(sender_id.eq.${me.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${me.id})`)
-      .order("created_at", { ascending: false }).limit(MESSAGE_WINDOW);
+    const stopReadPulse = startReadPulse({
+      channelName: `read-friend-${[me.id, friend.id].sort().join("-")}`,
+      event: "read-pulse",
+      markRead,
+    });
+    let history = supabase
+      .from("messages")
+      .select("*")
+      .or(
+        `and(sender_id.eq.${me.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${me.id})`,
+      )
+      .order("created_at", { ascending: false })
+      .limit(MESSAGE_WINDOW);
     if (before) history = history.lt("created_at", before);
     let alive = true;
-    history.then(({ data, error }) => { if (!alive) return; if (error) { toast.error("メッセージを取得できませんでした"); return; } setHasOlder(data?.length === MESSAGE_WINDOW); setMsgs((data ?? []).reverse()); });
-    const upsert = (m: Msg) => setMsgs((prev) => before && !prev.some((x) => x.id === m.id) ? prev : messageWindow(prev, m));
-    const mine = (m: Msg) => (m.sender_id === friend.id && m.receiver_id === me.id) || (m.sender_id === me.id && m.receiver_id === friend.id);
-    const ch = supabase.channel(`msgs-${friend.id}-${Math.random().toString(36).slice(2)}`)
+    history.then(({ data, error }) => {
+      if (!alive) return;
+      if (error) {
+        toast.error("メッセージを取得できませんでした");
+        return;
+      }
+      setHasOlder(data?.length === MESSAGE_WINDOW);
+      setMsgs((data ?? []).reverse());
+    });
+    const upsert = (m: Msg) =>
+      setMsgs((prev) =>
+        before && !prev.some((x) => x.id === m.id) ? prev : messageWindow(prev, m),
+      );
+    const mine = (m: Msg) =>
+      (m.sender_id === friend.id && m.receiver_id === me.id) ||
+      (m.sender_id === me.id && m.receiver_id === friend.id);
+    const ch = supabase
+      .channel(`msgs-${friend.id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => {
         const m = p.new as Msg;
         if (!mine(m)) return;
         upsert(m);
       })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `sender_id=eq.${me.id}` }, (p) => { const m = p.new as Msg; if (mine(m)) upsert(m); })
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `receiver_id=eq.${me.id}` }, (p) => { const m = p.new as Msg; if (mine(m)) upsert(m); })
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages", filter: `sender_id=eq.${me.id}` },
+        (p) => {
+          const m = p.new as Msg;
+          if (mine(m)) upsert(m);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "messages", filter: `receiver_id=eq.${me.id}` },
+        (p) => {
+          const m = p.new as Msg;
+          if (mine(m)) upsert(m);
+        },
+      )
       .subscribe();
     markRead();
     document.addEventListener("visibilitychange", markRead);
     return () => {
       alive = false;
       if (chatState.openFriendId === friend.id) chatState.openFriendId = null;
-      stopReadPulse(); supabase.removeChannel(ch);
+      stopReadPulse();
+      supabase.removeChannel(ch);
     };
   }, [me.id, friend.id, qc, before]);
 
   const lastMsg = msgs[msgs.length - 1];
   useEffect(() => {
-    if (atBottom || lastMsg?.sender_id === me.id) end.current?.scrollIntoView({ behavior: "smooth" });
+    if (atBottom || lastMsg?.sender_id === me.id)
+      end.current?.scrollIntoView({ behavior: "smooth" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [msgs.length]);
-  useEffect(() => { if (friendTyping && atBottom) end.current?.scrollIntoView({ behavior: "smooth" }); }, [friendTyping, atBottom]);
+  useEffect(() => {
+    if (friendTyping && atBottom) end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [friendTyping, atBottom]);
 
-  async function insert(row: { body: string; image_path?: string; file_name?: string; file_type?: string; file_size?: number; video_duration?: number }, options?: { silent?: boolean }) {
-    const { data, error } = await supabase.from("messages").insert({ sender_id: me.id, receiver_id: friend.id, ...row }).select().single();
+  async function insert(
+    row: {
+      body: string;
+      image_path?: string;
+      file_name?: string;
+      file_type?: string;
+      file_size?: number;
+      video_duration?: number;
+    },
+    options?: { silent?: boolean },
+  ) {
+    const { data, error } = await supabase
+      .from("messages")
+      .insert({ sender_id: me.id, receiver_id: friend.id, ...row })
+      .select()
+      .single();
     if (error) {
-      if (!options?.silent) toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした");
+      if (!options?.silent)
+        toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした");
       return false;
     }
-    setBefore(null); setMsgs((prev) => messageWindow(prev, data));
+    setBefore(null);
+    setMsgs((prev) => messageWindow(prev, data));
     notifyEvent({ data: { kind: "message", id: data.id } }).catch(() => {});
     return true;
   }
@@ -294,7 +626,9 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   }
 
   useEffect(() => {
-    const retry = () => { void flushQueuedMessages(); };
+    const retry = () => {
+      void flushQueuedMessages();
+    };
     void flushQueuedMessages();
     window.addEventListener("online", retry);
     return () => window.removeEventListener("online", retry);
@@ -306,7 +640,10 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
     e.preventDefault();
     const body = text.trim();
     if (!body) return;
-    if (body.length > 1000) { toast.error("メッセージは1000文字までです"); return; }
+    if (body.length > 1000) {
+      toast.error("メッセージは1000文字までです");
+      return;
+    }
     setText("");
     if (typeof navigator !== "undefined" && !navigator.onLine) {
       enqueueTextMessage({ senderId: me.id, receiverId: friend.id, body });
@@ -319,133 +656,465 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
   async function sendFile(original: File) {
     const file = await shrinkPhoto(original);
     if (uploading) return;
-    setUploading(true); setProgress(0);
-    const controller = new AbortController(); abortUpload.current = controller;
+    setUploading(true);
+    setProgress(0);
+    const controller = new AbortController();
+    abortUpload.current = controller;
     const path = `${me.id}/${friend.id}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
       const duration = await videoDuration(file);
       const invalid = mediaError(file.type, file.size);
       if (invalid) throw new Error(invalid);
-      await uploadChatFile(file, path, setProgress, controller.signal); uploaded = true;
+      await uploadChatFile(file, path, setProgress, controller.signal);
+      uploaded = true;
       if (controller.signal.aborted) throw new Error("送信を中止しました");
-      const sent = await insert({ body: "", image_path: path, file_name: file.name, file_type: file.type || "application/octet-stream", file_size: file.size, ...(duration === undefined ? {} : { video_duration: duration }) });
+      const sent = await insert({
+        body: "",
+        image_path: path,
+        file_name: file.name,
+        file_type: file.type || "application/octet-stream",
+        file_size: file.size,
+        ...(duration === undefined ? {} : { video_duration: duration }),
+      });
       if (!sent) await supabase.storage.from("chat-images").remove([path]);
     } catch (error) {
       if (uploaded) await supabase.storage.from("chat-images").remove([path]);
       toast.error(error instanceof Error ? error.message : "アップロードできませんでした");
-    } finally { setUploading(false); abortUpload.current = null; }
+    } finally {
+      setUploading(false);
+      abortUpload.current = null;
+    }
   }
 
   async function remove(m: Msg) {
     if (!confirm("このメッセージを削除しますか？相手の画面からも消えます。")) return;
     const { data: oldPath, error } = await supabase.rpc("delete_my_message", { m: m.id });
-    if (error) { toast.error("削除できませんでした"); return; }
+    if (error) {
+      toast.error("削除できませんでした");
+      return;
+    }
     if (oldPath) supabase.storage.from("chat-images").remove([oldPath]);
-    setMsgs((prev) => prev.map((x) => (x.id === m.id ? { ...x, body: "", image_path: null, file_name: null, file_type: null, deleted_at: new Date().toISOString() } : x)));
+    setMsgs((prev) =>
+      prev.map((x) =>
+        x.id === m.id
+          ? {
+              ...x,
+              body: "",
+              image_path: null,
+              file_name: null,
+              file_type: null,
+              deleted_at: new Date().toISOString(),
+            }
+          : x,
+      ),
+    );
   }
 
   async function toggleMute() {
     await setMuted(me.id, friend.id, !muted);
     qc.invalidateQueries({ queryKey: ["mutes"] });
-    toast(muted ? `${friend.display_name}さんの通知をオンにしました` : `${friend.display_name}さんの通知をオフにしました`);
+    toast(
+      muted
+        ? `${friend.display_name}さんの通知をオンにしました`
+        : `${friend.display_name}さんの通知をオフにしました`,
+    );
   }
 
   return (
     <>
       <div className="flex items-center gap-2 border-b p-3">
-        <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack}>戻る</Button>
-        <UserAvatar userId={friend.id} name={friend.display_name} path={friend.avatar_path} className="h-8 w-8 text-sm" />
+        <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack}>
+          戻る
+        </Button>
+        <UserAvatar
+          userId={friend.id}
+          name={friend.display_name}
+          path={friend.avatar_path}
+          className="h-8 w-8 text-sm"
+        />
         <span className="mr-auto min-w-0 truncate font-bold">{friend.display_name}</span>
         <PinButton kind="friend" id={friend.id} />
-        <Button size="icon" variant="ghost" aria-label={muted ? "このフレンドの通知をオンにする" : "このフレンドの通知をオフにする"} onClick={toggleMute}>{muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}</Button>
-        <Button size="icon" variant="ghost" aria-label="トーク内を検索" onClick={() => { setFindOpen((v) => !v); setFind(""); }}><Search className="h-4 w-4" /></Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={muted ? "このフレンドの通知をオンにする" : "このフレンドの通知をオフにする"}
+          onClick={toggleMute}
+        >
+          {muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+        </Button>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="トーク内を検索"
+          onClick={() => {
+            setFindOpen((v) => !v);
+            setFind("");
+          }}
+        >
+          <Search className="h-4 w-4" />
+        </Button>
         <ScheduleDialog me={me} friend={friend} />
-        <Button size="icon" variant="secondary" aria-label="音声通話" onClick={() => onCall("audio")}><Phone className="h-4 w-4" /></Button>
-        <Button size="icon" aria-label="ビデオ通話" onClick={() => onCall("video")}><Video className="h-4 w-4" /></Button>
+        <Button
+          size="icon"
+          variant="secondary"
+          aria-label="音声通話"
+          onClick={() => onCall("audio")}
+        >
+          <Phone className="h-4 w-4" />
+        </Button>
+        <Button size="icon" aria-label="ビデオ通話" onClick={() => onCall("video")}>
+          <Video className="h-4 w-4" />
+        </Button>
       </div>
       {findOpen && (
         <div className="flex items-center gap-2 border-b p-2">
-          <Input autoFocus value={find} onChange={(e) => setFind(e.target.value)} placeholder="トーク内のことばを検索" aria-label="トーク内のことばを検索" className="rounded-full" />
-          <span className="shrink-0 text-xs text-muted-foreground">{fq ? `${shown.length}件` : ""}</span>
-          <Button size="icon" variant="ghost" aria-label="検索を閉じる" onClick={() => { setFindOpen(false); setFind(""); }}><X className="h-4 w-4" /></Button>
+          <Input
+            autoFocus
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            placeholder="トーク内のことばを検索"
+            aria-label="トーク内のことばを検索"
+            className="rounded-full"
+          />
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {fq ? `${shown.length}件` : ""}
+          </span>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="検索を閉じる"
+            onClick={() => {
+              setFindOpen(false);
+              setFind("");
+            }}
+          >
+            <X className="h-4 w-4" />
+          </Button>
         </div>
       )}
-      <div className="relative min-h-0 flex-1"><div ref={scroller} onScroll={(e) => { const el = e.currentTarget; setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120); }} className="h-full space-y-2 overflow-y-auto bg-muted p-4">
-        <div className="flex justify-center gap-2">
-          {hasOlder && <Button variant="outline" size="sm" onClick={() => setBefore(msgs[0]?.created_at ?? null)}>以前のメッセージ</Button>}
-          {before && <Button variant="secondary" size="sm" onClick={() => setBefore(null)}>最新に戻る</Button>}
+      <div className="relative min-h-0 flex-1">
+        <div
+          ref={scroller}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+          }}
+          className="h-full space-y-2 overflow-y-auto bg-muted p-4"
+        >
+          <div className="flex justify-center gap-2">
+            {hasOlder && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setBefore(msgs[0]?.created_at ?? null)}
+              >
+                以前のメッセージ
+              </Button>
+            )}
+            {before && (
+              <Button variant="secondary" size="sm" onClick={() => setBefore(null)}>
+                最新に戻る
+              </Button>
+            )}
+          </div>
+          {fq && shown.length === 0 && (
+            <p className="text-center text-sm text-muted-foreground">見つかりませんでした</p>
+          )}
+          {shown.map((m, index) => {
+            const isMine = m.sender_id === me.id;
+            const deleted = !!m.deleted_at;
+            return (
+              <Fragment key={m.id}>
+                <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
+                <div
+                  id={`msg-${m.id}`}
+                  className={`group flex scroll-mt-4 items-end gap-1 rounded-2xl transition-colors ${isMine ? "justify-end" : "justify-start"}`}
+                >
+                  {isMine && !deleted && (
+                    <button
+                      onClick={() => remove(m)}
+                      aria-label="メッセージを削除"
+                      className="rounded-full p-1.5 text-muted-foreground opacity-60 hover:bg-card hover:text-destructive group-hover:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {isMine && !deleted && (
+                    <ReactionPicker side="right" onPick={(e) => reactions.toggle(m.id, e)} />
+                  )}
+                  <div
+                    className={`flex max-w-[75%] flex-col ${isMine ? "items-end" : "items-start"}`}
+                  >
+                    <div
+                      className={`max-w-full whitespace-pre-wrap break-words rounded-3xl px-4 py-2 shadow-sm ${isMine ? "rounded-br-md bg-bubble-me text-bubble-me-foreground" : "rounded-bl-md bg-bubble-them"}`}
+                    >
+                      {deleted ? (
+                        <span className="italic opacity-70">メッセージは削除されました</span>
+                      ) : (
+                        <>
+                          {m.image_path && (
+                            <Attachment
+                              path={m.image_path}
+                              name={m.file_name ?? "ファイル"}
+                              type={m.file_type ?? ""}
+                              size={m.file_size ?? null}
+                            />
+                          )}
+                          {m.reply_to_id && (
+                            <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />
+                          )}
+                          <FormattedText body={m.body} />
+                        </>
+                      )}
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs opacity-80">
+                        <span>
+                          {m.edited_at && "編集済み・"}
+                          {isMine ? "送信 " : ""}
+                          <time dateTime={m.created_at}>{time(m.created_at)}</time>
+                        </span>
+                        {isMine &&
+                          !deleted &&
+                          (m.read_at ? (
+                            <span>
+                              既読{" "}
+                              <time dateTime={m.read_at}>
+                                {new Date(m.read_at).toLocaleDateString("ja-JP", {
+                                  month: "numeric",
+                                  day: "numeric",
+                                })}{" "}
+                                {time(m.read_at)}
+                              </time>
+                            </span>
+                          ) : (
+                            <span>未読</span>
+                          ))}
+                      </div>
+                    </div>
+                    {!deleted && (
+                      <ReactionChips
+                        items={reactions.forMessage(m.id)}
+                        onToggle={(e) => reactions.toggle(m.id, e)}
+                      />
+                    )}
+                    <div className="flex flex-wrap items-center gap-1">
+                      {!deleted && isMine && (
+                        <EditMessage
+                          kind="friend"
+                          message={m}
+                          onEdited={(body, at) =>
+                            setMsgs((prev) =>
+                              prev.map((x) => (x.id === m.id ? { ...x, body, edited_at: at } : x)),
+                            )
+                          }
+                        />
+                      )}
+                      {!deleted && m.body && <CopyMessage body={m.body} />}
+                      {!deleted && (
+                        <MessageThread
+                          kind="friend"
+                          message={m}
+                          myId={me.id}
+                          targetId={friend.id}
+                        />
+                      )}
+                    </div>
+                  </div>
+                  {!isMine && !deleted && (
+                    <ReactionPicker side="left" onPick={(e) => reactions.toggle(m.id, e)} />
+                  )}
+                </div>
+              </Fragment>
+            );
+          })}
+          {friendTyping && (
+            <p role="status" className="flex items-center gap-1 px-2 text-xs text-muted-foreground">
+              <span className="inline-flex gap-0.5">
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:150ms]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:300ms]" />
+              </span>
+              {friend.display_name}さんが入力中…
+            </p>
+          )}
+          <div ref={end} />
         </div>
-        {fq && shown.length === 0 && <p className="text-center text-sm text-muted-foreground">見つかりませんでした</p>}
-        {shown.map((m, index) => {
-          const isMine = m.sender_id === me.id;
-          const deleted = !!m.deleted_at;
-          return (
-            <Fragment key={m.id}>
-            <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
-            <div id={`msg-${m.id}`} className={`group flex scroll-mt-4 items-end gap-1 rounded-2xl transition-colors ${isMine ? "justify-end" : "justify-start"}`}>
-              {isMine && !deleted && (
-                <button onClick={() => remove(m)} aria-label="メッセージを削除" className="rounded-full p-1.5 text-muted-foreground opacity-60 hover:bg-card hover:text-destructive group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
-              )}
-              {isMine && !deleted && <ReactionPicker side="right" onPick={(e) => reactions.toggle(m.id, e)} />}
-              <div className={`flex max-w-[75%] flex-col ${isMine ? "items-end" : "items-start"}`}>
-              <div className={`max-w-full whitespace-pre-wrap break-words rounded-3xl px-4 py-2 shadow-sm ${isMine ? "rounded-br-md bg-bubble-me text-bubble-me-foreground" : "rounded-bl-md bg-bubble-them"}`}>
-                {deleted ? <span className="italic opacity-70">メッセージは削除されました</span> : (
-                  <>
-                    {m.image_path && <Attachment path={m.image_path} name={m.file_name ?? "ファイル"} type={m.file_type ?? ""} size={m.file_size ?? null} />}
-                    {m.reply_to_id && <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />}<FormattedText body={m.body} />
-                  </>
-                )}
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs opacity-80">
-                  <span>{m.edited_at && "編集済み・"}{isMine ? "送信 " : ""}<time dateTime={m.created_at}>{time(m.created_at)}</time></span>
-                  {isMine && !deleted && (m.read_at ? (
-                    <span>既読 <time dateTime={m.read_at}>{new Date(m.read_at).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" })} {time(m.read_at)}</time></span>
-                  ) : <span>未読</span>)}
-                </div>
-              </div>
-              {!deleted && <ReactionChips items={reactions.forMessage(m.id)} onToggle={(e) => reactions.toggle(m.id, e)} />}
-                <div className="flex flex-wrap items-center gap-1">
-                  {!deleted && isMine && <EditMessage kind="friend" message={m} onEdited={(body, at) => setMsgs((prev) => prev.map((x) => x.id === m.id ? { ...x, body, edited_at: at } : x))} />}
-                  {!deleted && m.body && <CopyMessage body={m.body} />}
-                  {!deleted && <MessageThread kind="friend" message={m} myId={me.id} targetId={friend.id} />}
-                  
-                </div>
-              </div>
-              {!isMine && !deleted && <ReactionPicker side="left" onPick={(e) => reactions.toggle(m.id, e)} />}
-            </div>
-            </Fragment>
-          );
-        })}
-        {friendTyping && <p role="status" className="flex items-center gap-1 px-2 text-xs text-muted-foreground"><span className="inline-flex gap-0.5"><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:150ms]" /><span className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground [animation-delay:300ms]" /></span>{friend.display_name}さんが入力中…</p>}
-        <div ref={end} />
+        {!atBottom && (
+          <Button
+            type="button"
+            size="sm"
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md"
+            onClick={() => end.current?.scrollIntoView({ behavior: "smooth" })}
+          >
+            ↓ 最新のメッセージへ
+          </Button>
+        )}
       </div>
-      {!atBottom && <Button type="button" size="sm" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full shadow-md" onClick={() => end.current?.scrollIntoView({ behavior: "smooth" })}>↓ 最新のメッセージへ</Button>}
-      </div>
-      {queuedCount > 0 && <div role="status" className="flex items-center gap-2 border-t bg-amber-50 px-3 py-2 text-xs text-amber-900"><span className="mr-auto">送信待ち {queuedCount}件。通信が復旧すると自動送信します。</span><Button type="button" size="sm" variant="outline" onClick={() => void flushQueuedMessages()}>今すぐ再試行</Button></div>}
-      {uploading && <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs"><progress value={progress} max={100} className="min-w-0 flex-1" /><span>{progress}%</span><Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>中止</Button></div>}
-      <form ref={formRef} onSubmit={send} onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDragging(true); } }} onDragLeave={() => setDragging(false)} onDrop={(e) => { e.preventDefault(); setDragging(false); sendMany([...e.dataTransfer.files]); }} className={`flex items-end gap-2 border-t p-3 transition-colors ${dragging ? "bg-primary/10" : ""}`}>
-        <input ref={fileRef} type="file" className="hidden" multiple onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ""; sendMany(fs); }} />
-        <Button type="button" size="icon" variant="ghost" className="rounded-full" aria-label="写真・動画・ファイルを送る" disabled={uploading} onClick={() => fileRef.current?.click()}><Paperclip className="h-4 w-4" /></Button>
-        <TextEditor value={text} onChange={onType} disabled={uploading} onSubmit={() => formRef.current?.requestSubmit()} onFiles={sendMany} />
+      {queuedCount > 0 && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-t bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          <span className="mr-auto">
+            送信待ち {queuedCount}件。通信が復旧すると自動送信します。
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void flushQueuedMessages()}
+          >
+            今すぐ再試行
+          </Button>
+        </div>
+      )}
+      {uploading && (
+        <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs">
+          <progress value={progress} max={100} className="min-w-0 flex-1" />
+          <span>{progress}%</span>
+          <Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>
+            中止
+          </Button>
+        </div>
+      )}
+      <form
+        ref={formRef}
+        onSubmit={send}
+        onDragOver={(e) => {
+          if (e.dataTransfer.types.includes("Files")) {
+            e.preventDefault();
+            setDragging(true);
+          }
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setDragging(false);
+          sendMany([...e.dataTransfer.files]);
+        }}
+        className={`flex items-end gap-2 border-t p-3 transition-colors ${dragging ? "bg-primary/10" : ""}`}
+      >
+        <input
+          ref={fileRef}
+          type="file"
+          className="hidden"
+          multiple
+          onChange={(e) => {
+            const fs = [...(e.target.files ?? [])];
+            e.target.value = "";
+            sendMany(fs);
+          }}
+        />
+        <Button
+          type="button"
+          size="icon"
+          variant="ghost"
+          className="rounded-full"
+          aria-label="写真・動画・ファイルを送る"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+        >
+          <Paperclip className="h-4 w-4" />
+        </Button>
+        <TextEditor
+          value={text}
+          onChange={onType}
+          disabled={uploading}
+          onSubmit={() => formRef.current?.requestSubmit()}
+          onFiles={sendMany}
+        />
         <VoiceRecorder disabled={uploading} onDone={(f) => void sendFile(f)} />
-        <Button size="icon" className="rounded-full" aria-label="送信" disabled={uploading || !text.trim()}><Send className="h-4 w-4" /></Button>
+        <Button
+          size="icon"
+          className="rounded-full"
+          aria-label="送信"
+          disabled={uploading || !text.trim()}
+        >
+          <Send className="h-4 w-4" />
+        </Button>
       </form>
     </>
   );
 }
 
-function Attachment({ path, name, type, size }: { path: string; name: string; type: string; size: number | null }) {
+function Attachment({
+  path,
+  name,
+  type,
+  size,
+}: {
+  path: string;
+  name: string;
+  type: string;
+  size: number | null;
+}) {
   const [url, setUrl] = useState<string | null>(null);
   const [broken, setBroken] = useState(false);
-  useEffect(() => { let alive = true; signedUrl("chat-images", path).then((u) => { if (alive) setUrl(u); }); return () => { alive = false; }; }, [path]);
+  useEffect(() => {
+    let alive = true;
+    signedUrl("chat-images", path).then((u) => {
+      if (alive) setUrl(u);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [path]);
   if (!url) return <div className="mb-1 h-24 w-40 animate-pulse rounded-2xl bg-foreground/10" />;
-  if (!broken && type.startsWith("image/")) return <AttachmentActions url={url} name={name} kind="image"><a href={url} target="_blank" rel="noreferrer"><img loading="lazy" decoding="async" src={url} alt={name} onError={() => setBroken(true)} className="max-h-72 rounded-2xl object-contain" /></a></AttachmentActions>;
-  if (!broken && type.startsWith("video/")) return <AttachmentActions url={url} name={name} kind="video"><video preload="metadata" src={url} controls playsInline onError={() => setBroken(true)} className="max-h-72 rounded-2xl" /></AttachmentActions>;
-  if (!broken && type.startsWith("audio/")) return <AttachmentActions url={url} name={name} kind="audio"><VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} /></AttachmentActions>;
+  if (!broken && type.startsWith("image/"))
+    return (
+      <AttachmentActions url={url} name={name} kind="image">
+        <a href={url} target="_blank" rel="noreferrer">
+          <img
+            loading="lazy"
+            decoding="async"
+            src={url}
+            alt={name}
+            onError={() => setBroken(true)}
+            className="max-h-72 rounded-2xl object-contain"
+          />
+        </a>
+      </AttachmentActions>
+    );
+  if (!broken && type.startsWith("video/"))
+    return (
+      <AttachmentActions url={url} name={name} kind="video">
+        <video
+          preload="metadata"
+          src={url}
+          controls
+          playsInline
+          onError={() => setBroken(true)}
+          className="max-h-72 rounded-2xl"
+        />
+      </AttachmentActions>
+    );
+  if (!broken && type.startsWith("audio/"))
+    return (
+      <AttachmentActions url={url} name={name} kind="audio">
+        <VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} />
+      </AttachmentActions>
+    );
   return (
-    <a href={url} target="_blank" rel="noreferrer" download={name} className="mb-1 flex items-center gap-2 rounded-2xl bg-card/60 p-2 text-foreground">
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      download={name}
+      className="mb-1 flex items-center gap-2 rounded-2xl bg-card/60 p-2 text-foreground"
+    >
       <FileText className="h-5 w-5 shrink-0" />
-      <span className="min-w-0 flex-1 truncate text-sm">{name}{size ? <span className="ml-1 text-xs opacity-70">({size >= 1024 ** 3 ? `${(size / 1024 ** 3).toFixed(2)}GB` : `${(size / 1024 / 1024).toFixed(1)}MB`})</span> : null}</span>
+      <span className="min-w-0 flex-1 truncate text-sm">
+        {name}
+        {size ? (
+          <span className="ml-1 text-xs opacity-70">
+            (
+            {size >= 1024 ** 3
+              ? `${(size / 1024 ** 3).toFixed(2)}GB`
+              : `${(size / 1024 / 1024).toFixed(1)}MB`}
+            )
+          </span>
+        ) : null}
+      </span>
       <Download className="h-4 w-4 shrink-0" />
     </a>
   );
@@ -462,21 +1131,48 @@ function ScheduleDialog({ me, friend }: { me: Profile; friend: Profile }) {
   const [body, setBody] = useState("");
   const [when, setWhen] = useState("");
   const list = useQuery({
-    queryKey: ["scheduled", friend.id], enabled: open,
-    queryFn: async () => (await supabase.from("scheduled_messages").select("id, body, send_at").eq("receiver_id", friend.id).order("send_at")).data ?? [],
+    queryKey: ["scheduled", friend.id],
+    enabled: open,
+    queryFn: async () =>
+      (
+        await supabase
+          .from("scheduled_messages")
+          .select("id, body, send_at")
+          .eq("receiver_id", friend.id)
+          .order("send_at")
+      ).data ?? [],
   });
 
-  useEffect(() => { if (open && !when) setWhen(toLocalInput(new Date(Date.now() + 60 * 60 * 1000))); }, [open, when]);
+  useEffect(() => {
+    if (open && !when) setWhen(toLocalInput(new Date(Date.now() + 60 * 60 * 1000)));
+  }, [open, when]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
     const t = new Date(when);
-    if (!body.trim()) { toast.error("メッセージを入力してください"); return; }
-    if (isNaN(t.getTime()) || t.getTime() < Date.now() + 60 * 1000) { toast.error("送る時間は1分以上あとにしてください"); return; }
-    const { error } = await supabase.from("scheduled_messages").insert({ sender_id: me.id, receiver_id: friend.id, body: body.trim(), send_at: t.toISOString() });
-    if (error) { toast.error(error.message); return; }
-    toast.success(`${t.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}に送ります`);
-    setBody(""); qc.invalidateQueries({ queryKey: ["scheduled", friend.id] });
+    if (!body.trim()) {
+      toast.error("メッセージを入力してください");
+      return;
+    }
+    if (isNaN(t.getTime()) || t.getTime() < Date.now() + 60 * 1000) {
+      toast.error("送る時間は1分以上あとにしてください");
+      return;
+    }
+    const { error } = await supabase.from("scheduled_messages").insert({
+      sender_id: me.id,
+      receiver_id: friend.id,
+      body: body.trim(),
+      send_at: t.toISOString(),
+    });
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success(
+      `${t.toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" })}に送ります`,
+    );
+    setBody("");
+    qc.invalidateQueries({ queryKey: ["scheduled", friend.id] });
   }
   async function cancel(id: string) {
     await supabase.from("scheduled_messages").delete().eq("id", id);
@@ -485,25 +1181,64 @@ function ScheduleDialog({ me, friend }: { me: Profile; friend: Profile }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button size="icon" variant="ghost" aria-label="予約送信"><Clock className="h-4 w-4" /></Button></DialogTrigger>
+      <DialogTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label="予約送信">
+          <Clock className="h-4 w-4" />
+        </Button>
+      </DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>予約送信</DialogTitle><DialogDescription>{friend.display_name}さんに、決めた時間にメッセージを送ります。</DialogDescription></DialogHeader>
+        <DialogHeader>
+          <DialogTitle>予約送信</DialogTitle>
+          <DialogDescription>
+            {friend.display_name}さんに、決めた時間にメッセージを送ります。
+          </DialogDescription>
+        </DialogHeader>
         <form onSubmit={save} className="space-y-3">
-          <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={1000} rows={3} placeholder="送るメッセージ" className="w-full rounded-2xl border bg-background p-3 text-sm" />
-          <Input type="datetime-local" value={when} min={toLocalInput(new Date())} onChange={(e) => setWhen(e.target.value)} aria-label="送る日時" />
+          <textarea
+            value={body}
+            onChange={(e) => setBody(e.target.value)}
+            maxLength={1000}
+            rows={3}
+            placeholder="送るメッセージ"
+            className="w-full rounded-2xl border bg-background p-3 text-sm"
+          />
+          <Input
+            type="datetime-local"
+            value={when}
+            min={toLocalInput(new Date())}
+            onChange={(e) => setWhen(e.target.value)}
+            aria-label="送る日時"
+          />
           <Button className="w-full">予約する</Button>
         </form>
         <div>
           <h3 className="text-sm font-bold">予約中のメッセージ</h3>
-          {list.data?.length === 0 && <p className="mt-1 text-sm text-muted-foreground">ありません</p>}
+          {list.data?.length === 0 && (
+            <p className="mt-1 text-sm text-muted-foreground">ありません</p>
+          )}
           <ul className="mt-2 space-y-2">
             {list.data?.map((s) => (
               <li key={s.id} className="flex items-start gap-2 rounded-2xl bg-muted p-3 text-sm">
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-bold text-primary">{new Date(s.send_at).toLocaleString("ja-JP", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</p>
+                  <p className="text-xs font-bold text-primary">
+                    {new Date(s.send_at).toLocaleString("ja-JP", {
+                      month: "numeric",
+                      day: "numeric",
+                      weekday: "short",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </p>
                   <p className="truncate">{s.body}</p>
                 </div>
-                <Button size="icon" variant="ghost" aria-label="予約を取り消す" onClick={() => cancel(s.id)}><X className="h-4 w-4" /></Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label="予約を取り消す"
+                  onClick={() => cancel(s.id)}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </li>
             ))}
           </ul>

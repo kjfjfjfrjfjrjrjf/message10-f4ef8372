@@ -22,10 +22,13 @@ export function summarizeTranscript(text: string, maxChars = SUMMARY_MAX_CHARS):
   const sentences = splitSentences(clean);
   if (sentences.length <= 1) return clean.slice(0, maxChars - 1) + "…";
   const freq = new Map<string, number>();
-  for (const s of sentences) for (const g of new Set(bigrams(s))) freq.set(g, (freq.get(g) ?? 0) + 1);
+  for (const s of sentences)
+    for (const g of new Set(bigrams(s))) freq.set(g, (freq.get(g) ?? 0) + 1);
   const scored = sentences.map((s, i) => {
     const grams = bigrams(s);
-    const score = grams.reduce((sum, g) => sum + (freq.get(g) ?? 0), 0) / Math.max(1, grams.length) + (i === 0 ? 0.5 : 0);
+    const score =
+      grams.reduce((sum, g) => sum + (freq.get(g) ?? 0), 0) / Math.max(1, grams.length) +
+      (i === 0 ? 0.5 : 0);
     return { s, i, score };
   });
   const picked: { s: string; i: number }[] = [];
@@ -36,5 +39,8 @@ export function summarizeTranscript(text: string, maxChars = SUMMARY_MAX_CHARS):
     len += c.s.length;
   }
   if (picked.length === 0) return clean.slice(0, maxChars - 1) + "…";
-  return picked.sort((a, b) => a.i - b.i).map((p) => p.s).join("");
+  return picked
+    .sort((a, b) => a.i - b.i)
+    .map((p) => p.s)
+    .join("");
 }

@@ -1,10 +1,23 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { AdminActionResult } from "./admin";
 
-export type AdminAccount = { id: string; email: string | null; displayName: string; friendCode: string | null; createdAt: string; lastSignInAt: string | null; isAdmin: boolean };
+export type AdminAccount = {
+  id: string;
+  email: string | null;
+  displayName: string;
+  friendCode: string | null;
+  createdAt: string;
+  lastSignInAt: string | null;
+  isAdmin: boolean;
+};
 
 export async function isAdmin(userId: string): Promise<boolean> {
-  const { data } = await supabaseAdmin.from("user_roles").select("id").eq("user_id", userId).eq("role", "admin").maybeSingle();
+  const { data } = await supabaseAdmin
+    .from("user_roles")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("role", "admin")
+    .maybeSingle();
   return !!data;
 }
 
@@ -23,30 +36,59 @@ export async function listAccounts(): Promise<AdminAccount[]> {
     users.push(...data.users);
     if (data.users.length < 1000) break;
   }
-  const { data: profiles } = await supabaseAdmin.from("profiles").select("id, display_name, friend_code");
+  const { data: profiles } = await supabaseAdmin
+    .from("profiles")
+    .select("id, display_name, friend_code");
   const names = new Map((profiles ?? []).map((p) => [p.id, p]));
   const { data: seen } = await supabaseAdmin.from("user_activity").select("user_id, last_seen_at");
   const lastSeen = new Map((seen ?? []).map((s) => [s.user_id, s.last_seen_at]));
-  const { data: roles } = await supabaseAdmin.from("user_roles").select("user_id").eq("role", "admin");
+  const { data: roles } = await supabaseAdmin
+    .from("user_roles")
+    .select("user_id")
+    .eq("role", "admin");
   const admins = new Set((roles ?? []).map((r) => r.user_id));
   return users
-    .map((u) => ({ id: u.id, email: u.email ?? null, displayName: names.get(u.id)?.display_name ?? "ユーザー", friendCode: names.get(u.id)?.friend_code ?? null, createdAt: u.created_at, lastSignInAt: latestOf(u.last_sign_in_at ?? null, lastSeen.get(u.id) ?? null), isAdmin: admins.has(u.id) }))
+    .map((u) => ({
+      id: u.id,
+      email: u.email ?? null,
+      displayName: names.get(u.id)?.display_name ?? "ユーザー",
+      friendCode: names.get(u.id)?.friend_code ?? null,
+      createdAt: u.created_at,
+      lastSignInAt: latestOf(u.last_sign_in_at ?? null, lastSeen.get(u.id) ?? null),
+      isAdmin: admins.has(u.id),
+    }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 /** Gives or removes access to the admin screen. Only an admin may do this, and never to remove their own access. */
-export async function setAdminAs(callerId: string, targetId: string, makeAdmin: boolean): Promise<AdminActionResult> {
+export async function setAdminAs(
+  callerId: string,
+  targetId: string,
+  makeAdmin: boolean,
+): Promise<AdminActionResult> {
   if (!(await isAdmin(callerId))) return { ok: false, error: "この操作をする権限がありません" };
-  if (!makeAdmin && targetId === callerId) return { ok: false, error: "自分の管理者権限は外せません" };
+  if (!makeAdmin && targetId === callerId)
+    return { ok: false, error: "自分の管理者権限は外せません" };
   const { error } = makeAdmin
-    ? await supabaseAdmin.from("user_roles").upsert({ user_id: targetId, role: "admin" }, { onConflict: "user_id,role", ignoreDuplicates: true })
+    ? await supabaseAdmin
+        .from("user_roles")
+        .upsert(
+          { user_id: targetId, role: "admin" },
+          { onConflict: "user_id,role", ignoreDuplicates: true },
+        )
     : await supabaseAdmin.from("user_roles").delete().eq("user_id", targetId).eq("role", "admin");
-  if (error) { console.error("setAdminAs failed", error.message); return { ok: false, error: "変更できませんでした" }; }
+  if (error) {
+    console.error("setAdminAs failed", error.message);
+    return { ok: false, error: "変更できませんでした" };
+  }
   return { ok: true };
 }
 
 async function readSettings() {
-  const { data } = await supabaseAdmin.from("admin_settings").select("entry_code, change_salt, change_hash").maybeSingle();
+  const { data } = await supabaseAdmin
+    .from("admin_settings")
+    .select("entry_code, change_salt, change_hash")
+    .maybeSingle();
   return data;
 }
 
@@ -72,12 +114,23 @@ async function sha256Hex(text: string): Promise<string> {
 }
 
 /** Changes the number that opens the admin screen. Needs the admin role and the change password (stored only as a salted hash). */
-export async function changeEntryCodeAs(callerId: string, newCode: string, changePassword: string): Promise<AdminActionResult> {
+export async function changeEntryCodeAs(
+  callerId: string,
+  newCode: string,
+  changePassword: string,
+): Promise<AdminActionResult> {
   if (!(await isAdmin(callerId))) return { ok: false, error: "この操作をする権限がありません" };
   const s = await readSettings();
   if (!s) return { ok: false, error: "変更できませんでした" };
-  if ((await sha256Hex(`${s.change_salt}:${changePassword}`)) !== s.change_hash) return { ok: false, error: "変更用のパスワードが違います" };
-  const { error } = await supabaseAdmin.from("admin_settings").update({ entry_code: newCode, updated_at: new Date().toISOString() }).eq("id", true);
-  if (error) { console.error("changeEntryCodeAs failed", error.message); return { ok: false, error: "変更できませんでした" }; }
+  if ((await sha256Hex(`${s.change_salt}:${changePassword}`)) !== s.change_hash)
+    return { ok: false, error: "変更用のパスワードが違います" };
+  const { error } = await supabaseAdmin
+    .from("admin_settings")
+    .update({ entry_code: newCode, updated_at: new Date().toISOString() })
+    .eq("id", true);
+  if (error) {
+    console.error("changeEntryCodeAs failed", error.message);
+    return { ok: false, error: "変更できませんでした" };
+  }
   return { ok: true };
 }

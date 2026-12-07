@@ -178,5 +178,9 @@
   }
 }
 
-@utility bg-sky { background-image: var(--gradient-sky); }
-@utility shadow-soft { box-shadow: var(--shadow-soft); }
+@utility bg-sky {
+  background-image: var(--gradient-sky);
+}
+@utility shadow-soft {
+  box-shadow: var(--shadow-soft);
+}

@@ -8,7 +8,10 @@ export const deliverDueScheduled = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { pushForMessage } = await import("@/lib/push.server");
     const { data, error } = await supabaseAdmin.rpc("deliver_scheduled_messages");
-    if (error) { console.error(error); return { delivered: 0 }; }
+    if (error) {
+      console.error(error);
+      return { delivered: 0 };
+    }
     const ids = (data ?? []) as string[];
     for (const id of ids) await pushForMessage(id);
     return { delivered: ids.length };

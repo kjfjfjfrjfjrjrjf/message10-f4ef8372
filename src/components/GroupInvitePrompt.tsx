@@ -66,7 +66,11 @@ export function GroupInvitePrompt({ userId }: { userId: string }) {
           toast("この招待はすでに回答済みです");
         }
       } else {
-        toast(groupId ? `「${invite.group_name}」にはすでに参加しています` : `「${invite.group_name}」への招待を断りました`);
+        toast(
+          groupId
+            ? `「${invite.group_name}」にはすでに参加しています`
+            : `「${invite.group_name}」への招待を断りました`,
+        );
       }
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "返事を送れませんでした");

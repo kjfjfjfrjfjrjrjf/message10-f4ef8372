@@ -1,21 +1,42 @@
 import { supabase } from "@/integrations/supabase/client";
 import { notifyEvent } from "@/lib/notify.functions";
 
-export type Profile = { id: string; display_name: string; friend_code: string; avatar_path: string | null };
+export type Profile = {
+  id: string;
+  display_name: string;
+  friend_code: string;
+  avatar_path: string | null;
+};
 const COLS = "id, display_name, friend_code, avatar_path";
 
 export async function getMe(): Promise<Profile> {
   const { data: u } = await supabase.auth.getUser();
-  const { data, error } = await supabase.from("profiles").select(COLS).eq("id", u.user!.id).single();
+  const { data, error } = await supabase
+    .from("profiles")
+    .select(COLS)
+    .eq("id", u.user!.id)
+    .single();
   if (error) throw error;
   return data;
 }
 
 export async function getFriends(myId: string): Promise<Profile[]> {
-  const { data } = await supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "accepted");
-  const { data: blocks } = await supabase.from("blocks").select("blocked_id").eq("blocker_id", myId);
+  const { data } = await supabase
+    .from("friend_requests")
+    .select("sender_id, receiver_id")
+    .eq("status", "accepted");
+  const { data: blocks } = await supabase
+    .from("blocks")
+    .select("blocked_id")
+    .eq("blocker_id", myId);
   const blocked = new Set((blocks ?? []).map((b) => b.blocked_id));
-  const ids = [...new Set((data ?? []).map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id)).filter((id) => id !== myId && !blocked.has(id)))];
+  const ids = [
+    ...new Set(
+      (data ?? [])
+        .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id))
+        .filter((id) => id !== myId && !blocked.has(id)),
+    ),
+  ];
   if (!ids.length) return [];
   const { data: ps } = await supabase.from("profiles").select(COLS).in("id", ids);
   return ps ?? [];
@@ -28,9 +49,13 @@ export async function getProfiles(ids: string[]): Promise<Profile[]> {
 }
 
 const urlCache = new Map<string, { url: string; exp: number }>();
-export async function signedUrl(bucket: "avatars" | "chat-images", path: string): Promise<string | null> {
+export async function signedUrl(
+  bucket: "avatars" | "chat-images",
+  path: string,
+): Promise<string | null> {
   const key = `${bucket}:${path}`;
-  for (const [cachedKey, cached] of urlCache) if (cached.exp <= Date.now()) urlCache.delete(cachedKey);
+  for (const [cachedKey, cached] of urlCache)
+    if (cached.exp <= Date.now()) urlCache.delete(cachedKey);
   if (urlCache.size >= 100) {
     const oldest = urlCache.keys().next().value;
     if (oldest) urlCache.delete(oldest);
@@ -52,10 +77,16 @@ export function checkImage(file: File, maxMb: number): string | null {
 
 export async function startCall(kind: "video" | "audio", friendIds: string[], passcode?: string) {
   const { data: u } = await supabase.auth.getUser();
-  const { data: call, error } = await supabase.from("calls").insert({ host_id: u.user!.id, kind }).select("id").single();
+  const { data: call, error } = await supabase
+    .from("calls")
+    .insert({ host_id: u.user!.id, kind })
+    .select("id")
+    .single();
   if (error) throw error;
   if (friendIds.length) {
-    const { error: e2 } = await supabase.from("call_invites").insert(friendIds.map((user_id) => ({ call_id: call.id, user_id })));
+    const { error: e2 } = await supabase
+      .from("call_invites")
+      .insert(friendIds.map((user_id) => ({ call_id: call.id, user_id })));
     if (e2) throw e2;
   }
   if (passcode) {
@@ -67,53 +98,95 @@ export async function startCall(kind: "video" | "audio", friendIds: string[], pa
 }
 
 export async function getUnread(myId: string): Promise<Record<string, number>> {
-  const { data } = await supabase.from("messages").select("sender_id").eq("receiver_id", myId).is("read_at", null).is("deleted_at", null).limit(1000);
+  const { data } = await supabase
+    .from("messages")
+    .select("sender_id")
+    .eq("receiver_id", myId)
+    .is("read_at", null)
+    .is("deleted_at", null)
+    .limit(1000);
   const out: Record<string, number> = {};
   for (const r of data ?? []) out[r.sender_id] = (out[r.sender_id] ?? 0) + 1;
   return out;
 }
 
-export type NotifSettings = { messages: boolean; calls: boolean; ringtone: boolean; friend_requests: boolean };
-export const DEFAULT_NOTIF: NotifSettings = { messages: true, calls: true, ringtone: true, friend_requests: true };
+export type NotifSettings = {
+  messages: boolean;
+  calls: boolean;
+  ringtone: boolean;
+  friend_requests: boolean;
+};
+export const DEFAULT_NOTIF: NotifSettings = {
+  messages: true,
+  calls: true,
+  ringtone: true,
+  friend_requests: true,
+};
 
 export async function getNotifSettings(userId: string): Promise<NotifSettings> {
-  const { data } = await supabase.from("notification_settings").select("messages, calls, ringtone, friend_requests").eq("user_id", userId).maybeSingle();
+  const { data } = await supabase
+    .from("notification_settings")
+    .select("messages, calls, ringtone, friend_requests")
+    .eq("user_id", userId)
+    .maybeSingle();
   return data ?? DEFAULT_NOTIF;
 }
 
 export async function saveNotifSettings(userId: string, s: NotifSettings) {
-  const { error } = await supabase.from("notification_settings").upsert({ user_id: userId, ...s, updated_at: new Date().toISOString() });
+  const { error } = await supabase
+    .from("notification_settings")
+    .upsert({ user_id: userId, ...s, updated_at: new Date().toISOString() });
   if (error) throw error;
 }
 
 export async function getMutes(): Promise<string[]> {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return [];
-  const { data } = await supabase.from("friend_mutes").select("friend_id").eq("user_id", auth.user.id);
+  const { data } = await supabase
+    .from("friend_mutes")
+    .select("friend_id")
+    .eq("user_id", auth.user.id);
   return (data ?? []).map((r) => r.friend_id);
 }
 
 export async function setMuted(userId: string, friendId: string, muted: boolean) {
   if (muted) {
-    const { error } = await supabase.from("friend_mutes").upsert({ user_id: userId, friend_id: friendId }, { onConflict: "user_id,friend_id" });
+    const { error } = await supabase
+      .from("friend_mutes")
+      .upsert({ user_id: userId, friend_id: friendId }, { onConflict: "user_id,friend_id" });
     if (error) throw error;
   } else {
-    const { error } = await supabase.from("friend_mutes").delete().eq("user_id", userId).eq("friend_id", friendId);
+    const { error } = await supabase
+      .from("friend_mutes")
+      .delete()
+      .eq("user_id", userId)
+      .eq("friend_id", friendId);
     if (error) throw error;
   }
 }
 
 /** Which conversation is open right now, so in-app message alerts skip it. */
-export const chatState: { openFriendId: string | null; openGroupId: string | null } = { openFriendId: null, openGroupId: null };
+export const chatState: { openFriendId: string | null; openGroupId: string | null } = {
+  openFriendId: null,
+  openGroupId: null,
+};
 
 export type Group = { id: string; name: string; muted: boolean; last_read_at: string };
 
 export async function getGroups(myId: string): Promise<Group[]> {
-  const { data, error } = await supabase.from("group_members").select("group_id, muted, last_read_at, chat_groups(id, name, created_at)").eq("user_id", myId);
+  const { data, error } = await supabase
+    .from("group_members")
+    .select("group_id, muted, last_read_at, chat_groups(id, name, created_at)")
+    .eq("user_id", myId);
   if (error) throw error;
   return (data ?? [])
     .filter((r) => r.chat_groups)
-    .map((r) => ({ id: r.group_id, name: r.chat_groups!.name, muted: r.muted, last_read_at: r.last_read_at }))
+    .map((r) => ({
+      id: r.group_id,
+      name: r.chat_groups!.name,
+      muted: r.muted,
+      last_read_at: r.last_read_at,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, "ja"));
 }
 
@@ -121,11 +194,18 @@ export async function getGroups(myId: string): Promise<Group[]> {
 export async function getGroupUnread(myId: string): Promise<Record<string, number>> {
   const groups = await getGroups(myId);
   const out: Record<string, number> = {};
-  await Promise.all(groups.map(async (g) => {
-    const { count } = await supabase.from("group_messages").select("id", { count: "exact", head: true })
-      .eq("group_id", g.id).neq("sender_id", myId).gt("created_at", g.last_read_at).is("deleted_at", null);
-    if (count) out[g.id] = count;
-  }));
+  await Promise.all(
+    groups.map(async (g) => {
+      const { count } = await supabase
+        .from("group_messages")
+        .select("id", { count: "exact", head: true })
+        .eq("group_id", g.id)
+        .neq("sender_id", myId)
+        .gt("created_at", g.last_read_at)
+        .is("deleted_at", null);
+      if (count) out[g.id] = count;
+    }),
+  );
   return out;
 }
 

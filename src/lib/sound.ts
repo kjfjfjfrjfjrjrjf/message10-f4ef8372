@@ -5,12 +5,18 @@ function getCtx(): AudioContext | null {
     if (!ctx) ctx = new AudioContext();
     if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return ctx;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 /** Unlocks audio on the first tap/click so later alerts can play. */
 export function unlockAudioOnFirstGesture() {
-  const unlock = () => { getCtx(); window.removeEventListener("pointerdown", unlock); window.removeEventListener("keydown", unlock); };
+  const unlock = () => {
+    getCtx();
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
   window.addEventListener("pointerdown", unlock);
   window.addEventListener("keydown", unlock);
 }
@@ -19,7 +25,10 @@ export function unlockAudioOnFirstGesture() {
 export function chime() {
   const c = getCtx();
   if (!c) return;
-  const notes: [number, number][] = [[1318.5, 0], [1760, 0.11]];
+  const notes: [number, number][] = [
+    [1318.5, 0],
+    [1760, 0.11],
+  ];
   for (const [freq, at] of notes) {
     const o = c.createOscillator();
     const g = c.createGain();

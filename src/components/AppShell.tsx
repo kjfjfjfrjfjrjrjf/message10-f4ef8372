@@ -207,7 +207,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         async (p) => {
           qc.invalidateQueries({ queryKey: ["unread"] });
           if (p.eventType !== "INSERT") return;
-          const m = p.new as { id: string; sender_id: string; body: string; file_type: string | null };
+          const m = p.new as {
+            id: string;
+            sender_id: string;
+            body: string;
+            file_type: string | null;
+          };
           const { s: st, muted } = prefs.current;
           if (!st.messages || muted.has(m.sender_id) || chatState.openFriendId === m.sender_id)
             return;

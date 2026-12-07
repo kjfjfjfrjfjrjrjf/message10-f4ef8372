@@ -83,13 +83,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     // twitter:image here: every page without its own would inherit the root's preview image.
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" },
+      {
+        name: "viewport",
+        content:
+          "width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content",
+      },
       { name: "theme-color", content: "#0ea5e9" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { title: "そらトーク" },
       { name: "description", content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ" },
       { property: "og:title", content: "そらトーク" },
-      { property: "og:description", content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ" },
+      {
+        property: "og:description",
+        content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -102,7 +109,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap",
+      },
     ],
   }),
   shellComponent: RootShell,

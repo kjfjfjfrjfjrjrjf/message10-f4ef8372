@@ -1,4 +1,5 @@
 # Roadmap
+
 - [x] Security: block / unfriend
 - [x] Chat: read receipts with time, unread labels and counts
 - [x] Call: incoming ringtone
@@ -43,6 +44,7 @@
 - [x] Last sign-in = last time online (recorded on coming online, leaving, and every 5 min while open); lists refresh when friends come or go
 
 ## Reliability and safety review
+
 - [ ] TURN: authenticated short-lived credentials; relay verification waits for a TURN service
 - [ ] Large meetings: keep mesh limitation explicit; SFU migration requires a provider
 - [ ] Direct-message indexes for rate limits, conversations and unread counts
@@ -53,6 +55,7 @@
 - [ ] Group messages: immutable first-read receipts with reader names and dates; legacy timestamps unknown
 
 ## Current request (earlier safety review deferred)
+
 - [ ] Show group first-read names and times
 - [ ] Photo 1GB, video 15 minutes; implement 5GB uploads; 10,000MB waits for another storage provider
 - [ ] Reading messages records last activity

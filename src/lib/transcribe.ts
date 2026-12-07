@@ -5,19 +5,37 @@ type Listener = (msg: { type: "progress"; progress: number } | { type: "working"
 
 const CACHE_PREFIX = "voice-transcript:";
 let worker: Worker | null = null;
-const pending = new Map<string, { resolve: (t: string) => void; reject: (e: Error) => void; listen: Listener }>();
+const pending = new Map<
+  string,
+  { resolve: (t: string) => void; reject: (e: Error) => void; listen: Listener }
+>();
 
 function getWorker() {
   if (!worker) {
-    worker = new Worker(new URL("../workers/transcribe.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = (ev: MessageEvent<{ id: string; type: string; progress?: number; text?: string; message?: string }>) => {
+    worker = new Worker(new URL("../workers/transcribe.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    worker.onmessage = (
+      ev: MessageEvent<{
+        id: string;
+        type: string;
+        progress?: number;
+        text?: string;
+        message?: string;
+      }>,
+    ) => {
       const d = ev.data;
       const p = pending.get(d.id);
       if (!p) return;
       if (d.type === "progress") p.listen({ type: "progress", progress: d.progress ?? 0 });
       else if (d.type === "working") p.listen({ type: "working" });
-      else if (d.type === "done") { pending.delete(d.id); p.resolve(d.text ?? ""); }
-      else if (d.type === "error") { pending.delete(d.id); p.reject(new Error(d.message ?? "文字起こしに失敗しました")); }
+      else if (d.type === "done") {
+        pending.delete(d.id);
+        p.resolve(d.text ?? "");
+      } else if (d.type === "error") {
+        pending.delete(d.id);
+        p.reject(new Error(d.message ?? "文字起こしに失敗しました"));
+      }
     };
   }
   return worker;
@@ -27,7 +45,9 @@ export function cachedTranscript(key: string): Transcript | null {
   try {
     const raw = localStorage.getItem(CACHE_PREFIX + key);
     return raw ? (JSON.parse(raw) as Transcript) : null;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 async function decodeTo16k(url: string): Promise<Float32Array> {
@@ -35,14 +55,19 @@ async function decodeTo16k(url: string): Promise<Float32Array> {
   const ctx = new OfflineAudioContext(1, 16000, 16000);
   const audio = await ctx.decodeAudioData(buf);
   if (audio.numberOfChannels === 1) return audio.getChannelData(0);
-  const a = audio.getChannelData(0), b = audio.getChannelData(1);
+  const a = audio.getChannelData(0),
+    b = audio.getChannelData(1);
   const mono = new Float32Array(a.length);
   for (let i = 0; i < a.length; i++) mono[i] = ((a[i] ?? 0) + (b[i] ?? 0)) / 2;
   return mono;
 }
 
 /** Runs Whisper inside the browser: free for the app owner and the user, nothing leaves the device. */
-export async function transcribeVoice(key: string, url: string, listen: Listener): Promise<Transcript> {
+export async function transcribeVoice(
+  key: string,
+  url: string,
+  listen: Listener,
+): Promise<Transcript> {
   const hit = cachedTranscript(key);
   if (hit) return hit;
   const audio = await decodeTo16k(url);
@@ -51,6 +76,10 @@ export async function transcribeVoice(key: string, url: string, listen: Listener
     getWorker().postMessage({ id: key, audio });
   });
   const result: Transcript = { text, summary: summarizeTranscript(text) };
-  try { localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(result)); } catch { /* storage full: still show */ }
+  try {
+    localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(result));
+  } catch {
+    /* storage full: still show */
+  }
   return result;
 }

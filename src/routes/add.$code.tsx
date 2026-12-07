@@ -27,7 +27,10 @@ function AddFriendPage() {
 
   useEffect(() => {
     const clean = code.replace(/\D/g, "");
-    if (clean.length !== 10) { setMsg("QRコードが正しくありません"); return; }
+    if (clean.length !== 10) {
+      setMsg("QRコードが正しくありません");
+      return;
+    }
     (async () => {
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) {
@@ -37,7 +40,11 @@ function AddFriendPage() {
         return;
       }
       const { data, error } = await supabase.rpc("send_friend_request", { code: clean });
-      if (error) { toast.error(error.message); navigate({ to: "/friends", replace: true }); return; }
+      if (error) {
+        toast.error(error.message);
+        navigate({ to: "/friends", replace: true });
+        return;
+      }
       toast.success(data === "accepted" ? "フレンドになりました！" : "フレンド申請を送りました");
       if (data === "sent") notifyEvent({ data: { kind: "friend_request" } }).catch(() => {});
       navigate({ to: "/friends", replace: true });
@@ -47,7 +54,9 @@ function AddFriendPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-sky p-4">
       <div className="rounded-3xl bg-card p-8 text-center shadow-soft">
-        <div className="mb-3 flex items-center justify-center gap-2 text-xl font-extrabold text-primary"><Cloud /> そらトーク</div>
+        <div className="mb-3 flex items-center justify-center gap-2 text-xl font-extrabold text-primary">
+          <Cloud /> そらトーク
+        </div>
         <p>{msg}</p>
       </div>
     </div>

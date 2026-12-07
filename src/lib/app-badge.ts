@@ -3,11 +3,16 @@ let baseIcon: string | null = null;
 
 export function setUnreadBadge(count: number) {
   if (typeof window === "undefined") return;
-  const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+  const nav = navigator as Navigator & {
+    setAppBadge?: (n?: number) => Promise<void>;
+    clearAppBadge?: () => Promise<void>;
+  };
   try {
     if (count > 0) nav.setAppBadge?.(count).catch(() => {});
     else nav.clearAppBadge?.().catch(() => {});
-  } catch { /* unsupported */ }
+  } catch {
+    /* unsupported */
+  }
 
   document.title = document.title.replace(/^\(\d+\+?\)\s*/, "");
   if (count > 0) document.title = `(${count > 99 ? "99+" : count}) ${document.title}`;
@@ -15,17 +20,25 @@ export function setUnreadBadge(count: number) {
   const link = document.querySelector<HTMLLinkElement>("link[rel~='icon']");
   if (!link) return;
   if (baseIcon === null) baseIcon = link.href;
-  if (count <= 0) { link.href = baseIcon; return; }
+  if (count <= 0) {
+    link.href = baseIcon;
+    return;
+  }
   const img = new Image();
   img.onload = () => {
     const c = document.createElement("canvas");
-    c.width = 64; c.height = 64;
+    c.width = 64;
+    c.height = 64;
     const ctx = c.getContext("2d");
     if (!ctx) return;
     ctx.drawImage(img, 0, 0, 64, 64);
-    ctx.beginPath(); ctx.arc(48, 16, 14, 0, Math.PI * 2);
-    ctx.fillStyle = "#ef4444"; ctx.fill();
-    ctx.lineWidth = 3; ctx.strokeStyle = "#ffffff"; ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(48, 16, 14, 0, Math.PI * 2);
+    ctx.fillStyle = "#ef4444";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#ffffff";
+    ctx.stroke();
     link.href = c.toDataURL("image/png");
   };
   img.src = baseIcon;

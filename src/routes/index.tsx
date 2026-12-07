@@ -7,9 +7,15 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "そらトーク｜10桁コードでつながるメッセージ＆通話" },
-      { name: "description", content: "自分だけの10桁コードでフレンド申請。メッセージ、音声通話、ビデオ会議がひとつに。" },
+      {
+        name: "description",
+        content: "自分だけの10桁コードでフレンド申請。メッセージ、音声通話、ビデオ会議がひとつに。",
+      },
       { property: "og:title", content: "そらトーク" },
-      { property: "og:description", content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ" },
+      {
+        property: "og:description",
+        content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -19,7 +25,15 @@ export const Route = createFileRoute("/")({
 
 function Index() {
   const checking = useResumeSession();
-  if (checking) return <div role="status" className="flex min-h-screen items-center justify-center bg-sky text-muted-foreground">そらトークを開いています…</div>;
+  if (checking)
+    return (
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center bg-sky text-muted-foreground"
+      >
+        そらトークを開いています…
+      </div>
+    );
   const items = [
     { icon: KeyRound, t: "10桁の専用コード", d: "コードを教え合うだけでフレンド申請" },
     { icon: MessageCircle, t: "リアルタイムチャット", d: "フレンドとすぐにメッセージ" },
@@ -31,9 +45,15 @@ function Index() {
         <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-primary text-primary-foreground shadow-soft">
           <Cloud className="h-10 w-10" />
         </div>
-        <h1 className="text-5xl font-extrabold tracking-tight text-foreground md:text-6xl">そらトーク</h1>
-        <p className="mt-4 max-w-md text-lg text-muted-foreground">空のようにひろく、かるく。フレンドとつながるメッセージ＆通話アプリ。</p>
-        <Button asChild size="lg" className="mt-8 rounded-full px-10 shadow-soft"><Link to="/auth">はじめる</Link></Button>
+        <h1 className="text-5xl font-extrabold tracking-tight text-foreground md:text-6xl">
+          そらトーク
+        </h1>
+        <p className="mt-4 max-w-md text-lg text-muted-foreground">
+          空のようにひろく、かるく。フレンドとつながるメッセージ＆通話アプリ。
+        </p>
+        <Button asChild size="lg" className="mt-8 rounded-full px-10 shadow-soft">
+          <Link to="/auth">はじめる</Link>
+        </Button>
         <div className="mt-16 grid w-full gap-4 md:grid-cols-3">
           {items.map((i) => (
             <div key={i.t} className="rounded-3xl bg-card p-6 text-left shadow-soft">
