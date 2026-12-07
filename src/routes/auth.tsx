@@ -12,7 +12,10 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { useResumeSession } from "@/hooks/use-resume-session";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (s: Record<string, unknown>): { add?: boolean } => (s["add"] ? { add: true } : {}),
+  validateSearch: (s: Record<string, unknown>): { add?: boolean; reason?: "expired" | "signed_out" } => ({
+    ...(s["add"] ? { add: true } : {}),
+    ...(s["reason"] === "expired" || s["reason"] === "signed_out" ? { reason: s["reason"] } : {}),
+  }),
   head: () => ({
     meta: [
       { title: "ログイン・新規登録｜そらトーク" },
@@ -27,7 +30,7 @@ export const Route = createFileRoute("/auth")({
 });
 
 function AuthPage() {
-  const { add } = Route.useSearch();
+  const { add, reason } = Route.useSearch();
   const checking = useResumeSession(!!add);
   const navigate = useNavigate();
   // Adding a second account: reload so nothing from the previous account stays on screen.
@@ -102,6 +105,7 @@ function AuthPage() {
     <div className="flex min-h-screen items-center justify-center bg-sky p-4">
       <div className="w-full max-w-md rounded-3xl bg-card p-8 shadow-soft">
         <div className="mb-6 flex items-center justify-center gap-2 text-2xl font-extrabold text-primary"><Cloud /> そらトーク</div>
+        {reason && <p role="alert" className="mb-4 rounded-2xl bg-amber-50 p-3 text-center text-sm text-amber-900">{reason === "expired" ? "ログインの有効期限が切れました。再度ログインしてください。" : "この端末のログイン状態が終了しました。再度ログインしてください。"}</p>}
         {add && <p className="mb-4 rounded-2xl bg-muted p-3 text-center text-sm">追加するアカウントでログインしてください。今のアカウントは保存されたままです。<Link to="/settings" className="ml-1 text-primary underline">戻る</Link></p>}
         {forgot ? (
           <div className="space-y-4">

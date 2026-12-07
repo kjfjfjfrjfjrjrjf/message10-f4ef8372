@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { LogOut, MonitorSmartphone, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { LogOut, MonitorSmartphone, RefreshCw, ShieldCheck } from "lucide-react";
 import { detectDeviceKind } from "@/lib/release-notes";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -36,33 +36,40 @@ export function SessionManagementPanel({ onSignOutAll }: { onSignOutAll: () => P
       ? "desktop"
       : detectDeviceKind(navigator.userAgent, navigator.maxTouchPoints);
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !data.session) {
+      setSession(null);
+      setError("ログイン状態を取得できませんでした");
+      setLoading(false);
+      return;
+    }
+    setError("");
+    setSession({
+      email: data.session.user.email ?? "メールアドレス未設定",
+      provider: String(data.session.user.app_metadata?.["provider"] ?? "メール/パスワード"),
+      lastSignInAt: data.session.user.last_sign_in_at ?? null,
+      expiresAt: data.session.expires_at ?? null,
+    });
+    setLoading(false);
+  }, []);
+
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      const { data, error: sessionError } = await supabase.auth.getSession();
+    const loadWhenActive = async () => {
       if (!active) return;
-      if (sessionError || !data.session) {
-        setError("ログイン状態を取得できませんでした");
-        setLoading(false);
-        return;
-      }
-      setSession({
-        email: data.session.user.email ?? "メールアドレス未設定",
-        provider: String(data.session.user.app_metadata?.["provider"] ?? "メール/パスワード"),
-        lastSignInAt: data.session.user.last_sign_in_at ?? null,
-        expiresAt: data.session.expires_at ?? null,
-      });
-      setLoading(false);
+      await load();
     };
-    void load();
+    void loadWhenActive();
     const { data: listener } = supabase.auth.onAuthStateChange(() => {
-      void load();
+      void loadWhenActive();
     });
     return () => {
       active = false;
       listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [load]);
 
   async function signOutAll() {
     if (
@@ -137,16 +144,28 @@ export function SessionManagementPanel({ onSignOutAll }: { onSignOutAll: () => P
           {error}
         </p>
       )}
-      <Button
-        type="button"
-        variant="destructive"
-        className="mt-4 w-full rounded-full"
-        disabled={loading || signingOutAll || !session}
-        onClick={() => void signOutAll()}
-      >
-        <LogOut className="h-4 w-4" />
-        {signingOutAll ? "全端末からログアウト中…" : "全端末からログアウト"}
-      </Button>
+      <div className="mt-4 grid gap-2 sm:grid-cols-2">
+        <Button
+          type="button"
+          variant="outline"
+          className="rounded-full"
+          disabled={loading || signingOutAll}
+          onClick={() => void load()}
+        >
+          <RefreshCw className="h-4 w-4" />
+          セッションを再確認
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          className="rounded-full"
+          disabled={loading || signingOutAll || !session}
+          onClick={() => void signOutAll()}
+        >
+          <LogOut className="h-4 w-4" />
+          {signingOutAll ? "全端末からログアウト中…" : "全端末からログアウト"}
+        </Button>
+      </div>
     </section>
   );
 }
