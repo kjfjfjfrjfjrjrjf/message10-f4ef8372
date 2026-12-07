@@ -179,7 +179,11 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {attachments.data?.items.map((item) => (
-          <div key={item.id} className="min-w-0 rounded-2xl border p-3">
+          <div
+            key={item.id}
+            className="min-w-0 rounded-2xl border p-3"
+            style={{ contentVisibility: "auto", containIntrinsicSize: "88px" }}
+          >
             <div className="mb-2 flex items-center gap-2">
               {item.type.startsWith("image/") ? (
                 <img
