@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { APP_VERSION, detectDeviceKind, releaseSeenKey, RELEASE_NOTES } from "@/lib/release-notes";
+
+describe("Release notes and device targeting", () => {
+  it("derives the app version from the newest release note", () => {
+    expect(APP_VERSION).toBe("1.0.2");
+    expect(RELEASE_NOTES[0]?.version).toBe(APP_VERSION);
+    expect(RELEASE_NOTES.some((release) => release.version === "1.0.1")).toBe(true);
+  });
+
+  it("detects iPad, including desktop-mode iPadOS", () => {
+    expect(detectDeviceKind("Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)", 5)).toBe("ipad");
+    expect(detectDeviceKind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", 5)).toBe("ipad");
+    expect(detectDeviceKind("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", 0)).toBe("desktop");
+  });
+
+  it("keeps seen state keys separate by device and version", () => {
+    expect(releaseSeenKey("ipad")).toBe("soratalk:release-seen:ipad:1.0.2");
+    expect(releaseSeenKey("iphone", "1.0.1")).not.toBe(releaseSeenKey("ipad", "1.0.1"));
+  });
+});

@@ -5,11 +5,21 @@ export type ReleaseNote = {
   items: string[];
 };
 
-/**
- * Add every new release at the top with a new version number.
- * APP_VERSION is derived from that first entry, so the badge and modal cannot drift apart.
- */
+export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
+
+/** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "1.0.2",
+    date: "2026-12-07",
+    title: "端末ごとの新着お知らせに対応しました",
+    items: [
+      "新しいバージョンを初めて開いた端末では、お知らせモーダルを自動表示します。",
+      "未読の更新があるとヘッダーに新着バッジを表示します。",
+      "iPad・iPhone・Android・デスクトップごとに表示タイミングとレイアウトを最適化しました。",
+      "端末ごとにお知らせの既読状態を管理するため、別の機種でも新着を見逃しません。",
+    ],
+  },
   {
     version: "1.0.1",
     date: "2026-12-07",
@@ -35,3 +45,15 @@ export const RELEASE_NOTES: ReleaseNote[] = [
 ];
 
 export const APP_VERSION = RELEASE_NOTES[0]?.version ?? "0.0.0";
+
+export function detectDeviceKind(userAgent = "", maxTouchPoints = 0): DeviceKind {
+  if (/iPad/i.test(userAgent) || (/Macintosh/i.test(userAgent) && maxTouchPoints > 1))
+    return "ipad";
+  if (/iPhone|iPod/i.test(userAgent)) return "iphone";
+  if (/Android/i.test(userAgent)) return "android";
+  return "desktop";
+}
+
+export function releaseSeenKey(device: DeviceKind, version = APP_VERSION) {
+  return `soratalk:release-seen:${device}:${version}`;
+}
