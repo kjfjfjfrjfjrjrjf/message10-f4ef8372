@@ -21,6 +21,43 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.13",
+    date: "2026-12-07",
+    title: "更新履歴の絞り込みを使いやすくしました",
+    items: [
+      "カテゴリごとの変更項目数を表示します。",
+      "新着のみ・重要のみのフィルターに対応しました。",
+      "複数カテゴリを同時に選択でき、条件を一度にリセットできます。",
+    ],
+    details: [
+      {
+        text: "カテゴリボタンに該当する変更項目の件数を表示します。",
+        category: "改善",
+        usage: "各カテゴリボタンの件数を確認してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "新着の更新だけ、重要な更新だけを表示できます。",
+        category: "新機能",
+        usage: "「新着のみ」または「重要のみ」を選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "複数のカテゴリを同時に選択して絞り込めます。",
+        category: "改善",
+        usage: "「新機能」や「改善」などを複数選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "選択したカテゴリ・条件をリセットできます。",
+        category: "改善",
+        usage: "「条件をリセット」ボタンを押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.12",
     date: "2026-12-07",
     title: "お知らせ表示と更新内容の確認方法を大幅に改善しました",

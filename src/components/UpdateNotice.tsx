@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CheckCircle2, Megaphone, Sparkles } from "lucide-react";
 import {
   APP_VERSION,
@@ -59,13 +59,13 @@ function detailsFor(release: (typeof RELEASE_NOTES)[number]): ReleaseDetail[] {
 
 function ReleaseDetailList({
   release,
-  category,
+  selectedCategories,
 }: {
   release: (typeof RELEASE_NOTES)[number];
-  category: (typeof categories)[number];
+  selectedCategories: ReleaseCategory[];
 }) {
   const details = detailsFor(release).filter(
-    (detail) => category === "すべて" || detail.category === category,
+    (detail) => selectedCategories.length === 0 || selectedCategories.includes(detail.category),
   );
   return (
     <div
@@ -119,7 +119,9 @@ export function UpdateNotice() {
   const [unread, setUnread] = useState(false);
   const [device, setDevice] = useState<DeviceKind>("desktop");
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
-  const [category, setCategory] = useState<(typeof categories)[number]>("すべて");
+  const [selectedCategories, setSelectedCategories] = useState<ReleaseCategory[]>([]);
+  const [newOnly, setNewOnly] = useState(false);
+  const [importantOnly, setImportantOnly] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -155,16 +157,32 @@ export function UpdateNotice() {
     };
   }, [open]);
 
-  const filteredHistory = useMemo(
-    () =>
-      history.filter(
-        (release) =>
-          category === "すべて" ||
-          detailsFor(release).some((detail) => detail.category === category),
-      ),
-    [category, history],
-  );
   if (!latest) return null;
+  const allReleases = [latest, ...history];
+  const filterCategories = categories.slice(1) as ReleaseCategory[];
+  const categoryCounts = filterCategories.reduce(
+    (counts, category) => {
+      counts[category] = allReleases.reduce(
+        (total, release) =>
+          total + detailsFor(release).filter((detail) => detail.category === category).length,
+        0,
+      );
+      return counts;
+    },
+    {} as Record<ReleaseCategory, number>,
+  );
+  const matchesFilters = (release: (typeof RELEASE_NOTES)[number]) => {
+    const details = detailsFor(release);
+    const categoryMatch =
+      selectedCategories.length === 0 ||
+      details.some((detail) => selectedCategories.includes(detail.category));
+    const newMatch = !newOnly || release.version === APP_VERSION;
+    const importantMatch = !importantOnly || details.some((detail) => detail.important);
+    return categoryMatch && newMatch && importantMatch;
+  };
+  const latestVisible = matchesFilters(latest);
+  const filteredHistory = history.filter(matchesFilters);
+  const activeFilterCount = selectedCategories.length + (newOnly ? 1 : 0) + (importantOnly ? 1 : 0);
 
   const toggle = () => {
     const next = !open;
@@ -225,45 +243,99 @@ export function UpdateNotice() {
                 key={item}
                 type="button"
                 size="sm"
-                variant={category === item ? "default" : "outline"}
+                variant={
+                  item === "すべて" || selectedCategories.includes(item) ? "default" : "outline"
+                }
                 className="h-8 rounded-full px-3 text-xs"
-                onClick={() => setCategory(item)}
+                onClick={() => {
+                  if (item === "すべて") {
+                    setSelectedCategories([]);
+                    return;
+                  }
+                  setSelectedCategories((current) =>
+                    current.includes(item)
+                      ? current.filter((category) => category !== item)
+                      : [...current, item],
+                  );
+                }}
               >
-                {item}
+                {item === "すべて" ? item : `${item} ${categoryCounts[item] ?? 0}`}
               </Button>
             ))}
-          </div>
-
-          <article className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                  最新アップデート
-                </p>
-                <h3 className="mt-1 font-black">
-                  v{latest.version}｜{latest.title}
-                </h3>
-              </div>
-              <span className="rounded-full bg-primary px-2 py-1 text-[10px] font-bold text-primary-foreground">
-                最新
-              </span>
-            </div>
-            <p className="mt-2 text-sm text-muted-foreground">
-              変更項目 {detailsFor(latest).length}件
-            </p>
             <Button
               type="button"
-              variant="outline"
-              className="mt-3 w-full justify-between rounded-xl"
-              onClick={() => setSelectedVersion(latest.version)}
+              size="sm"
+              variant={newOnly ? "default" : "outline"}
+              className="h-8 rounded-full px-3 text-xs"
+              onClick={() => setNewOnly((current) => !current)}
             >
-              詳しく見る
-              <CheckCircle2 className="h-4 w-4" />
+              新着のみ
             </Button>
-            {selectedVersion === latest.version && (
-              <ReleaseDetailList release={latest} category={category} />
+            <Button
+              type="button"
+              size="sm"
+              variant={importantOnly ? "default" : "outline"}
+              className="h-8 rounded-full px-3 text-xs"
+              onClick={() => setImportantOnly((current) => !current)}
+            >
+              重要のみ
+            </Button>
+            {activeFilterCount > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-8 rounded-full px-3 text-xs text-muted-foreground"
+                onClick={() => {
+                  setSelectedCategories([]);
+                  setNewOnly(false);
+                  setImportantOnly(false);
+                }}
+              >
+                条件をリセット
+              </Button>
             )}
-          </article>
+          </div>
+          {activeFilterCount > 0 && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              選択中：{selectedCategories.length ? selectedCategories.join("・") : "カテゴリなし"}
+              {newOnly && "・新着のみ"}
+              {importantOnly && "・重要のみ"}
+            </p>
+          )}
+
+          {latestVisible && (
+            <article className="mt-4 rounded-xl border border-primary/25 bg-primary/5 p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+                    最新アップデート
+                  </p>
+                  <h3 className="mt-1 font-black">
+                    v{latest.version}｜{latest.title}
+                  </h3>
+                </div>
+                <span className="rounded-full bg-primary px-2 py-1 text-[10px] font-bold text-primary-foreground">
+                  最新
+                </span>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                変更項目 {detailsFor(latest).length}件
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 w-full justify-between rounded-xl"
+                onClick={() => setSelectedVersion(latest.version)}
+              >
+                詳しく見る
+                <CheckCircle2 className="h-4 w-4" />
+              </Button>
+              {selectedVersion === latest.version && (
+                <ReleaseDetailList release={latest} selectedCategories={selectedCategories} />
+              )}
+            </article>
+          )}
 
           <div className="mt-5 flex items-center gap-2 text-sm font-bold">
             <CalendarDays className="h-4 w-4 text-primary" />
@@ -292,7 +364,7 @@ export function UpdateNotice() {
                   詳しく見る
                 </Button>
                 {selectedVersion === release.version && (
-                  <ReleaseDetailList release={release} category={category} />
+                  <ReleaseDetailList release={release} selectedCategories={selectedCategories} />
                 )}
               </article>
             ))}
