@@ -14,6 +14,7 @@ import { setOnline, watchOnline } from "@/lib/presence";
 import { setUnreadBadge } from "@/lib/app-badge";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { GroupInvitePrompt } from "@/components/GroupInvitePrompt";
+import { UpdateNotice } from "@/components/UpdateNotice";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 
 function ring(): () => void {
@@ -246,6 +247,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/chats" search={{}} className="flex items-center gap-2 text-lg font-extrabold text-primary">
             <Cloud className="h-6 w-6" /> そらトーク
           </Link>
+          <div className="ml-auto"><UpdateNotice /></div>
         </div>
       </header>
       <main className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col overflow-y-auto p-2 sm:p-3 kb:p-1">{children}</main>
