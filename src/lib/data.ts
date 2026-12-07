@@ -69,6 +69,7 @@ export async function signedUrl(
 }
 
 export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+export const PROFILE_IMAGE_MAX_MB = 100;
 export function checkImage(file: File, maxMb: number): string | null {
   if (!IMAGE_TYPES.includes(file.type)) return "PNG・JPEG・WebP・GIFの画像を選んでください";
   if (file.size > maxMb * 1024 * 1024) return `画像は${maxMb}MBまでです`;

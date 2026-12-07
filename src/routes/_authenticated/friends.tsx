@@ -25,6 +25,7 @@ import {
   getFriends,
   getProfiles,
   checkImage,
+  PROFILE_IMAGE_MAX_MB,
   getMutes,
   setMuted,
   getFriendsLastSignIn,
@@ -240,7 +241,7 @@ function FriendsPage() {
     toast.success("表示名を変更しました");
   }
   async function uploadAvatar(file: File) {
-    const invalid = checkImage(file, 5);
+    const invalid = checkImage(file, PROFILE_IMAGE_MAX_MB);
     if (invalid) {
       toast.error(invalid);
       return;
