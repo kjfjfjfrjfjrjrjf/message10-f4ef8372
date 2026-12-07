@@ -13,6 +13,7 @@ import { notifyEvent } from "@/lib/notify.functions";
 import { setOnline, watchOnline } from "@/lib/presence";
 import { setUnreadBadge } from "@/lib/app-badge";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
+import { GroupInvitePrompt } from "@/components/GroupInvitePrompt";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 
 function ring(): () => void {
@@ -216,6 +217,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
       </nav>
+      <GroupInvitePrompt userId={userId} />
       <NotificationPrompt />
     </div>
   );
