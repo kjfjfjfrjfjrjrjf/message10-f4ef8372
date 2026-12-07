@@ -32,6 +32,7 @@ import { MESSAGE_WINDOW } from "@/lib/chat-media";
 import { startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { readTime } from "@/lib/chat-date";
+import { isRetiredStickerMessage } from "@/lib/chat-events";
 
 type Kind = "friend" | "group";
 type Message = {
@@ -63,6 +64,7 @@ function rememberEdit(id: string, body: string, editedAt: string) {
   );
 }
 export function FormattedText({ body }: { body: string }) {
+  const displayBody = isRetiredStickerMessage(body) ? "スタンプ機能は終了しました" : body;
   return (
     <div className="min-w-0 break-words [&_p]:whitespace-pre-wrap [&_pre]:overflow-x-auto [&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4">
       <Markdown
@@ -77,7 +79,7 @@ export function FormattedText({ body }: { body: string }) {
           ),
         }}
       >
-        {body}
+        {displayBody}
       </Markdown>
     </div>
   );
@@ -526,7 +528,9 @@ export function ReplyQuote({
     ? "前のメッセージへの返信"
     : parent.deleted_at
       ? "削除されたメッセージ"
-      : parent.body || (parent.file_name ?? "添付ファイル");
+      : isRetiredStickerMessage(parent.body)
+        ? "スタンプ機能は終了しました"
+        : parent.body || (parent.file_name ?? "添付ファイル");
   const jump = () => {
     if (!parent) {
       toast("元のメッセージは画面の外にあります。「以前のメッセージ」から探せます");
