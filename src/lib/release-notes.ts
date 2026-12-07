@@ -10,6 +10,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.3",
+    date: "2026-12-07",
+    title: "通信状態の表示を追加しました",
+    items: [
+      "オフラインになったとき、すべての端末で状態バナーを表示します。",
+      "通信が復旧すると自動で復旧通知を表示します。",
+      "通信復帰後の自動再試行を次のチャット送信キュー実装へつなげられる基盤を追加しました。",
+    ],
+  },
+  {
     version: "1.0.2",
     date: "2026-12-07",
     title: "端末ごとの新着お知らせに対応しました",
