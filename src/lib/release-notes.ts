@@ -10,6 +10,17 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.9",
+    date: "2026-12-07",
+    title: "アカウント分離とプロフィール更新の安全性を改善しました",
+    items: [
+      "通知ミュートの取得・変更をログイン中のアカウント単位に限定しました。",
+      "フレンド一覧とブロック一覧の対象をログイン中のユーザーに限定しました。",
+      "表示名・プロフィール画像の更新失敗を検知し、失敗時にアップロードした画像を後始末します。",
+      "プロフィール画像に5MBのサイズ上限を追加しました。",
+    ],
+  },
+  {
     version: "2.2.8",
     date: "2026-12-07",
     title: "これまでの安定化機能を統合したリリースです",

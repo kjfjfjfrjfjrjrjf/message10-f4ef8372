@@ -13,9 +13,9 @@ export async function getMe(): Promise<Profile> {
 
 export async function getFriends(myId: string): Promise<Profile[]> {
   const { data } = await supabase.from("friend_requests").select("sender_id, receiver_id").eq("status", "accepted");
-  const { data: blocks } = await supabase.from("blocks").select("blocked_id");
+  const { data: blocks } = await supabase.from("blocks").select("blocked_id").eq("blocker_id", myId);
   const blocked = new Set((blocks ?? []).map((b) => b.blocked_id));
-  const ids = (data ?? []).map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id)).filter((id) => !blocked.has(id));
+  const ids = [...new Set((data ?? []).map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id)).filter((id) => id !== myId && !blocked.has(id)))];
   if (!ids.length) return [];
   const { data: ps } = await supabase.from("profiles").select(COLS).in("id", ids);
   return ps ?? [];
@@ -87,13 +87,20 @@ export async function saveNotifSettings(userId: string, s: NotifSettings) {
 }
 
 export async function getMutes(): Promise<string[]> {
-  const { data } = await supabase.from("friend_mutes").select("friend_id");
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return [];
+  const { data } = await supabase.from("friend_mutes").select("friend_id").eq("user_id", auth.user.id);
   return (data ?? []).map((r) => r.friend_id);
 }
 
 export async function setMuted(userId: string, friendId: string, muted: boolean) {
-  if (muted) await supabase.from("friend_mutes").insert({ user_id: userId, friend_id: friendId });
-  else await supabase.from("friend_mutes").delete().eq("friend_id", friendId);
+  if (muted) {
+    const { error } = await supabase.from("friend_mutes").upsert({ user_id: userId, friend_id: friendId }, { onConflict: "user_id,friend_id" });
+    if (error) throw error;
+  } else {
+    const { error } = await supabase.from("friend_mutes").delete().eq("user_id", userId).eq("friend_id", friendId);
+    if (error) throw error;
+  }
 }
 
 /** Which conversation is open right now, so in-app message alerts skip it. */

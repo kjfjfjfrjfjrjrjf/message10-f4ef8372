@@ -8,7 +8,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { notifyEvent } from "@/lib/notify.functions";
 import { checkAdminCode } from "@/lib/admin.functions";
 import { supabase } from "@/integrations/supabase/client";
-import { getMe, getFriends, getProfiles, IMAGE_TYPES, getMutes, setMuted, getFriendsLastSignIn, type Profile } from "@/lib/data";
+import { getMe, getFriends, getProfiles, checkImage, getMutes, setMuted, getFriendsLastSignIn, type Profile } from "@/lib/data";
 import { lastSignInAgo } from "@/lib/admin";
 import { useOnlineIds } from "@/lib/presence";
 import { Button } from "@/components/ui/button";
@@ -32,7 +32,7 @@ function FriendsPage() {
   const blocked = useQuery({
     queryKey: ["blocks"], enabled: !!me.data,
     queryFn: async () => {
-      const { data } = await supabase.from("blocks").select("id, blocked_id");
+      const { data } = await supabase.from("blocks").select("id, blocked_id").eq("blocker_id", me.data!.id);
       const ps = await getProfiles((data ?? []).map((b) => b.blocked_id));
       const by = new Map(ps.map((p) => [p.id, p]));
       return (data ?? []).map((b) => ({ ...b, other: by.get(b.blocked_id) }));
@@ -41,7 +41,7 @@ function FriendsPage() {
   const requests = useQuery({
     queryKey: ["requests"], enabled: !!me.data,
     queryFn: async () => {
-      const { data } = await supabase.from("friend_requests").select("id, sender_id, receiver_id").eq("status", "pending");
+      const { data } = await supabase.from("friend_requests").select("id, sender_id, receiver_id").eq("status", "pending").or(`sender_id.eq.${me.data!.id},receiver_id.eq.${me.data!.id}`);
       const rows = data ?? [];
       const ps = await getProfiles(rows.map((r) => (r.sender_id === me.data!.id ? r.receiver_id : r.sender_id)));
       const by = new Map(ps.map((p) => [p.id, p]));
@@ -96,23 +96,35 @@ function FriendsPage() {
     await removeRelation(f.id); toast("ブロックしました"); refresh();
   }
   async function toggleMute(f: Profile, muted: boolean) {
-    await setMuted(me.data!.id, f.id, !muted);
+    try { await setMuted(me.data!.id, f.id, !muted); }
+    catch { toast.error("通知設定を変更できませんでした"); return; }
     qc.invalidateQueries({ queryKey: ["mutes"] });
     toast(muted ? `${f.display_name}さんの通知をオンにしました` : `${f.display_name}さんの通知をオフにしました`);
   }
-  async function unblock(id: string) { await supabase.from("blocks").delete().eq("id", id); toast("ブロックを解除しました"); refresh(); }
+  async function unblock(id: string) {
+    const { error } = await supabase.from("blocks").delete().eq("id", id).eq("blocker_id", me.data!.id);
+    if (error) { toast.error("ブロックを解除できませんでした"); return; }
+    toast("ブロックを解除しました"); refresh();
+  }
   async function saveName() {
     if (!name?.trim()) return;
-    await supabase.from("profiles").update({ display_name: name.trim() }).eq("id", me.data!.id);
+    const { error } = await supabase.from("profiles").update({ display_name: name.trim() }).eq("id", me.data!.id);
+    if (error) { toast.error("表示名を変更できませんでした"); return; }
     setName(null); qc.invalidateQueries({ queryKey: ["me"] }); toast.success("表示名を変更しました");
   }
   async function uploadAvatar(file: File) {
-   if (!IMAGE_TYPES.includes(file.type)) { toast.error("PNG・JPEG・WebP・GIFの画像を選んでください"); return; }
+    const invalid = checkImage(file, 5);
+    if (invalid) { toast.error(invalid); return; }
     const path = `${me.data!.id}/${crypto.randomUUID()}`;
     const { error } = await supabase.storage.from("avatars").upload(path, file, { contentType: file.type });
     if (error) { toast.error("アップロードできませんでした"); return; }
     const old = me.data!.avatar_path;
-    await supabase.from("profiles").update({ avatar_path: path }).eq("id", me.data!.id);
+    const { error: profileError } = await supabase.from("profiles").update({ avatar_path: path }).eq("id", me.data!.id);
+    if (profileError) {
+      await supabase.storage.from("avatars").remove([path]);
+      toast.error("アイコンを変更できませんでした");
+      return;
+    }
     if (old) supabase.storage.from("avatars").remove([old]);
     qc.invalidateQueries({ queryKey: ["me"] }); toast.success("アイコンを変更しました");
   }
