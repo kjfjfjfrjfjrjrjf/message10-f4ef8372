@@ -9,6 +9,7 @@ import { Search, X, Send, Paperclip, Trash2, Bell, BellOff, UsersRound, Plus, Lo
 import { supabase } from "@/integrations/supabase/client";
 import { getProfiles, signedUrl, chatState, type Group, type Profile } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
+import { inviteGroupMembers, getGroupPendingInvites, cancelGroupInvite } from "@/lib/group-invites";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,7 +40,7 @@ export function CreateGroupDialog({ friends, onCreated }: { friends: Profile[]; 
     const { data, error } = await supabase.rpc("create_group", { _name: name, _members: picked });
     setBusy(false);
     if (error) { toast.error(error.message); return; }
-    toast.success("グループを作りました");
+    toast.success("グループを作りました。招待した人に「参加しますか？」の確認が届きます");
     setOpen(false); setName(""); setPicked([]);
     onCreated(data as string);
   }
@@ -47,17 +48,17 @@ export function CreateGroupDialog({ friends, onCreated }: { friends: Profile[]; 
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button size="sm" variant="ghost" aria-label="グループを作る"><Plus className="h-4 w-4" />作成</Button></DialogTrigger>
       <DialogContent>
-        <DialogHeader><DialogTitle>グループを作る</DialogTitle><DialogDescription>名前を決めて、入れるフレンドを選んでください。</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>グループを作る</DialogTitle><DialogDescription>名前を決めて、招待するフレンドを選んでください。招待された人が「参加する」を押すとグループに入ります。</DialogDescription></DialogHeader>
         <Input placeholder="グループ名（30文字まで）" maxLength={30} value={name} onChange={(e) => setName(e.target.value)} aria-label="グループ名" />
         <FriendPicker friends={friends} picked={picked} setPicked={setPicked} />
-        <Button disabled={busy || !name.trim() || !picked.length} onClick={create}>{picked.length}人でグループを作る</Button>
+        <Button disabled={busy || !name.trim() || !picked.length} onClick={create}>{picked.length}人を招待してグループを作る</Button>
       </DialogContent>
     </Dialog>
   );
 }
 
 function FriendPicker({ friends, picked, setPicked }: { friends: Profile[]; picked: string[]; setPicked: (f: (p: string[]) => string[]) => void }) {
-  if (!friends.length) return <p className="text-sm text-muted-foreground">追加できるフレンドがいません</p>;
+  if (!friends.length) return <p className="text-sm text-muted-foreground">招待できるフレンドがいません</p>;
   return (
     <ul className="max-h-64 space-y-1 overflow-y-auto">
       {friends.map((f) => (
@@ -145,6 +146,10 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${group.id}` }, (p) => upsert(p.new as GMsg))
       .on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${group.id}` }, () => {
         qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+        qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "group_invites", filter: `group_id=eq.${group.id}` }, () => {
+        qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
       })
       .subscribe();
     markRead();
@@ -371,7 +376,13 @@ function GroupInfoDialog({ me, group, friends, memberIds, profiles, onLeft }: {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(group.name);
   const [picked, setPicked] = useState<string[]>([]);
-  const addable = friends.filter((f) => !memberIds.includes(f.id));
+  const pending = useQuery({
+    queryKey: ["group-invites-pending", group.id],
+    enabled: open,
+    queryFn: () => getGroupPendingInvites(group.id),
+  });
+  const pendingIds = new Set((pending.data ?? []).map((i) => i.invitee_id));
+  const addable = friends.filter((f) => !memberIds.includes(f.id) && !pendingIds.has(f.id));
   useEffect(() => { if (open) { setName(group.name); setPicked([]); } }, [open, group.name]);
 
   async function rename() {
@@ -381,11 +392,24 @@ function GroupInfoDialog({ me, group, friends, memberIds, profiles, onLeft }: {
     qc.invalidateQueries({ queryKey: ["groups"] });
   }
   async function add() {
-    const { error } = await supabase.rpc("add_group_members", { g: group.id, _members: picked });
-    if (error) { toast.error(error.message); return; }
-    toast.success(`${picked.length}人を追加しました`);
-    setPicked([]);
-    qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+    try {
+      const n = await inviteGroupMembers(group.id, picked);
+      toast.success(n > 0 ? `${n}人に招待を送りました。相手が「参加する」を押すとグループに入ります` : "選んだ人はすでに招待済みです");
+      setPicked([]);
+      qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
+      qc.invalidateQueries({ queryKey: ["group-members", group.id] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "招待できませんでした");
+    }
+  }
+  async function cancelInvite(id: string) {
+    try {
+      await cancelGroupInvite(id);
+      toast("招待を取り消しました");
+      qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "取り消せませんでした");
+    }
   }
   async function leave() {
     if (!confirm(`「${group.name}」から退出しますか？`)) return;
@@ -401,7 +425,7 @@ function GroupInfoDialog({ me, group, friends, memberIds, profiles, onLeft }: {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild><Button size="icon" variant="ghost" aria-label="グループの設定とメンバー"><UsersRound className="h-4 w-4" /></Button></DialogTrigger>
       <DialogContent className="max-h-[90vh] overflow-y-auto">
-        <DialogHeader><DialogTitle>グループの設定</DialogTitle><DialogDescription>名前の変更、メンバーの追加、退出ができます。</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>グループの設定</DialogTitle><DialogDescription>名前の変更、メンバーの招待、退出ができます。</DialogDescription></DialogHeader>
         <div className="flex gap-2">
           <Input value={name} maxLength={30} onChange={(e) => setName(e.target.value)} aria-label="グループ名" />
           <Button variant="secondary" disabled={!name.trim() || name.trim() === group.name} onClick={rename}><Pencil className="h-4 w-4" />変更</Button>
@@ -417,10 +441,27 @@ function GroupInfoDialog({ me, group, friends, memberIds, profiles, onLeft }: {
             ); })}
           </ul>
         </div>
+        {!!pending.data?.length && (
+          <div>
+            <h3 className="mb-1 text-sm font-bold">招待中（返事待ち）</h3>
+            <ul className="max-h-40 space-y-1 overflow-y-auto">
+              {pending.data.map((inv) => (
+                <li key={inv.invite_id} className="flex items-center gap-2 rounded-xl bg-muted p-1.5">
+                  <UserAvatar userId={inv.invitee_id} name={inv.invitee_name} path={inv.invitee_avatar} className="h-7 w-7 text-xs" />
+                  <span className="mr-auto min-w-0 truncate text-sm">{inv.invitee_name}<span className="ml-1 text-xs text-muted-foreground">招待中</span></span>
+                  {inv.inviter_id === me.id && (
+                    <Button size="icon" variant="ghost" aria-label={`${inv.invitee_name}さんの招待を取り消す`} onClick={() => cancelInvite(inv.invite_id)}><X className="h-4 w-4" /></Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <div>
-          <h3 className="mb-1 text-sm font-bold">フレンドを追加</h3>
+          <h3 className="mb-1 text-sm font-bold">フレンドを招待</h3>
+          <p className="mb-2 text-xs text-muted-foreground">招待された人は、アプリを開いたときに「参加しますか？」と表示されます。</p>
           <FriendPicker friends={addable} picked={picked} setPicked={setPicked} />
-          {addable.length > 0 && <Button className="mt-2 w-full" disabled={!picked.length} onClick={add}>{picked.length}人を追加</Button>}
+          {addable.length > 0 && <Button className="mt-2 w-full" disabled={!picked.length} onClick={add}>{picked.length}人を招待</Button>}
         </div>
         <Button variant="ghost" className="text-destructive" onClick={leave}><LogOut className="h-4 w-4" />グループから退出</Button>
       </DialogContent>
