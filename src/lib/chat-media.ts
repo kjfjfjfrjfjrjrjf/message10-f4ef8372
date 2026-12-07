@@ -88,7 +88,9 @@ export async function uploadStorageFile(
         bucketName,
         objectName: path,
         contentType: file.type || "application/octet-stream",
-        cacheControl: "3600",
+        // Chat media can be numerous and large; avoid retaining every viewed file in the browser cache.
+        // Profile images remain cacheable, while chat attachments are revalidated instead of persisted.
+        cacheControl: bucketName === "chat-images" ? "no-store" : "3600",
       },
       chunkSize: 6 * 1024 * 1024,
       retryDelays: [0, 1000, 3000, 5000, 10000],
