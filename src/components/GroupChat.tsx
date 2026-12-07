@@ -60,6 +60,12 @@ import { useReactions } from "@/lib/chat-extras";
 import { startReadPulse } from "@/lib/read-receipts";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
+import {
+  enqueueTextMessage,
+  getQueuedTextMessages,
+  removeQueuedTextMessage,
+  subscribeToSendQueue,
+} from "@/lib/message-send-queue";
 
 type GMsg = {
   edited_at?: string | null;
@@ -184,6 +190,9 @@ export function GroupConversation({
   const qc = useQueryClient();
   const [msgs, setMsgs] = useState<GMsg[]>([]);
   const [text, setText] = useState("");
+  const draftKey = `soratalk-draft-${me.id}-group-${group.id}`;
+  const [queuedCount, setQueuedCount] = useState(0);
+  const flushingQueue = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [before, setBefore] = useState<string | null>(null);
@@ -207,6 +216,18 @@ export function GroupConversation({
   const reactions = useReactions("group", group.id, me.id);
   const [findOpen, setFindOpen] = useState(false);
   const [find, setFind] = useState("");
+  useEffect(() => {
+    setText(localStorage.getItem(draftKey) ?? "");
+  }, [draftKey]);
+  useEffect(() => {
+    if (text) localStorage.setItem(draftKey, text);
+    else localStorage.removeItem(draftKey);
+  }, [text, draftKey]);
+  useEffect(() => {
+    const update = () => setQueuedCount(getQueuedTextMessages(me.id, undefined, group.id).length);
+    update();
+    return subscribeToSendQueue(update);
+  }, [group.id, me.id]);
   const fq = find.trim().toLowerCase();
   const shown = fq
     ? msgs.filter(
@@ -377,21 +398,25 @@ export function GroupConversation({
     if (typingNames.length && atBottom) end.current?.scrollIntoView({ behavior: "smooth" });
   }, [typingNames.length, atBottom]);
 
-  async function insert(row: {
-    body: string;
-    image_path?: string;
-    file_name?: string;
-    file_type?: string;
-    file_size?: number;
-    video_duration?: number;
-  }) {
+  async function insert(
+    row: {
+      body: string;
+      image_path?: string;
+      file_name?: string;
+      file_type?: string;
+      file_size?: number;
+      video_duration?: number;
+    },
+    options?: { silent?: boolean },
+  ) {
     const { data, error } = await supabase
       .from("group_messages")
       .insert({ group_id: group.id, sender_id: me.id, ...row })
       .select()
       .single();
     if (error) {
-      toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした");
+      if (!options?.silent)
+        toast.error(error.message.includes("速すぎ") ? error.message : "送信できませんでした");
       return false;
     }
     setBefore(null);
@@ -399,6 +424,31 @@ export function GroupConversation({
     notifyEvent({ data: { kind: "group_message", id: data.id } }).catch(() => {});
     return true;
   }
+
+  async function flushQueuedMessages() {
+    if (typeof navigator !== "undefined" && !navigator.onLine) return;
+    if (flushingQueue.current) return;
+    flushingQueue.current = true;
+    try {
+      const pending = getQueuedTextMessages(me.id, undefined, group.id);
+      for (const item of pending) {
+        const sent = await insert({ body: item.body }, { silent: true });
+        if (!sent) break;
+        removeQueuedTextMessage(item.id);
+      }
+    } finally {
+      flushingQueue.current = false;
+    }
+  }
+
+  useEffect(() => {
+    const retry = () => void flushQueuedMessages();
+    void flushQueuedMessages();
+    window.addEventListener("online", retry);
+    return () => window.removeEventListener("online", retry);
+    // The queue belongs to this group; avoid restarting it on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [group.id, me.id]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -409,6 +459,11 @@ export function GroupConversation({
       return;
     }
     setText("");
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      enqueueTextMessage({ senderId: me.id, groupId: group.id, body });
+      toast("オフラインのため送信待ちに保存しました");
+      return;
+    }
     if (!(await insert({ body }))) setText(body);
   }
 
@@ -754,6 +809,24 @@ export function GroupConversation({
           <span>{progress}%</span>
           <Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>
             中止
+          </Button>
+        </div>
+      )}
+      {queuedCount > 0 && (
+        <div
+          role="status"
+          className="flex items-center gap-2 border-t bg-amber-50 px-3 py-2 text-xs text-amber-900"
+        >
+          <span className="mr-auto">
+            送信待ち {queuedCount}件。通信が復旧すると自動送信します。
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void flushQueuedMessages()}
+          >
+            今すぐ再試行
           </Button>
         </div>
       )}

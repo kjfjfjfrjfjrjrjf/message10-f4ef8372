@@ -1,7 +1,8 @@
 export type QueuedTextMessage = {
   id: string;
   senderId: string;
-  receiverId: string;
+  receiverId?: string;
+  groupId?: string;
   body: string;
   queuedAt: string;
 };
@@ -31,7 +32,7 @@ function isQueuedTextMessage(value: unknown): value is QueuedTextMessage {
   return (
     typeof item["id"] === "string" &&
     typeof item["senderId"] === "string" &&
-    typeof item["receiverId"] === "string" &&
+    (typeof item["receiverId"] === "string" || typeof item["groupId"] === "string") &&
     typeof item["body"] === "string" &&
     typeof item["queuedAt"] === "string"
   );
@@ -46,11 +47,12 @@ function save(items: QueuedTextMessage[]) {
   notifyChanged();
 }
 
-export function getQueuedTextMessages(senderId?: string, receiverId?: string) {
+export function getQueuedTextMessages(senderId?: string, receiverId?: string, groupId?: string) {
   return readAll().filter(
     (item) =>
       (senderId === undefined || item.senderId === senderId) &&
-      (receiverId === undefined || item.receiverId === receiverId),
+      (receiverId === undefined || item.receiverId === receiverId) &&
+      (groupId === undefined || item.groupId === groupId),
   );
 }
 

@@ -37,4 +37,13 @@ describe("offline text message queue", () => {
 
     expect(getQueuedTextMessages("me", "friend-a").map((item) => item.id)).toEqual([second.id]);
   });
+
+  it("keeps group conversations separated from each other", () => {
+    const first = enqueueTextMessage({ senderId: "me", groupId: "group-a", body: "グループA" });
+    enqueueTextMessage({ senderId: "me", groupId: "group-b", body: "グループB" });
+
+    expect(getQueuedTextMessages("me", undefined, "group-a")).toEqual([
+      expect.objectContaining({ id: first.id, groupId: "group-a", body: "グループA" }),
+    ]);
+  });
 });
