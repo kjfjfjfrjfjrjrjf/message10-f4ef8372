@@ -44,6 +44,7 @@ function CallPage() {
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
   const [myId, setMyId] = useState<string | null>(null);
+  const [connectionIssue, setConnectionIssue] = useState(false);
 
   useEffect(() => {
     supabase.rpc("call_access", { c: id }).then(({ data }) => {
@@ -146,6 +147,11 @@ function CallPage() {
             ...p,
             [peerId]: { id: peerId, name: p[peerId]?.name ?? name, stream: e.streams[0] ?? null },
           }));
+        pc.oniceconnectionstatechange = () => {
+          if (pc!.iceConnectionState === "failed") setConnectionIssue(true);
+          else if (pc!.iceConnectionState === "connected" || pc!.iceConnectionState === "completed")
+            setConnectionIssue(false);
+        };
         setPeers((p) => ({ ...p, [peerId]: p[peerId] ?? { id: peerId, name, stream: null } }));
         return pc;
       };
@@ -327,6 +333,14 @@ function CallPage() {
       <p className="mb-2 shrink-0 text-sm opacity-80">
         {list.length === 0 ? "相手の参加を待っています…" : `${tiles}人が参加中`}
       </p>
+      {connectionIssue && (
+        <div
+          role="alert"
+          className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
+        >
+          この回線では通話を接続できませんでした。TURN中継を使わない無料接続のため、一部のWi-Fi、VPN、ファイアウォールでは接続できないことがあります。Wi-Fiとモバイル回線を切り替えて再試行してください。
+        </div>
+      )}
       <div
         className={`grid min-h-0 flex-1 auto-rows-fr gap-2 sm:gap-3 ${tiles >= 4 ? "grid-cols-2 md:grid-cols-3" : tiles >= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}
       >

@@ -23,6 +23,33 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.4",
+    date: "2026-12-08",
+    title: "トーク内の位置案内と通話接続の説明を追加しました",
+    items: [
+      "トーク画面に位置情報の案内を表示し、許可されるまで表示を続けます。",
+      "許可確認のために取得した位置は送信せず、実際の共有はトーク上で操作したときだけ行います。",
+      "TURNを使わない通話で接続できない場合、回線を切り替えて再試行する案内を表示します。",
+    ],
+    details: [
+      {
+        text: "トーク画面内に位置情報の案内を表示し、ブラウザーの権限状態に応じて案内内容を変えます。許可を後回しにしても、許可が確認できるまで次回も表示します。",
+        category: "改善",
+        usage:
+          "「許可する」を押すとブラウザーの許可画面が開きます。許可を拒否した場合も、許可が確認されるまでトーク内に案内が残ります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "位置共有の許可はブラウザー・端末ごとに必要です。TURN中継を設定しない通話は一部の回線やファイアウォールで接続できない場合があります。",
+        category: "性能・安全性",
+        usage:
+          "通話に失敗した場合はWi-Fiとモバイル回線を切り替えて再試行してください。すべての端末・回線での接続は保証できません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+    ],
+  },
+  {
     version: "2.3.3",
     date: "2026-12-07",
     title: "個別イラストのアニメーションスタンプを1,000種類に整理しました",

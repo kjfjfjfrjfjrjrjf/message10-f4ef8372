@@ -77,6 +77,7 @@ import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
 import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
+import { LocationPermissionPrompt } from "@/components/LocationPermissionPrompt";
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { decodeAlbumMetadata } from "@/lib/group-board";
 import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
@@ -222,7 +223,10 @@ function ChatsPage() {
   }
 
   return (
-    <div className="grid h-full min-h-0 gap-3 md:grid-cols-[260px_1fr]">
+    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3 md:grid-cols-[260px_1fr]">
+      <div className="col-span-full">
+        <LocationPermissionPrompt />
+      </div>
       <aside
         className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}
       >
