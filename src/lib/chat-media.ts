@@ -66,7 +66,7 @@ export async function shrinkPhoto(
   }
 }
 
-/** TUS streams 6MB chunks so large files do not require one large server request or buffer. */
+/** TUS streams adaptive chunks so large files start quickly without one huge request or buffer. */
 export async function uploadStorageFile(
   file: File,
   bucketName: "avatars" | "chat-images",
@@ -92,7 +92,7 @@ export async function uploadStorageFile(
         // Profile images remain cacheable, while chat attachments are revalidated instead of persisted.
         cacheControl: bucketName === "chat-images" ? "no-store" : "3600",
       },
-      chunkSize: 6 * 1024 * 1024,
+      chunkSize: file.size >= 256 * 1024 * 1024 ? 16 * 1024 * 1024 : 8 * 1024 * 1024,
       retryDelays: [0, 1000, 3000, 5000, 10000],
       storeFingerprintForResuming: false,
       removeFingerprintOnSuccess: true,

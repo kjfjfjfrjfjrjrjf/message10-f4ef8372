@@ -538,8 +538,8 @@ export function GroupConversation({
   }
 
   async function sendFile(original: File) {
-    const file = await shrinkPhoto(original);
     if (uploading) return;
+    const file = await shrinkPhoto(original);
     setUploading(true);
     setProgress(0);
     const controller = new AbortController();
@@ -547,12 +547,14 @@ export function GroupConversation({
     const path = `g/${group.id}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
-      const duration = await videoDuration(file);
       const invalid = mediaError(file.type, file.size);
       if (invalid) throw new Error(invalid);
+      // Do not delay upload start while probing video metadata.
+      const durationPromise = videoDuration(file);
       await uploadChatFile(file, path, setProgress, controller.signal);
       uploaded = true;
       if (controller.signal.aborted) throw new Error("送信を中止しました");
+      const duration = await durationPromise;
       const sent = await insert({
         body: "",
         image_path: path,

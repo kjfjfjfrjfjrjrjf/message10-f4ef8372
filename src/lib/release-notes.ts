@@ -21,6 +21,44 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.19",
+    date: "2026-12-07",
+    title: "大容量ファイルの送信開始を高速化しました",
+    items: [
+      "動画のメタデータ確認をアップロードと並行して実行し、送信開始までの待ち時間を短縮しました。",
+      "大容量ファイルは16MBチャンク、それ以外は8MBチャンクで送信し、通信回数を減らしました。",
+      "同時アップロード開始による端末負荷を防ぎ、送信中の重複処理を抑制しました。",
+      "個人チャットとグループチャットの両方に同じ高速化を反映しました。",
+    ],
+    details: [
+      {
+        text: "動画の長さ取得をアップロード前に待たず、アップロードと並行して処理します。",
+        category: "性能・安全性",
+        usage: "動画を選択して送信してください。送信開始が従来より早くなります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "256MB以上のファイルは16MB単位、その他は8MB単位の再開可能チャンク送信に変更しました。",
+        category: "改善",
+        usage: "通常の添付操作だけで自動的に適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "送信中に同じファイルが重複して開始されないよう、アップロード開始前に状態を確認します。",
+        category: "不具合修正",
+        usage: "送信中は同じ画面からの重複送信を待ってください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "既存の進捗表示、中止、再試行、グループチャット機能を保持しています。",
+        category: "改善",
+        usage: "進捗バーと中止ボタンは送信中に表示されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.18",
     date: "2026-12-07",
     title: "既存グループチャットの表示互換性を修正しました",
