@@ -25,17 +25,12 @@ export async function getFriends(myId: string): Promise<Profile[]> {
     .from("friend_requests")
     .select("sender_id, receiver_id")
     .eq("status", "accepted");
-  const { data: blocks } = await supabase
-    .from("blocks")
-    .select("blocked_id")
-    .eq("blocker_id", myId);
+  const { data: blocks } = await supabase.from("blocks").select("blocked_id");
   const blocked = new Set((blocks ?? []).map((b) => b.blocked_id));
   const ids = [
-    ...new Set(
-      (data ?? [])
-        .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id))
-        .filter((id) => id !== myId && !blocked.has(id)),
-    ),
+    ...(data ?? [])
+      .map((r) => (r.sender_id === myId ? r.receiver_id : r.sender_id))
+      .filter((id) => !blocked.has(id)),
   ];
   if (!ids.length) return [];
   const { data: ps } = await supabase.from("profiles").select(COLS).in("id", ids);

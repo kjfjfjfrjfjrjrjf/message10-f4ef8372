@@ -76,10 +76,7 @@ function FriendsPage() {
     queryKey: ["blocks"],
     enabled: !!me.data,
     queryFn: async () => {
-      const { data } = await supabase
-        .from("blocks")
-        .select("id, blocked_id")
-        .eq("blocker_id", me.data!.id);
+      const { data } = await supabase.from("blocks").select("id, blocked_id");
       const ps = await getProfiles((data ?? []).map((b) => b.blocked_id));
       const by = new Map(ps.map((p) => [p.id, p]));
       return (data ?? []).map((b) => ({ ...b, other: by.get(b.blocked_id) }));
