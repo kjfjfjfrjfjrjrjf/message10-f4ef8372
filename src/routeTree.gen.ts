@@ -20,7 +20,6 @@ import { Route as AuthenticatedOnlineRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AddCodeRouteImport } from './routes/add.$code'
 import { Route as AuthenticatedCallIdRouteImport } from './routes/_authenticated/call.$id'
-import { Route as ApiPublicJobsScheduledMessagesRouteImport } from './routes/api/public/jobs/scheduled-messages'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -76,12 +75,6 @@ const AuthenticatedCallIdRoute = AuthenticatedCallIdRouteImport.update({
   path: '/call/$id',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ApiPublicJobsScheduledMessagesRoute =
-  ApiPublicJobsScheduledMessagesRouteImport.update({
-    id: '/api/public/jobs/scheduled-messages',
-    path: '/api/public/jobs/scheduled-messages',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -94,7 +87,6 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
   '/call/$id': typeof AuthenticatedCallIdRoute
-  '/api/public/jobs/scheduled-messages': typeof ApiPublicJobsScheduledMessagesRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -107,7 +99,6 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
   '/call/$id': typeof AuthenticatedCallIdRoute
-  '/api/public/jobs/scheduled-messages': typeof ApiPublicJobsScheduledMessagesRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,7 +113,6 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
   '/_authenticated/call/$id': typeof AuthenticatedCallIdRoute
-  '/api/public/jobs/scheduled-messages': typeof ApiPublicJobsScheduledMessagesRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -137,7 +127,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/add/$code'
     | '/call/$id'
-    | '/api/public/jobs/scheduled-messages'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -150,7 +139,6 @@ export interface FileRouteTypes {
     | '/settings'
     | '/add/$code'
     | '/call/$id'
-    | '/api/public/jobs/scheduled-messages'
   id:
     | '__root__'
     | '/'
@@ -164,7 +152,6 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/add/$code'
     | '/_authenticated/call/$id'
-    | '/api/public/jobs/scheduled-messages'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -173,7 +160,6 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   AddCodeRoute: typeof AddCodeRoute
-  ApiPublicJobsScheduledMessagesRoute: typeof ApiPublicJobsScheduledMessagesRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -255,13 +241,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCallIdRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/api/public/jobs/scheduled-messages': {
-      id: '/api/public/jobs/scheduled-messages'
-      path: '/api/public/jobs/scheduled-messages'
-      fullPath: '/api/public/jobs/scheduled-messages'
-      preLoaderRoute: typeof ApiPublicJobsScheduledMessagesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
   }
 }
 
@@ -292,7 +271,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   AddCodeRoute: AddCodeRoute,
-  ApiPublicJobsScheduledMessagesRoute: ApiPublicJobsScheduledMessagesRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

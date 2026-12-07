@@ -1,4 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { deliverDueScheduled } from "@/lib/scheduled.functions";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
@@ -117,6 +119,15 @@ export function AppShell({ children }: { children: ReactNode }) {
       .subscribe();
     return () => { supabase.removeChannel(ch); };
   }, [userId, navigate, qc]);
+
+  const deliverScheduled = useServerFn(deliverDueScheduled);
+  useEffect(() => {
+    // No always-on schedule (keeps the backend free/asleep): open apps deliver due scheduled messages each minute.
+    const run = () => { if (document.visibilityState === "visible") deliverScheduled().catch(() => {}); };
+    run();
+    const t = setInterval(run, 60_000);
+    return () => clearInterval(t);
+  }, [userId, deliverScheduled]);
 
   useEffect(() => {
     const ch = supabase.channel("online-users", { config: { presence: { key: userId } } });
