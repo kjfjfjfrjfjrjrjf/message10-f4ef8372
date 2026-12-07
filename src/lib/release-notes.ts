@@ -21,6 +21,38 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.2.22",
+    date: "2026-12-07",
+    title: "ファイル形式を変えずに送受信する処理を高速化しました",
+    items: [
+      "アプリケーション系ファイルのMIMEタイプを拡張子から補完し、送信時に形式を正しく保持します。",
+      "ZIP・APK・DMG・EXE・MSIなどを圧縮・変換せず、そのままStorageへ送信します。",
+      "受信側は直接ストリーミング保存するため、ダウンロード前にファイル全体を読み込む待ち時間をなくしました。",
+      "個人チャットとグループチャットの両方で同じ形式保持処理を利用します。",
+    ],
+    details: [
+      {
+        text: "ブラウザがMIMEタイプを返さないプログラムでも、拡張子からapplication形式を補完します。",
+        category: "不具合修正",
+        usage: "通常どおりファイルを選択して送信してください。追加操作は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "送信するファイルのバイト列は変換せず、元のファイルを再開可能チャンクで送ります。",
+        category: "性能・安全性",
+        usage: "送信中は進捗バーで状態を確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "受信側はStorageのダウンロード指定へ元のファイル名を渡し、直接保存を開始します。",
+        category: "改善",
+        usage: "ファイルのダウンロードボタンを押すとすぐに保存が始まります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.2.21",
     date: "2026-12-07",
     title: "アプリケーションとZIPのファイル形式を保持して保存できるようにしました",

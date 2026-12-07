@@ -13,6 +13,7 @@ import {
   videoDuration,
   shrinkPhoto,
   uploadChatFile,
+  mimeTypeForFile,
   messageWindow,
   MESSAGE_WINDOW,
 } from "@/lib/chat-media";
@@ -555,11 +556,12 @@ export function GroupConversation({
       uploaded = true;
       if (controller.signal.aborted) throw new Error("送信を中止しました");
       const duration = await durationPromise;
+      const mimeType = mimeTypeForFile(file);
       const sent = await insert({
         body: "",
         image_path: path,
         file_name: file.name,
-        file_type: file.type || "application/octet-stream",
+        file_type: mimeType,
         file_size: file.size,
         ...(duration === undefined ? {} : { video_duration: duration }),
       });

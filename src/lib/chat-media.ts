@@ -4,6 +4,23 @@ import { supabase } from "@/integrations/supabase/client";
 export const FILE_MAX_BYTES = 5 * 1024 ** 3;
 export const MESSAGE_WINDOW = 100;
 
+const EXTENSION_TYPES: Record<string, string> = {
+  apk: "application/vnd.android.package-archive",
+  bin: "application/octet-stream",
+  dmg: "application/x-apple-diskimage",
+  exe: "application/vnd.microsoft.portable-executable",
+  ipa: "application/octet-stream",
+  msi: "application/x-msdownload",
+  zip: "application/zip",
+};
+
+/** Browser File.type can be empty for programs; retain a useful server MIME type from the extension. */
+export function mimeTypeForFile(file: Pick<File, "name" | "type">): string {
+  if (file.type) return file.type;
+  const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+  return EXTENSION_TYPES[extension] ?? "application/octet-stream";
+}
+
 /** Any file type is allowed; the only limit is the 5GB storage ceiling. */
 export function mediaError(_type: string, size: number): string | null {
   if (size < 0 || size > FILE_MAX_BYTES) return "1つのファイルは5GBまでです";
@@ -87,7 +104,7 @@ export async function uploadStorageFile(
       metadata: {
         bucketName,
         objectName: path,
-        contentType: file.type || "application/octet-stream",
+        contentType: mimeTypeForFile(file),
         // Chat media can be numerous and large; avoid retaining every viewed file in the browser cache.
         // Profile images remain cacheable, while chat attachments are revalidated instead of persisted.
         cacheControl: bucketName === "chat-images" ? "no-store" : "3600",
