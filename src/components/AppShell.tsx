@@ -193,13 +193,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-[var(--app-h,100dvh)] flex-col bg-sky">
       <header className="sticky top-0 z-10 border-b kb:hidden bg-card/80 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center px-4 py-3">
+        <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-2">
           <Link to="/chats" search={{}} className="flex items-center gap-2 text-lg font-extrabold text-primary">
             <Cloud className="h-6 w-6" /> そらトーク
           </Link>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-6xl flex-1 p-4 pb-24 kb:p-2 kb:pb-2">{children}</main>
+      <main className="mx-auto w-full max-w-screen-2xl flex-1 p-2 pb-[4.75rem] sm:p-3 sm:pb-[4.75rem] kb:p-1 kb:pb-1">{children}</main>
       <nav aria-label="メインメニュー" className="fixed inset-x-0 bottom-0 z-20 border-t kb:hidden bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-xl">
           <Link to="/friends" className={tab} activeProps={active}>

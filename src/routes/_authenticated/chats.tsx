@@ -73,7 +73,7 @@ function ChatsPage() {
   }
 
   return (
-    <div className="grid h-[calc(var(--app-h,100dvh)-10rem)] gap-4 kb:h-[calc(var(--app-h,100dvh)-1rem)] md:grid-cols-[280px_1fr]">
+    <div className="grid h-[calc(var(--app-h,100dvh)-7.75rem)] gap-3 kb:h-[calc(var(--app-h,100dvh)-0.5rem)] md:grid-cols-[260px_1fr]">
       <aside className={`flex flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}>
         <div className="relative mb-2 px-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
