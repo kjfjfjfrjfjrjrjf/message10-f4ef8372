@@ -19,6 +19,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
+import { startReadPulse } from "@/lib/read-receipts";
 
 export const Route = createFileRoute("/_authenticated/chats")({
   validateSearch: z.object({ with: z.string().uuid().optional(), group: z.string().uuid().optional() }),
@@ -217,7 +218,11 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
 
   useEffect(() => {
     chatState.openFriendId = friend.id;
-    const markRead = () => { if (document.visibilityState === "visible") supabase.rpc("mark_read", { friend: friend.id }).then(({ error }) => { if (!error) { void qc.invalidateQueries({ queryKey: ["unread"] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); } }); };
+    const markRead = async () => {
+      const { error } = await supabase.rpc("mark_read", { friend: friend.id });
+      if (!error) { void qc.invalidateQueries({ queryKey: ["unread"] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); }
+    };
+    const stopReadPulse = startReadPulse({ channelName: `read-friend-${[me.id, friend.id].sort().join("-")}`, event: "read-pulse", markRead });
     let history = supabase.from("messages").select("*")
       .or(`and(sender_id.eq.${me.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${me.id})`)
       .order("created_at", { ascending: false }).limit(MESSAGE_WINDOW);
@@ -231,7 +236,6 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
         const m = p.new as Msg;
         if (!mine(m)) return;
         upsert(m);
-        if (m.sender_id === friend.id) markRead();
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `sender_id=eq.${me.id}` }, (p) => { const m = p.new as Msg; if (mine(m)) upsert(m); })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "messages", filter: `receiver_id=eq.${me.id}` }, (p) => { const m = p.new as Msg; if (mine(m)) upsert(m); })
@@ -241,7 +245,7 @@ function Conversation({ me, friend, onBack, onCall }: { me: Profile; friend: Pro
     return () => {
       alive = false;
       if (chatState.openFriendId === friend.id) chatState.openFriendId = null;
-      supabase.removeChannel(ch); document.removeEventListener("visibilitychange", markRead);
+      stopReadPulse(); supabase.removeChannel(ch);
     };
   }, [me.id, friend.id, qc, before]);
 

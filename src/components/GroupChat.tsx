@@ -18,6 +18,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
+import { startReadPulse } from "@/lib/read-receipts";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 
 type GMsg = {
@@ -129,10 +130,11 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
 
   useEffect(() => {
     chatState.openGroupId = group.id;
-    const markRead = () => {
-      if (document.visibilityState !== "visible") return;
-      supabase.rpc("mark_group_read", { g: group.id }).then(({ error }) => { if (!error) { void qc.invalidateQueries({ queryKey: ["group-unread"] }); void qc.invalidateQueries({ queryKey: ["group-reads", group.id] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); } });
+    const markRead = async () => {
+      const { error } = await supabase.rpc("mark_group_read", { g: group.id });
+      if (!error) { void qc.invalidateQueries({ queryKey: ["group-unread"] }); void qc.invalidateQueries({ queryKey: ["group-reads", group.id] }); void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); }
     };
+    const stopReadPulse = startReadPulse({ channelName: `read-group-${group.id}`, event: "read-pulse", markRead, onPeerPulse: () => { void qc.invalidateQueries({ queryKey: ["group-reads", group.id] }); void qc.invalidateQueries({ queryKey: ["group-members", group.id] }); } });
     let history = supabase.from("group_messages").select("*").eq("group_id", group.id).order("created_at", { ascending: false }).limit(MESSAGE_WINDOW);
     if (before) history = history.lt("created_at", before);
     let alive = true;
@@ -141,7 +143,6 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
     const ch = supabase.channel(`group-${group.id}-${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "group_messages", filter: `group_id=eq.${group.id}` }, (p) => {
         const m = p.new as GMsg; upsert(m);
-        if (m.sender_id !== me.id) markRead();
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "group_messages", filter: `group_id=eq.${group.id}` }, (p) => upsert(p.new as GMsg))
       .on("postgres_changes", { event: "*", schema: "public", table: "group_members", filter: `group_id=eq.${group.id}` }, () => {
@@ -152,12 +153,10 @@ export function GroupConversation({ me, group, friends, onBack, onLeft }: { me: 
         qc.invalidateQueries({ queryKey: ["group-invites-pending", group.id] });
       })
       .subscribe();
-    markRead();
-    document.addEventListener("visibilitychange", markRead);
     return () => {
       alive = false;
       if (chatState.openGroupId === group.id) chatState.openGroupId = null;
-      supabase.removeChannel(ch); document.removeEventListener("visibilitychange", markRead);
+      stopReadPulse(); supabase.removeChannel(ch);
     };
   }, [group.id, me.id, qc, before]);
 

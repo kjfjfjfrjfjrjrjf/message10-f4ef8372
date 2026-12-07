@@ -10,6 +10,7 @@ import { notifyEvent } from "@/lib/notify.functions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { MESSAGE_WINDOW } from "@/lib/chat-media";
+import { startReadPulse } from "@/lib/read-receipts";
 
 type Kind = "friend" | "group";
 type Message = { id: string; sender_id: string; body: string; created_at: string; edited_at?: string | null | undefined; deleted_at?: string | null | undefined };
@@ -90,8 +91,15 @@ export function MessageThread({ kind, message, myId, targetId }: { kind: Kind; m
   } });
   useEffect(() => {
     if (!open || document.visibilityState !== "visible" || !replies.data) return;
-    const request = kind === "friend" ? supabase.rpc("mark_read", { friend: targetId }) : supabase.rpc("mark_group_read", { g: targetId });
-    void request.then(() => { void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); void qc.invalidateQueries({ queryKey: ["unread"] }); void qc.invalidateQueries({ queryKey: ["group-unread"] }); });
+    return startReadPulse({
+      channelName: `read-thread-${kind}-${targetId}`,
+      event: "read-pulse",
+      markRead: async () => {
+        if (kind === "friend") await supabase.rpc("mark_read", { friend: targetId });
+        else await supabase.rpc("mark_group_read", { g: targetId });
+        void qc.invalidateQueries({ queryKey: ["friends", "last-sign-in"] }); void qc.invalidateQueries({ queryKey: ["unread"] }); void qc.invalidateQueries({ queryKey: ["group-unread"] });
+      },
+    });
   }, [open, replies.data, kind, targetId, qc]);
   async function send() {
     if (!body.trim() || busy) return;
