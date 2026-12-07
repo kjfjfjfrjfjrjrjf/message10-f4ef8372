@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, CheckCircle2, History, Megaphone, Sparkles } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, History, Megaphone, Sparkles } from "lucide-react";
 import {
   APP_VERSION,
   detectDeviceKind,
@@ -55,6 +55,7 @@ export function UpdateNotice() {
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(false);
   const [device, setDevice] = useState<DeviceKind>("desktop");
+  const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
   const compact = device === "iphone" || device === "android";
 
   useEffect(() => {
@@ -76,11 +77,15 @@ export function UpdateNotice() {
 
   const markSeenAndOpen = (next: boolean) => {
     setOpen(next);
+    if (!next) setSelectedVersion(null);
     if (next) {
       markReleaseSeen(device);
       setUnread(false);
     }
   };
+  const selectedRelease = selectedVersion
+    ? RELEASE_NOTES.find((release) => release.version === selectedVersion)
+    : null;
   const modalWidth = compact
     ? "max-w-[calc(100%-1rem)]"
     : device === "ipad"
@@ -171,6 +176,15 @@ export function UpdateNotice() {
                   </li>
                 ))}
               </ul>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-4 w-full justify-between rounded-xl border-primary/25 bg-background/70 text-sm font-bold hover:bg-primary/10"
+                onClick={() => setSelectedVersion(latest.version)}
+              >
+                v{latest.version}の詳細を見る
+                <ArrowRight className="h-4 w-4" />
+              </Button>
             </section>
 
             {history.length > 0 && (
@@ -201,9 +215,60 @@ export function UpdateNotice() {
                           </li>
                         ))}
                       </ul>
+                      <Button
+                        type="button"
+                        variant="link"
+                        className="mt-1 h-auto px-0 text-xs font-bold text-primary"
+                        onClick={() => setSelectedVersion(release.version)}
+                      >
+                        このバージョンを詳しく見る
+                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
+                      </Button>
                     </article>
                   ))}
                 </div>
+              </section>
+            )}
+
+            {selectedRelease && (
+              <section
+                className="scroll-mt-4 rounded-2xl border-2 border-primary/25 bg-background p-5 shadow-sm"
+                aria-labelledby="selected-release-title"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-primary">
+                      Version detail
+                    </p>
+                    <h3 id="selected-release-title" className="mt-1 text-xl font-black">
+                      v{selectedRelease.version}｜{selectedRelease.title}
+                    </h3>
+                  </div>
+                  <time dateTime={selectedRelease.date} className="text-xs text-muted-foreground">
+                    {formatDate(selectedRelease.date)}
+                  </time>
+                </div>
+                <div className="mt-4 space-y-3">
+                  {selectedRelease.items.map((item, index) => (
+                    <div
+                      key={item}
+                      className="flex gap-3 rounded-xl bg-muted/50 p-3 text-sm leading-relaxed"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-black text-primary">
+                        {index + 1}
+                      </span>
+                      <p>{item}</p>
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="mt-3 w-full rounded-xl text-xs text-muted-foreground"
+                  onClick={() => setSelectedVersion(null)}
+                >
+                  詳細を閉じる
+                </Button>
               </section>
             )}
 
