@@ -3,12 +3,54 @@ export type ReleaseNote = {
   date: string;
   title: string;
   items: string[];
+  details?: ReleaseDetail[];
+};
+
+export type ReleaseCategory = "新機能" | "改善" | "不具合修正" | "性能・安全性";
+
+export type ReleaseDetail = {
+  text: string;
+  category: ReleaseCategory;
+  usage: string;
+  platforms: Partial<Record<DeviceKind, string>>;
+  important?: boolean;
 };
 
 export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "2.2.12",
+    date: "2026-12-07",
+    title: "お知らせ表示と更新内容の確認方法を大幅に改善しました",
+    items: [
+      "更新情報ボタンのすぐ下に、お知らせを表示できるようにしました。",
+      "更新内容をカテゴリ・重要度・対応端末つきで詳しく確認できるようにしました。",
+      "更新履歴をカテゴリで絞り込めるようにしました。",
+    ],
+    details: [
+      {
+        text: "更新情報ボタンの直下に、最新のお知らせと更新履歴を表示します。",
+        category: "改善",
+        usage: "ヘッダーの「更新情報 v2.2.12」ボタンを押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "各更新内容にカテゴリ、重要度、対応端末を表示します。",
+        category: "新機能",
+        usage: "履歴の「詳しく見る」を押すと内容を確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "更新履歴をカテゴリ別に絞り込めるようにしました。",
+        category: "改善",
+        usage: "お知らせパネル上部のカテゴリボタンを選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
   {
     version: "2.2.11",
     date: "2026-12-07",
