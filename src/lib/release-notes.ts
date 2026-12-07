@@ -10,6 +10,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "1.0.4",
+    date: "2026-12-07",
+    title: "オンライン一覧をデスクトップ画面に最適化しました",
+    items: [
+      "デスクトップではオンラインとオフラインの一覧を2カラムで表示します。",
+      "画面幅に合わせてカードを拡大し、余白が多すぎる表示を改善しました。",
+      "スマートフォンでは従来どおり縦並びで、iPadでは幅に応じて自然に切り替わります。",
+    ],
+  },
+  {
     version: "1.0.3",
     date: "2026-12-07",
     title: "通信状態の表示を追加しました",
