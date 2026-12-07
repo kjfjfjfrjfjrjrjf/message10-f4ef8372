@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { deliverDueScheduled } from "@/lib/scheduled.functions";
 import { useQuery } from "@tanstack/react-query";
@@ -84,11 +84,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     muted: new Set<string>(),
     groups: new Map<string, { name: string; muted: boolean }>(),
   });
-  prefs.current = {
-    s: settings ?? DEFAULT_NOTIF,
-    muted: new Set(mutes ?? []),
-    groups: new Map((groups ?? []).map((g) => [g.id, { name: g.name, muted: g.muted }])),
-  };
+  const notificationPrefs = useMemo(
+    () => ({
+      s: settings ?? DEFAULT_NOTIF,
+      muted: new Set(mutes ?? []),
+      groups: new Map((groups ?? []).map((g) => [g.id, { name: g.name, muted: g.muted }])),
+    }),
+    [groups, mutes, settings],
+  );
+  prefs.current = notificationPrefs;
 
   useEffect(() => {
     refreshPushSubscription();

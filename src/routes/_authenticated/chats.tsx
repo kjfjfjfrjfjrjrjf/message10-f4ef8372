@@ -18,7 +18,7 @@ import {
 } from "@/lib/chat-media";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
@@ -144,20 +144,26 @@ function ChatsPage() {
   const [q, setQ] = useState("");
   const qn = q.trim().toLowerCase();
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
-  const pinnedGroups = new Set(pins.data?.group ?? []);
-  const pinnedFriends = new Set(pins.data?.friend ?? []);
-  const shownGroups =
-    groups.data &&
-    pinnedFirst(
-      groups.data.filter((g) => !qn || g.name.toLowerCase().includes(qn)),
-      pinnedGroups,
-    );
-  const shownFriends =
-    friends.data &&
-    pinnedFirst(
-      friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)),
-      pinnedFriends,
-    );
+  const pinnedGroups = useMemo(() => new Set(pins.data?.group ?? []), [pins.data?.group]);
+  const pinnedFriends = useMemo(() => new Set(pins.data?.friend ?? []), [pins.data?.friend]);
+  const shownGroups = useMemo(
+    () =>
+      groups.data &&
+      pinnedFirst(
+        groups.data.filter((g) => !qn || g.name.toLowerCase().includes(qn)),
+        pinnedGroups,
+      ),
+    [groups.data, pinnedGroups, qn],
+  );
+  const shownFriends = useMemo(
+    () =>
+      friends.data &&
+      pinnedFirst(
+        friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)),
+        pinnedFriends,
+      ),
+    [friends.data, pinnedFriends, qn],
+  );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
 
