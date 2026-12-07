@@ -26,6 +26,7 @@ import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { AttachmentLibrary } from "@/components/AttachmentLibrary";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -116,6 +117,7 @@ function SettingsPage() {
         <NotificationSettingsPanel userId={userId} />
       </section>
       <NotificationHistoryPanel />
+      <AttachmentLibrary userId={userId} />
       <SessionManagementPanel onSignOutAll={signOutAllDevices} />
       <section className="flex items-center justify-between rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="font-bold">表示（ライト／ダーク）</h2>

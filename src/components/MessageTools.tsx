@@ -13,6 +13,7 @@ import {
   Copy,
   Mic,
   Smile,
+  History,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -40,6 +41,26 @@ type Message = {
   edited_at?: string | null | undefined;
   deleted_at?: string | null | undefined;
 };
+
+type EditHistoryEntry = { body: string; editedAt: string };
+const EDIT_HISTORY_PREFIX = "soratalk-edit-history:";
+
+function readEditHistory(id: string): EditHistoryEntry[] {
+  try {
+    const raw = localStorage.getItem(EDIT_HISTORY_PREFIX + id);
+    return raw ? (JSON.parse(raw) as EditHistoryEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberEdit(id: string, body: string, editedAt: string) {
+  const entries = readEditHistory(id);
+  localStorage.setItem(
+    EDIT_HISTORY_PREFIX + id,
+    JSON.stringify([{ body, editedAt }, ...entries].slice(0, 20)),
+  );
+}
 export function FormattedText({ body }: { body: string }) {
   return (
     <div className="min-w-0 break-words [&_p]:whitespace-pre-wrap [&_pre]:overflow-x-auto [&_code]:rounded [&_code]:bg-foreground/10 [&_code]:px-1 [&_a]:underline [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4">
@@ -217,37 +238,78 @@ export function EditMessage({
       toast.error(error.message);
       return;
     }
+    rememberEdit(message.id, message.body, new Date().toISOString());
     onEdited(body.trim(), new Date().toISOString());
     setOpen(false);
   }
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(value) => {
-        setOpen(value);
-        if (value) setBody(message.body);
-      }}
-    >
+    <span className="inline-flex items-center">
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          setOpen(value);
+          if (value) setBody(message.body);
+        }}
+      >
+        <DialogTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 shrink-0"
+            aria-label="メッセージを編集"
+            title="メッセージを編集"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        </DialogTrigger>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>メッセージを編集</DialogTitle>
+            <DialogDescription>送信時刻と既読時刻は変わりません。</DialogDescription>
+          </DialogHeader>
+          <TextEditor value={body} onChange={setBody} disabled={busy} />
+          <Button onClick={save} disabled={busy || !body.trim() || body.trim() === message.body}>
+            保存
+          </Button>
+        </DialogContent>
+      </Dialog>
+      <EditHistoryButton messageId={message.id} />
+    </span>
+  );
+}
+
+function EditHistoryButton({ messageId }: { messageId: string }) {
+  const [open, setOpen] = useState(false);
+  const entries = open ? readEditHistory(messageId) : [];
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           variant="ghost"
           size="icon"
           className="h-7 w-7 shrink-0"
-          aria-label="メッセージを編集"
-          title="メッセージを編集"
+          aria-label="編集履歴"
+          title="編集履歴"
         >
-          <Pencil className="h-3.5 w-3.5" />
+          <History className="h-3.5 w-3.5" />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>メッセージを編集</DialogTitle>
-          <DialogDescription>送信時刻と既読時刻は変わりません。</DialogDescription>
+          <DialogTitle>編集履歴</DialogTitle>
+          <DialogDescription>この端末に保存された過去の本文です。</DialogDescription>
         </DialogHeader>
-        <TextEditor value={body} onChange={setBody} disabled={busy} />
-        <Button onClick={save} disabled={busy || !body.trim() || body.trim() === message.body}>
-          保存
-        </Button>
+        <div className="max-h-72 space-y-3 overflow-y-auto">
+          {entries.length === 0 && (
+            <p className="text-sm text-muted-foreground">履歴はありません。</p>
+          )}
+          {entries.map((entry, index) => (
+            <div key={`${entry.editedAt}-${index}`} className="rounded-lg bg-muted p-3">
+              <time className="text-xs text-muted-foreground">{readTime(entry.editedAt)}</time>
+              <FormattedText body={entry.body} />
+            </div>
+          ))}
+        </div>
       </DialogContent>
     </Dialog>
   );

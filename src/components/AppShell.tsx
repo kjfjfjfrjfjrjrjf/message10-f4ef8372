@@ -29,6 +29,7 @@ import { NetworkStatus } from "@/components/NetworkStatus";
 import { AuthSessionMonitor } from "@/components/AuthSessionMonitor";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 import { addNotificationHistory } from "@/lib/notification-history";
+import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 
 function ring(): () => void {
   try {
@@ -134,7 +135,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             .eq("id", inv.call_id)
             .single();
           const { s: st, muted } = prefs.current;
-          if (!st.calls || (call && muted.has(call.host_id))) return;
+          if (
+            !st.calls ||
+            isQuietHoursNow(getQuietHours(userId)) ||
+            (call && muted.has(call.host_id))
+          )
+            return;
           const { data: host } = call
             ? await supabase
                 .from("profiles")
@@ -190,7 +196,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         if (
           p.eventType === "INSERT" &&
           r.receiver_id === userId &&
-          prefs.current.s.friend_requests
+          prefs.current.s.friend_requests &&
+          !isQuietHoursNow(getQuietHours(userId))
         ) {
           if (prefs.current.s.ringtone) chime();
           addNotificationHistory({
@@ -218,7 +225,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             file_type: string | null;
           };
           const { s: st, muted } = prefs.current;
-          if (!st.messages || muted.has(m.sender_id) || chatState.openFriendId === m.sender_id)
+          if (
+            !st.messages ||
+            isQuietHoursNow(getQuietHours(userId)) ||
+            muted.has(m.sender_id) ||
+            chatState.openFriendId === m.sender_id
+          )
             return;
           const { data: who } = await supabase
             .from("profiles")
@@ -267,6 +279,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           const g = gs.get(m.group_id);
           if (
             !st.messages ||
+            isQuietHoursNow(getQuietHours(userId)) ||
             g?.muted ||
             muted.has(m.sender_id) ||
             chatState.openGroupId === m.group_id

@@ -23,6 +23,12 @@ import {
 } from "@/lib/data";
 import { disablePush, enablePush, getPushState, type PushState } from "@/lib/push-client";
 import { UserAvatar } from "@/components/UserAvatar";
+import {
+  DEFAULT_QUIET_HOURS,
+  getQuietHours,
+  saveQuietHours,
+  type QuietHours,
+} from "@/lib/quiet-hours";
 
 const ROWS: { key: keyof NotifSettings; label: string }[] = [
   { key: "messages", label: "新しいメッセージ" },
@@ -66,6 +72,7 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
   const open = true;
   const [push, setPush] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [quiet, setQuiet] = useState<QuietHours>(() => getQuietHours(userId));
   const settings = useQuery({
     queryKey: ["notif-settings", userId],
     queryFn: () => getNotifSettings(userId),
@@ -83,6 +90,13 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         .then(setPush)
         .catch(() => setPush("unsupported"));
   }, [open]);
+
+  useEffect(() => setQuiet(getQuietHours(userId)), [userId]);
+
+  function updateQuiet(next: QuietHours) {
+    setQuiet(next);
+    saveQuietHours(userId, next);
+  }
 
   async function toggle(key: keyof NotifSettings, v: boolean) {
     const next = { ...(settings.data ?? DEFAULT_NOTIF), [key]: v };
@@ -142,6 +156,79 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
             />
           </label>
         ))}
+      </section>
+      <section className="space-y-3 rounded-2xl bg-muted p-4">
+        <label className="flex items-center justify-between gap-3">
+          <span className="font-bold">通知を停止する時間帯</span>
+          <input
+            type="checkbox"
+            checked={quiet.enabled}
+            onChange={(event) => updateQuiet({ ...quiet, enabled: event.target.checked })}
+            aria-label="通知を停止する時間帯を有効にする"
+          />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          この端末の画面内通知と通知音を指定時間だけ停止します。
+        </p>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-xs text-muted-foreground">
+            開始
+            <input
+              type="time"
+              value={quiet.start}
+              disabled={!quiet.enabled}
+              onChange={(event) => updateQuiet({ ...quiet, start: event.target.value })}
+              className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-sm text-foreground"
+            />
+          </label>
+          <label className="text-xs text-muted-foreground">
+            終了
+            <input
+              type="time"
+              value={quiet.end}
+              disabled={!quiet.enabled}
+              onChange={(event) => updateQuiet({ ...quiet, end: event.target.value })}
+              className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-sm text-foreground"
+            />
+          </label>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [0, "日"],
+            [1, "月"],
+            [2, "火"],
+            [3, "水"],
+            [4, "木"],
+            [5, "金"],
+            [6, "土"],
+          ].map(([day, label]) => (
+            <label key={day} className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={quiet.days.includes(day as number)}
+                disabled={!quiet.enabled}
+                onChange={(event) =>
+                  updateQuiet({
+                    ...quiet,
+                    days: event.target.checked
+                      ? [...quiet.days, day as number].sort()
+                      : quiet.days.filter((current) => current !== day),
+                  })
+                }
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        {!quiet.days.length && quiet.enabled && (
+          <button
+            type="button"
+            className="text-left text-xs text-primary underline"
+            onClick={() => updateQuiet({ ...DEFAULT_QUIET_HOURS, enabled: true })}
+          >
+            曜日を選択してください
+          </button>
+        )}
       </section>
       <section className="space-y-2">
         <h3 className="text-sm font-bold">フレンドごとの通知</h3>

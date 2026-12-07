@@ -3,7 +3,7 @@ import { Copy, Download, Save } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
-type MediaKind = "image" | "video" | "audio";
+type MediaKind = "image" | "video" | "audio" | "file";
 
 type AttachmentActionsProps = {
   url: string;
@@ -37,7 +37,8 @@ export function AttachmentActions({ url, name, kind, children }: AttachmentActio
     kind === "image" &&
     !!navigator.clipboard?.write &&
     typeof ClipboardItem !== "undefined";
-  const label = kind === "image" ? "写真" : kind === "video" ? "動画" : "音声";
+  const label =
+    kind === "image" ? "写真" : kind === "video" ? "動画" : kind === "audio" ? "音声" : "ファイル";
 
   useEffect(() => {
     if (!menuOpen) return;
