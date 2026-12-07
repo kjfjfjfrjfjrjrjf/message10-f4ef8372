@@ -57,6 +57,62 @@ function detailsFor(release: (typeof RELEASE_NOTES)[number]): ReleaseDetail[] {
   }));
 }
 
+function ReleaseDetailList({
+  release,
+  category,
+}: {
+  release: (typeof RELEASE_NOTES)[number];
+  category: (typeof categories)[number];
+}) {
+  const details = detailsFor(release).filter(
+    (detail) => category === "すべて" || detail.category === category,
+  );
+  return (
+    <div
+      className="mt-3 space-y-3 rounded-xl border-2 border-primary/25 bg-muted/30 p-3"
+      aria-label={`v${release.version}の詳細`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
+          バージョン詳細
+        </p>
+        <span className="text-xs text-muted-foreground">全{detailsFor(release).length}項目</span>
+      </div>
+      {details.map((detail, index) => (
+        <div
+          key={`${detail.text}-${index}`}
+          className="rounded-xl bg-background p-3 text-sm shadow-sm"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">
+              {detail.category}
+            </span>
+            {detail.important && (
+              <span className="rounded-full bg-destructive/10 px-2 py-1 text-[11px] font-bold text-destructive">
+                重要
+              </span>
+            )}
+          </div>
+          <p className="mt-2 leading-relaxed">{detail.text}</p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-bold">使い方：</span>
+            {detail.usage}
+          </p>
+          <p className="mt-2 text-xs text-muted-foreground">
+            <span className="font-bold">対応端末：</span>
+            {Object.entries(detail.platforms)
+              .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
+              .join("・")}
+          </p>
+        </div>
+      ))}
+      {!details.length && (
+        <p className="text-sm text-muted-foreground">このカテゴリの詳細はありません。</p>
+      )}
+    </div>
+  );
+}
+
 export function UpdateNotice() {
   const [latest, ...history] = RELEASE_NOTES;
   const [open, setOpen] = useState(false);
@@ -99,7 +155,6 @@ export function UpdateNotice() {
     };
   }, [open]);
 
-  const allReleases = latest ? [latest, ...history] : [];
   const filteredHistory = useMemo(
     () =>
       history.filter(
@@ -109,15 +164,6 @@ export function UpdateNotice() {
       ),
     [category, history],
   );
-  const selectedRelease = selectedVersion
-    ? allReleases.find((release) => release.version === selectedVersion)
-    : null;
-  const selectedDetails = selectedRelease ? detailsFor(selectedRelease) : [];
-  const visibleSelectedDetails =
-    category === "すべて"
-      ? selectedDetails
-      : selectedDetails.filter((detail) => detail.category === category);
-
   if (!latest) return null;
 
   const toggle = () => {
@@ -214,6 +260,9 @@ export function UpdateNotice() {
               詳しく見る
               <CheckCircle2 className="h-4 w-4" />
             </Button>
+            {selectedVersion === latest.version && (
+              <ReleaseDetailList release={latest} category={category} />
+            )}
           </article>
 
           <div className="mt-5 flex items-center gap-2 text-sm font-bold">
@@ -242,6 +291,9 @@ export function UpdateNotice() {
                 >
                   詳しく見る
                 </Button>
+                {selectedVersion === release.version && (
+                  <ReleaseDetailList release={release} category={category} />
+                )}
               </article>
             ))}
             {!filteredHistory.length && (
@@ -250,60 +302,6 @@ export function UpdateNotice() {
               </p>
             )}
           </div>
-
-          {selectedRelease && (
-            <article
-              className="mt-5 rounded-xl border-2 border-primary/25 bg-muted/30 p-4"
-              aria-label={`v${selectedRelease.version}の詳細`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-primary">
-                    バージョン詳細
-                  </p>
-                  <h3 className="mt-1 font-black">
-                    v{selectedRelease.version}｜{selectedRelease.title}
-                  </h3>
-                </div>
-                <time dateTime={selectedRelease.date} className="text-xs text-muted-foreground">
-                  {formatDate(selectedRelease.date)}
-                </time>
-              </div>
-              <div className="mt-3 space-y-3">
-                {visibleSelectedDetails.map((detail, index) => (
-                  <div
-                    key={`${detail.text}-${index}`}
-                    className="rounded-xl bg-background p-3 text-sm"
-                  >
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">
-                        {detail.category}
-                      </span>
-                      {detail.important && (
-                        <span className="rounded-full bg-destructive/10 px-2 py-1 text-[11px] font-bold text-destructive">
-                          重要
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-2 leading-relaxed">{detail.text}</p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      <span className="font-bold">使い方：</span>
-                      {detail.usage}
-                    </p>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      <span className="font-bold">対応端末：</span>
-                      {Object.entries(detail.platforms)
-                        .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
-                        .join("・")}
-                    </p>
-                  </div>
-                ))}
-                {!visibleSelectedDetails.length && (
-                  <p className="text-sm text-muted-foreground">このカテゴリの詳細はありません。</p>
-                )}
-              </div>
-            </article>
-          )}
         </section>
       )}
     </div>
