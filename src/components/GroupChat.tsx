@@ -1,4 +1,6 @@
 import { VoiceMessage } from "@/components/VoiceTranscript";
+import { ChatImageEditor } from "@/components/ChatImageEditor";
+import { QuickReplies } from "@/components/QuickReplies";
 import {
   CopyMessage,
   VoiceRecorder,
@@ -40,6 +42,7 @@ import {
   Check,
   Copy,
   Share2,
+  Mail,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { QRCodeSVG } from "qrcode.react";
@@ -77,11 +80,13 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
+import { markDeviceUnread } from "@/lib/device-unread";
 import { startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
+import { ChatExportButton } from "@/components/ChatExportButton";
 import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
 import {
   displayMentionText,
@@ -322,10 +327,15 @@ export function GroupConversation({
   const abortUpload = useRef<AbortController | null>(null);
   const uploadingRef = useRef(false);
   const sendingFiles = useRef(false);
+  const imageEditResolve = useRef<((file: File | null) => void) | null>(null);
+  const [imageToEdit, setImageToEdit] = useState<File | null>(null);
+  const [editImagesBeforeSend, setEditImagesBeforeSend] = useState(false);
   const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   useEffect(
     () => () => {
       abortUpload.current?.abort();
+      imageEditResolve.current?.(null);
+      imageEditResolve.current = null;
     },
     [],
   );
@@ -618,7 +628,15 @@ export function GroupConversation({
     if (!(await insert({ body }))) setText(body);
   }
 
-  async function sendFile(original: File) {
+  async function sendFile(original: File, skipImageEditor = false) {
+    if (!skipImageEditor && editImagesBeforeSend && original.type.startsWith("image/")) {
+      const edited = await new Promise<File | null>((resolve) => {
+        imageEditResolve.current = resolve;
+        setImageToEdit(original);
+      });
+      if (!edited) return;
+      return sendFile(edited, true);
+    }
     if (uploadingRef.current) return;
     uploadingRef.current = true;
     setUploading(true);
@@ -694,6 +712,12 @@ export function GroupConversation({
     );
   }
 
+  function markUnreadAndLeave() {
+    markDeviceUnread(me.id, "group", group.id);
+    toast("この端末で未読にしました");
+    onBack();
+  }
+
   const rows = members.data?.rows ?? [];
   const profiles = members.data?.profiles;
   const mentionQuery = getMentionQuery(text);
@@ -737,6 +761,15 @@ export function GroupConversation({
           <p className="truncate font-bold">{group.name}</p>
           <p className="text-xs text-muted-foreground">{rows.length}人</p>
         </div>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="このトークを未読にする"
+          title="未読にする（この端末のみ）"
+          onClick={markUnreadAndLeave}
+        >
+          <Mail className="h-4 w-4" />
+        </Button>
         <PinButton kind="group" id={group.id} />
         <Button
           size="icon"
@@ -767,6 +800,21 @@ export function GroupConversation({
             id: row.user_id,
             name: profiles?.get(row.user_id)?.display_name ?? "メンバー",
           }))}
+        />
+        <ChatExportButton
+          kind="group"
+          conversationId={group.id}
+          myId={me.id}
+          conversationName={group.name}
+          participants={
+            new Map<string, string>([
+              [me.id, me.display_name],
+              ...Array.from(
+                profiles?.values() ?? [],
+                (profile) => [profile.id, profile.display_name] as [string, string],
+              ),
+            ])
+          }
         />
         <GroupWeeklySummary groupId={group.id} groupName={group.name} />
         <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
@@ -1028,6 +1076,14 @@ export function GroupConversation({
           </Button>
         </div>
       )}
+      <details className="border-t px-3 py-2">
+        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+          定型文を挿入
+        </summary>
+        <div className="pt-2">
+          <QuickReplies onSelect={(reply) => onType(text ? `${text}\n${reply}` : reply)} />
+        </div>
+      </details>
       <form
         ref={formRef}
         onSubmit={send}
@@ -1066,6 +1122,19 @@ export function GroupConversation({
           onClick={() => fileRef.current?.click()}
         >
           <Paperclip className="h-4 w-4" />
+        </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant={editImagesBeforeSend ? "secondary" : "ghost"}
+          className="rounded-full"
+          aria-label={editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"}
+          aria-pressed={editImagesBeforeSend}
+          title="画像編集"
+          disabled={uploading}
+          onClick={() => setEditImagesBeforeSend((enabled) => !enabled)}
+        >
+          <Pencil className="h-4 w-4" />
         </Button>
         <ShareLocationButton disabled={uploading} onShare={(body) => insert({ body })} />
         <div className="relative min-w-0 flex-1">
@@ -1122,6 +1191,29 @@ export function GroupConversation({
           <Send className="h-4 w-4" />
         </Button>
       </form>
+      {imageToEdit && (
+        <ChatImageEditor
+          file={imageToEdit}
+          onSave={(file) => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(file);
+          }}
+          onUseOriginal={() => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(imageToEdit);
+          }}
+          onCancel={() => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(null);
+          }}
+        />
+      )}
     </>
   );
 }

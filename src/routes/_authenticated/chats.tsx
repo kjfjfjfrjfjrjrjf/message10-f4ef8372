@@ -37,6 +37,8 @@ import {
   X,
   Search,
   Pin,
+  Pencil,
+  Mail,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -70,12 +72,22 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { getPins, pinnedFirst, useReactions } from "@/lib/chat-extras";
+import {
+  clearDeviceUnread,
+  listDeviceUnread,
+  markDeviceUnread,
+  subscribeToDeviceUnread,
+  type DeviceUnreadConversation,
+} from "@/lib/device-unread";
 import { startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
+import { ChatExportButton } from "@/components/ChatExportButton";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
+import { ChatImageEditor } from "@/components/ChatImageEditor";
+import { QuickReplies } from "@/components/QuickReplies";
 import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
 import { LocationPermissionPrompt } from "@/components/LocationPermissionPrompt";
 import { MessageForwarder } from "@/components/MessageForwarder";
@@ -159,6 +171,7 @@ function ChatsPage() {
   const [sel, setSel] = useState<Profile | null>(null);
   const [selGroupId, setSelGroupId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [deviceUnread, setDeviceUnread] = useState<DeviceUnreadConversation[]>([]);
   const qn = q.trim().toLowerCase();
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
   const pinnedGroups = useMemo(() => new Set(pins.data?.group ?? []), [pins.data?.group]);
@@ -181,29 +194,48 @@ function ChatsPage() {
       ),
     [friends.data, pinnedFriends, qn],
   );
+  const deviceUnreadKeys = useMemo(
+    () => new Set(deviceUnread.map((item) => `${item.conversationType}:${item.conversationId}`)),
+    [deviceUnread],
+  );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
+
+  useEffect(() => {
+    const userId = me.data?.id;
+    if (!userId) {
+      setDeviceUnread([]);
+      return;
+    }
+    const refresh = () => setDeviceUnread(listDeviceUnread(userId));
+    refresh();
+    return subscribeToDeviceUnread(refresh);
+  }, [me.data?.id]);
 
   useEffect(() => {
     if (!search.with || !friends.data) return;
     const f = friends.data.find((x) => x.id === search.with);
     if (f) {
+      if (me.data?.id) clearDeviceUnread(me.data.id, "friend", f.id);
       setSel(f);
       setSelGroupId(null);
     }
-  }, [search.with, friends.data]);
+  }, [search.with, friends.data, me.data?.id]);
   useEffect(() => {
     if (search.group) {
+      if (me.data?.id) clearDeviceUnread(me.data.id, "group", search.group);
       setSelGroupId(search.group);
       setSel(null);
     }
-  }, [search.group]);
+  }, [search.group, me.data?.id]);
 
   function pickFriend(f: Profile) {
+    if (me.data?.id) clearDeviceUnread(me.data.id, "friend", f.id);
     setSel(f);
     setSelGroupId(null);
   }
   function pickGroup(id: string) {
+    if (me.data?.id) clearDeviceUnread(me.data.id, "group", id);
     setSelGroupId(id);
     setSel(null);
   }
@@ -278,12 +310,12 @@ function ChatsPage() {
                       aria-label="通知オフ"
                     />
                   )}
-                  {selGroupId !== g.id && n > 0 && (
+                  {selGroupId !== g.id && (n > 0 || deviceUnreadKeys.has(`group:${g.id}`)) && (
                     <span
-                      aria-label={`未読 ${n}件`}
+                      aria-label={n > 0 ? `未読 ${n}件` : "この端末で未読にしました"}
                       className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
                     >
-                      {n > 99 ? "99+" : n}
+                      {n > 0 ? (n > 99 ? "99+" : n) : "未読"}
                     </span>
                   )}
                 </button>
@@ -319,12 +351,21 @@ function ChatsPage() {
                 {pinnedFriends.has(f.id) && (
                   <Pin className="h-3.5 w-3.5 shrink-0 text-primary" aria-label="ピン留め中" />
                 )}
-                {sel?.id !== f.id && (unread.data?.[f.id] ?? 0) > 0 && (
+                {sel?.id !== f.id &&
+                  ((unread.data?.[f.id] ?? 0) > 0 || deviceUnreadKeys.has(`friend:${f.id}`)) && (
                   <span
-                    aria-label={`未読 ${unread.data?.[f.id]}件`}
+                    aria-label={
+                      (unread.data?.[f.id] ?? 0) > 0
+                        ? `未読 ${unread.data?.[f.id]}件`
+                        : "この端末で未読にしました"
+                    }
                     className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
                   >
-                    {(unread.data?.[f.id] ?? 0) > 99 ? "99+" : unread.data?.[f.id]}
+                    {(unread.data?.[f.id] ?? 0) > 0
+                      ? (unread.data?.[f.id] ?? 0) > 99
+                        ? "99+"
+                        : unread.data?.[f.id]
+                      : "未読"}
                   </span>
                 )}
               </button>
@@ -456,10 +497,15 @@ function Conversation({
   const abortUpload = useRef<AbortController | null>(null);
   const uploadingRef = useRef(false);
   const sendingFiles = useRef(false);
+  const imageEditResolve = useRef<((file: File | null) => void) | null>(null);
+  const [imageToEdit, setImageToEdit] = useState<File | null>(null);
+  const [editImagesBeforeSend, setEditImagesBeforeSend] = useState(false);
   const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   useEffect(
     () => () => {
       abortUpload.current?.abort();
+      imageEditResolve.current?.(null);
+      imageEditResolve.current = null;
     },
     [],
   );
@@ -706,7 +752,15 @@ function Conversation({
     if (!(await insert({ body }))) setText(body);
   }
 
-  async function sendFile(original: File) {
+  async function sendFile(original: File, skipImageEditor = false) {
+    if (!skipImageEditor && editImagesBeforeSend && original.type.startsWith("image/")) {
+      const edited = await new Promise<File | null>((resolve) => {
+        imageEditResolve.current = resolve;
+        setImageToEdit(original);
+      });
+      if (!edited) return;
+      return sendFile(edited, true);
+    }
     if (uploadingRef.current) return;
     uploadingRef.current = true;
     setUploading(true);
@@ -780,6 +834,12 @@ function Conversation({
     );
   }
 
+  function markUnreadAndLeave() {
+    markDeviceUnread(me.id, "friend", friend.id);
+    toast("この端末で未読にしました");
+    onBack();
+  }
+
   return (
     <>
       <div className="flex items-center gap-2 border-b p-3">
@@ -793,6 +853,15 @@ function Conversation({
           className="h-8 w-8 text-sm"
         />
         <span className="mr-auto min-w-0 truncate font-bold">{friend.display_name}</span>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label="このトークを未読にする"
+          title="未読にする（この端末のみ）"
+          onClick={markUnreadAndLeave}
+        >
+          <Mail className="h-4 w-4" />
+        </Button>
         <PinButton kind="friend" id={friend.id} />
         <FriendAlbumDialog userId={me.id} friendId={friend.id} friendName={friend.display_name} />
         <Button
@@ -822,6 +891,13 @@ function Conversation({
             { id: me.id, name: "自分" },
             { id: friend.id, name: friend.display_name },
           ]}
+        />
+        <ChatExportButton
+          kind="friend"
+          conversationId={friend.id}
+          myId={me.id}
+          conversationName={friend.display_name}
+          participants={{ [me.id]: me.display_name, [friend.id]: friend.display_name }}
         />
         <ScheduleDialog me={me} friend={friend} />
         <Button
@@ -1071,6 +1147,14 @@ function Conversation({
           </Button>
         </div>
       )}
+      <details className="border-t px-3 py-2">
+        <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
+          定型文を挿入
+        </summary>
+        <div className="pt-2">
+          <QuickReplies onSelect={(reply) => onType(text ? `${text}\n${reply}` : reply)} />
+        </div>
+      </details>
       <form
         ref={formRef}
         onSubmit={send}
@@ -1110,6 +1194,19 @@ function Conversation({
         >
           <Paperclip className="h-4 w-4" />
         </Button>
+        <Button
+          type="button"
+          size="icon"
+          variant={editImagesBeforeSend ? "secondary" : "ghost"}
+          className="rounded-full"
+          aria-label={editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"}
+          aria-pressed={editImagesBeforeSend}
+          title="画像編集"
+          disabled={uploading}
+          onClick={() => setEditImagesBeforeSend((enabled) => !enabled)}
+        >
+          <Pencil className="h-4 w-4" />
+        </Button>
         <ShareLocationButton disabled={uploading} onShare={(body) => insert({ body })} />
         <TextEditor
           value={text}
@@ -1128,6 +1225,29 @@ function Conversation({
           <Send className="h-4 w-4" />
         </Button>
       </form>
+      {imageToEdit && (
+        <ChatImageEditor
+          file={imageToEdit}
+          onSave={(file) => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(file);
+          }}
+          onUseOriginal={() => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(imageToEdit);
+          }}
+          onCancel={() => {
+            const resolve = imageEditResolve.current;
+            imageEditResolve.current = null;
+            setImageToEdit(null);
+            resolve?.(null);
+          }}
+        />
+      )}
     </>
   );
 }

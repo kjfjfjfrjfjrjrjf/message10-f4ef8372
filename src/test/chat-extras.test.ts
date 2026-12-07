@@ -23,8 +23,8 @@ describe("summarizeReactions", () => {
       "me",
     );
     expect(out).toEqual([
-      { emoji: "👍", count: 1, mine: false },
-      { emoji: "❤️", count: 2, mine: true },
+      { emoji: "👍", count: 1, mine: false, userIds: ["you"] },
+      { emoji: "❤️", count: 2, mine: true, userIds: ["me", "you"] },
     ]);
   });
 });

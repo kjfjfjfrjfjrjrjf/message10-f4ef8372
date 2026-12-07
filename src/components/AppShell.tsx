@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { deliverDueScheduled } from "@/lib/scheduled.functions";
 import { useQuery } from "@tanstack/react-query";
@@ -31,6 +31,11 @@ import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 import { addNotificationHistory } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 import { createQueryRefresh } from "@/lib/query-refresh";
+import {
+  listDeviceUnread,
+  subscribeToDeviceUnread,
+  type DeviceUnreadConversation,
+} from "@/lib/device-unread";
 
 function ring(): () => void {
   try {
@@ -81,6 +86,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     queryKey: ["groups", userId],
     queryFn: () => getGroups(userId),
   });
+  const [deviceUnread, setDeviceUnread] = useState<DeviceUnreadConversation[]>(() =>
+    listDeviceUnread(userId),
+  );
+  useEffect(() => {
+    const refresh = () => setDeviceUnread(listDeviceUnread(userId));
+    refresh();
+    return subscribeToDeviceUnread(refresh);
+  }, [userId]);
   const prefs = useRef({
     s: DEFAULT_NOTIF,
     muted: new Set<string>(),
@@ -502,7 +515,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Only count chats the user can actually open, so the red dot always clears after reading.
   const friendIds = new Set((friendList ?? []).map((f) => f.id));
   const groupIds = new Set((groups ?? []).map((g) => g.id));
-  const unreadTotal = [
+  const serverUnreadTotal = [
     ...Object.entries(unreadMap ?? {})
       .filter(([id]) => friendIds.has(id))
       .map(([, n]) => n),
@@ -510,6 +523,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       .filter(([id]) => groupIds.has(id))
       .map(([, n]) => n),
   ].reduce((a, b) => a + b, 0);
+  const deviceUnreadTotal = deviceUnread.filter((item) => {
+    if (item.conversationType === "friend") {
+      return friendIds.has(item.conversationId) && !(unreadMap?.[item.conversationId] ?? 0);
+    }
+    return groupIds.has(item.conversationId) && !(groupUnreadMap?.[item.conversationId] ?? 0);
+  }).length;
+  const unreadTotal = serverUnreadTotal + deviceUnreadTotal;
 
   useEffect(() => {
     setUnreadBadge(unreadTotal);

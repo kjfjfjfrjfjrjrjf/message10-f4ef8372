@@ -38,6 +38,7 @@ export function ChatHistorySearch({
   const [senderId, setSenderId] = useState("");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
+  const [attachmentKind, setAttachmentKind] = useState<"" | "image" | "video" | "audio" | "file">("");
   const [results, setResults] = useState<HistorySearchMessage[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -48,10 +49,11 @@ export function ChatHistorySearch({
     ...(senderId ? { senderId } : {}),
     ...(fromDay ? { fromDay } : {}),
     ...(toDay ? { toDay } : {}),
+    ...(attachmentKind ? { attachmentKind } : {}),
   });
   async function run(reset = true) {
-    if (!term.trim() && !senderId && !fromDay && !toDay) {
-      toast.error("キーワード・送信者・日付のいずれかを指定してください");
+    if (!term.trim() && !senderId && !fromDay && !toDay && !attachmentKind) {
+      toast.error("キーワード・送信者・日付・添付種別のいずれかを指定してください");
       return;
     }
     if (fromDay && toDay && fromDay > toDay) {
@@ -132,6 +134,18 @@ export function ChatHistorySearch({
                 {person.id === myId ? "自分" : person.name}
               </option>
             ))}
+          </select>
+          <select
+            className="h-10 rounded-xl border bg-background px-3 text-sm"
+            value={attachmentKind}
+            onChange={(event) => setAttachmentKind(event.target.value as typeof attachmentKind)}
+            aria-label="添付ファイルの種類で絞り込む"
+          >
+            <option value="">すべての種類</option>
+            <option value="image">写真</option>
+            <option value="video">動画</option>
+            <option value="audio">音声</option>
+            <option value="file">その他のファイル</option>
           </select>
           <label className="grid gap-1 text-xs text-muted-foreground">
             開始日

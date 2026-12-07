@@ -5,6 +5,7 @@ export type HistorySearchFilters = {
   senderId?: string;
   fromDay?: string;
   toDay?: string;
+  attachmentKind?: "image" | "video" | "audio" | "file";
 };
 
 export type HistorySearchMessage = {
@@ -26,6 +27,8 @@ export type HistorySearchPage = {
 };
 
 export const HISTORY_SEARCH_PAGE_SIZE = 30;
+export const OTHER_ATTACHMENT_TYPE_FILTER =
+  "file_type.is.null,and(file_type.not.like.image/%,file_type.not.like.video/%,file_type.not.like.audio/%)";
 
 /** Escape SQL LIKE metacharacters so a search term is treated literally. */
 export function escapeLikeTerm(value: string): string {
@@ -61,11 +64,18 @@ export function normalizeHistoryFilters(filters: HistorySearchFilters): HistoryS
     ...(senderId ? { senderId } : {}),
     ...(fromDay ? { fromDay } : {}),
     ...(toDay ? { toDay } : {}),
+    ...(filters.attachmentKind ? { attachmentKind: filters.attachmentKind } : {}),
   };
 }
 
 function hasCriteria(filters: HistorySearchFilters): boolean {
-  return !!(filters.term || filters.senderId || filters.fromDay || filters.toDay);
+  return !!(
+    filters.term ||
+    filters.senderId ||
+    filters.fromDay ||
+    filters.toDay ||
+    filters.attachmentKind
+  );
 }
 
 type RawSearchResult = {
@@ -115,6 +125,14 @@ export async function searchFriendHistory(
   const pattern = searchPattern(filters);
   if (pattern) query = query.ilike("body", pattern);
   if (filters.senderId) query = query.eq("sender_id", filters.senderId);
+  if (filters.attachmentKind) {
+    query = query.not("image_path", "is", null);
+    if (filters.attachmentKind === "file") {
+      query = query.or(OTHER_ATTACHMENT_TYPE_FILTER);
+    } else {
+      query = query.like("file_type", `${filters.attachmentKind}/%`);
+    }
+  }
   if (filters.fromDay) {
     const from = dateBoundary(filters.fromDay);
     if (from) query = query.gte("created_at", from);
@@ -150,6 +168,14 @@ export async function searchGroupHistory(
   const pattern = searchPattern(filters);
   if (pattern) query = query.ilike("body", pattern);
   if (filters.senderId) query = query.eq("sender_id", filters.senderId);
+  if (filters.attachmentKind) {
+    query = query.not("image_path", "is", null);
+    if (filters.attachmentKind === "file") {
+      query = query.or(OTHER_ATTACHMENT_TYPE_FILTER);
+    } else {
+      query = query.like("file_type", `${filters.attachmentKind}/%`);
+    }
+  }
   if (filters.fromDay) {
     const from = dateBoundary(filters.fromDay);
     if (from) query = query.gte("created_at", from);

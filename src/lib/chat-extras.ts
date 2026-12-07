@@ -10,14 +10,21 @@ export type Reaction = {
   user_id: string;
   emoji: string;
 };
-export type ReactionCount = { emoji: string; count: number; mine: boolean };
+export type ReactionCount = { emoji: string; count: number; mine: boolean; userIds: string[] };
 
 /** Per-emoji totals for one message, in the fixed emoji order, with whether I reacted. */
 export function summarizeReactions(reactions: Reaction[], myId: string): ReactionCount[] {
   return REACTION_EMOJIS.flatMap((emoji) => {
     const hits = reactions.filter((r) => r.emoji === emoji);
     return hits.length
-      ? [{ emoji, count: hits.length, mine: hits.some((r) => r.user_id === myId) }]
+      ? [
+          {
+            emoji,
+            count: hits.length,
+            mine: hits.some((r) => r.user_id === myId),
+            userIds: hits.map((r) => r.user_id),
+          },
+        ]
       : [];
   });
 }

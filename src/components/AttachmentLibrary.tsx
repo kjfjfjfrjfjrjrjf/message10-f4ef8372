@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, FileArchive, Pin, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, FileArchive, Link2, Pin, Star } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { CHAT_IMAGE_2K, signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { extractSharedLinks } from "@/lib/shared-links";
 
 type AttachmentItem = {
   id: string;
@@ -18,6 +19,8 @@ type AttachmentItem = {
 type AttachmentPage = { items: AttachmentItem[]; hasMore: boolean };
 
 const PAGE_SIZE = 50;
+const SHARED_LINK_PAGE_SIZE = 25;
+const MAX_SHARED_LINK_MESSAGES = 50_000;
 
 function kind(type: string): "image" | "video" | "audio" | "file" {
   if (type.startsWith("image/")) return "image";
@@ -187,6 +190,8 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
           .order("created_at", { ascending: false })
           .range(from, to),
       ]);
+      if (messages.error) throw messages.error;
+      if (groupMessages.error) throw groupMessages.error;
       const rows = [
         ...(messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
         ...(groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
@@ -320,6 +325,162 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
         </button>
       )}
       <div className="mt-3 text-center text-xs text-muted-foreground">{page + 1}ページ目</div>
+      <SharedLinksSection userId={userId} />
     </section>
+  );
+}
+
+type SharedLinkItem = {
+  id: string;
+  url: string;
+  createdAt: string;
+  source: "friend" | "group";
+};
+
+type SharedLinkSnapshot = {
+  friendCreatedAt: string;
+  groupCreatedAt: string;
+};
+
+function SharedLinksSection({ userId }: { userId: string }) {
+  const [page, setPage] = useState(0);
+  const [snapshot, setSnapshot] = useState<SharedLinkSnapshot | null>(null);
+  const links = useQuery({
+    queryKey: ["shared-link-library", userId, page, snapshot],
+    queryFn: async (): Promise<{
+      items: SharedLinkItem[];
+      hasMore: boolean;
+      snapshot: SharedLinkSnapshot;
+      limitReached: boolean;
+    }> => {
+      const size = SHARED_LINK_PAGE_SIZE;
+      const from = page * size;
+      const to = from + size - 1;
+      let friendQuery = supabase
+        .from("messages")
+        .select("id, body, created_at")
+        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`);
+      if (snapshot) friendQuery = friendQuery.lte("created_at", snapshot.friendCreatedAt);
+      let groupQuery = supabase
+        .from("group_messages")
+        .select("id, body, created_at");
+      if (snapshot) groupQuery = groupQuery.lte("created_at", snapshot.groupCreatedAt);
+      const [messages, groupMessages] = await Promise.all([
+        friendQuery
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+        groupQuery
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to),
+      ]);
+      if (messages.error) throw messages.error;
+      if (groupMessages.error) throw groupMessages.error;
+      const rows = [
+        ...(messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
+        ...(groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
+      ];
+      const items = rows
+        .flatMap((row) =>
+          extractSharedLinks(row.body).map((url, index) => ({
+            id: `${row.source}:${row.id}:${index}`,
+            url,
+            createdAt: row.created_at,
+            source: row.source,
+          })),
+        )
+        .sort(
+          (a, b) =>
+            b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
+        );
+      const nextSnapshot = snapshot ?? {
+        friendCreatedAt: messages.data?.[0]?.created_at ?? new Date().toISOString(),
+        groupCreatedAt: groupMessages.data?.[0]?.created_at ?? new Date().toISOString(),
+      };
+      const hasMoreRows =
+        (messages.data?.length ?? 0) === size || (groupMessages.data?.length ?? 0) === size;
+      const lastPage = Math.ceil(MAX_SHARED_LINK_MESSAGES / size) - 1;
+      return {
+        items,
+        hasMore: hasMoreRows && page < lastPage,
+        snapshot: nextSnapshot,
+        limitReached: hasMoreRows && page >= lastPage,
+      };
+    },
+    gcTime: 0,
+  });
+
+  return (
+    <div className="mt-8 border-t pt-5">
+      <div className="flex items-center gap-2">
+        <Link2 className="h-5 w-5 text-primary" />
+        <h3 className="font-bold">共有リンク</h3>
+      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        個人・グループのメッセージ本文からリンクを抽出します。メッセージの閲覧権限はそのまま適用されます。
+      </p>
+      {links.isPending && <p className="mt-3 text-sm text-muted-foreground">読み込み中…</p>}
+      {links.isError && (
+        <p className="mt-3 text-sm text-destructive">共有リンクを取得できませんでした。</p>
+      )}
+      {links.data?.items.length === 0 && (
+        <p className="mt-3 text-sm text-muted-foreground">
+          {links.data.hasMore
+            ? "このページには共有リンクがありません。次のページも確認してください。"
+            : "共有リンクはありません。"}
+        </p>
+      )}
+      {links.data?.items.length ? (
+        <ul className="mt-3 space-y-2">
+          {links.data.items.map((item) => (
+            <li key={item.id} className="flex min-w-0 items-center gap-2 rounded-xl border p-3">
+              <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <a
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-w-0 flex-1 break-all text-sm text-primary underline-offset-4 hover:underline"
+              >
+                {item.url}
+              </a>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {item.source === "friend" ? "フレンド" : "グループ"}・
+                {new Date(item.createdAt).toLocaleString("ja-JP")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="mt-3 flex justify-between gap-2">
+        <button
+          type="button"
+          className="flex items-center rounded-xl border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+          disabled={page === 0 || links.isFetching}
+          onClick={() => setPage((current) => Math.max(0, current - 1))}
+          aria-label="共有リンクの前のページ"
+        >
+          <ChevronLeft className="h-4 w-4" /> 前へ
+        </button>
+        <span className="self-center text-xs text-muted-foreground">{page + 1}ページ目</span>
+        <button
+          type="button"
+          className="flex items-center rounded-xl border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
+          disabled={!links.data?.hasMore || links.isFetching}
+          onClick={() => {
+            if (!snapshot && links.data) setSnapshot(links.data.snapshot);
+            setPage((current) => current + 1);
+          }}
+          aria-label="共有リンクの次のページ"
+        >
+          次へ <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+      {links.data?.limitReached && (
+        <p className="mt-2 text-center text-xs text-muted-foreground">
+          1回の一覧表示は個人・グループそれぞれ5万件までです。
+        </p>
+      )}
+    </div>
   );
 }

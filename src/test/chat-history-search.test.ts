@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { escapeLikeTerm, normalizeHistoryFilters } from "@/lib/chat-history-search";
+import {
+  escapeLikeTerm,
+  normalizeHistoryFilters,
+  OTHER_ATTACHMENT_TYPE_FILTER,
+} from "@/lib/chat-history-search";
 
 describe("chat history search filters", () => {
   it("escapes LIKE wildcards as literal characters", () => {
@@ -22,5 +26,17 @@ describe("chat history search filters", () => {
       fromDay: "2026-12-07",
       toDay: "2026-12-08",
     });
+  });
+
+  it("keeps a selected attachment kind as a searchable criterion", () => {
+    expect(normalizeHistoryFilters({ attachmentKind: "image" })).toEqual({
+      attachmentKind: "image",
+    });
+  });
+
+  it("includes legacy attachments without MIME metadata in the other-file filter", () => {
+    expect(OTHER_ATTACHMENT_TYPE_FILTER).toBe(
+      "file_type.is.null,and(file_type.not.like.image/%,file_type.not.like.video/%,file_type.not.like.audio/%)",
+    );
   });
 });
