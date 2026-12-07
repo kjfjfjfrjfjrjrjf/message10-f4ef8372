@@ -38,8 +38,12 @@ import {
   BookUser,
   UserPlus,
   Check,
+  Copy,
+  Share2,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { QRCodeSVG } from "qrcode.react";
+import { FriendQrScanner } from "@/components/FriendQrScanner";
 import {
   getProfiles,
   signedUrl,
@@ -77,6 +81,17 @@ import { startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { ChatHistorySearch } from "@/components/ChatHistorySearch";
+import { StickerMessage, StickerPicker, stickerIdFromBody } from "@/components/StickerKit";
+import {
+  displayMentionText,
+  encodeMention,
+  getMentionQuery,
+  insertMentionAtQuery,
+} from "@/lib/group-mentions";
+import { MessageForwarder } from "@/components/MessageForwarder";
+import { GroupBoardDialog } from "@/components/GroupBoardDialog";
+import { decodeAlbumMetadata, decodeNoteEvent } from "@/lib/group-board";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 import {
   enqueueTextMessage,
@@ -106,11 +121,15 @@ const time = (d: string) =>
 
 export function JoinGroupDialog() {
   const [open, setOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function submit() {
-    const normalized = code.trim().toUpperCase();
+    const normalized = code
+      .normalize("NFKC")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]/g, "");
     if (!/^[A-Z0-9]{15}$/.test(normalized)) {
       toast.error("グループコードは15桁の英数字で入力してください");
       return;
@@ -142,18 +161,46 @@ export function JoinGroupDialog() {
             15桁の英数字を入力すると管理者へ参加申請が届きます。
           </DialogDescription>
         </DialogHeader>
-        <Input
-          value={code}
-          maxLength={15}
-          autoCapitalize="characters"
-          placeholder="例：AB12CD34EF56G78"
-          onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))}
-          aria-label="15桁のグループコード"
-        />
+        <div className="flex gap-2">
+          <Input
+            value={code}
+            maxLength={15}
+            autoCapitalize="characters"
+            placeholder="例：AB12CD34EF56G78"
+            onChange={(e) =>
+              setCode(
+                e.target.value
+                  .normalize("NFKC")
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, ""),
+              )
+            }
+            aria-label="15桁のグループコード"
+          />
+          <Button type="button" variant="outline" onClick={() => setScanOpen(true)}>
+            QR読取
+          </Button>
+        </div>
         <Button disabled={busy || code.length !== 15} onClick={submit}>
           {busy ? "申請中…" : "参加申請を送る"}
         </Button>
       </DialogContent>
+      <FriendQrScanner
+        open={scanOpen}
+        onOpenChange={setScanOpen}
+        onRead={(value) => {
+          const normalized = value
+            .normalize("NFKC")
+            .toUpperCase()
+            .replace(/[^A-Z0-9]/g, "");
+          if (normalized.length !== 15) {
+            toast.error("グループコードのQRではありません。15桁のコードを読み取ってください");
+            return;
+          }
+          setCode(normalized);
+          toast.success("グループコードを読み取りました");
+        }}
+      />
     </Dialog>
   );
 }
@@ -250,12 +297,14 @@ export function GroupConversation({
   me,
   group,
   friends,
+  groups,
   onBack,
   onLeft,
 }: {
   me: Profile;
   group: Group;
   friends: Profile[];
+  groups: Group[];
   onBack: () => void;
   onLeft: () => void;
 }) {
@@ -310,13 +359,16 @@ export function GroupConversation({
     return subscribeToSendQueue(update);
   }, [group.id, me.id]);
   const fq = find.trim().toLowerCase();
+  const chatMessages = msgs.filter(
+    (message) => !decodeNoteEvent(message.body) && !decodeAlbumMetadata(message.body),
+  );
   const shown = fq
-    ? msgs.filter(
+    ? chatMessages.filter(
         (m) =>
           !m.deleted_at &&
           (m.body.toLowerCase().includes(fq) || (m.file_name ?? "").toLowerCase().includes(fq)),
       )
-    : msgs;
+    : chatMessages;
   const [typers, setTypers] = useState<Record<string, string>>({});
   const [atBottom, setAtBottom] = useState(true);
   const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -643,6 +695,18 @@ export function GroupConversation({
 
   const rows = members.data?.rows ?? [];
   const profiles = members.data?.profiles;
+  const mentionQuery = getMentionQuery(text);
+  const mentionSuggestions = mentionQuery
+    ? rows
+        .map((row) => ({
+          id: row.user_id,
+          name: profiles?.get(row.user_id)?.display_name ?? "メンバー",
+        }))
+        .filter((person) =>
+          person.name.toLocaleLowerCase("ja").includes(mentionQuery.query.toLocaleLowerCase("ja")),
+        )
+        .slice(0, 8)
+    : [];
   const receiptIds = msgs.map((m) => m.id);
   const receipts = useQuery({
     queryKey: ["group-reads", group.id, receiptIds],
@@ -694,7 +758,17 @@ export function GroupConversation({
         >
           <Search className="h-4 w-4" />
         </Button>
+        <ChatHistorySearch
+          kind="group"
+          conversationId={group.id}
+          myId={me.id}
+          participants={rows.map((row) => ({
+            id: row.user_id,
+            name: profiles?.get(row.user_id)?.display_name ?? "メンバー",
+          }))}
+        />
         <GroupWeeklySummary groupId={group.id} groupName={group.name} />
+        <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
         <GroupRosterDialog
           me={me}
           group={group}
@@ -822,7 +896,11 @@ export function GroupConversation({
                           {m.reply_to_id && (
                             <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />
                           )}
-                          <FormattedText body={m.body} />
+                          {stickerIdFromBody(m.body) ? (
+                            <StickerMessage id={stickerIdFromBody(m.body)!} />
+                          ) : (
+                            <FormattedText body={displayMentionText(m.body)} />
+                          )}
                         </>
                       )}
                       <div className="mt-0.5 text-[10px] opacity-70">
@@ -851,6 +929,16 @@ export function GroupConversation({
                       {!deleted && m.body && <CopyMessage body={m.body} />}
                       {!deleted && (
                         <MessageThread kind="group" message={m} myId={me.id} targetId={group.id} />
+                      )}
+                      {!deleted && m.body.trim() && (
+                        <MessageForwarder
+                          body={m.body}
+                          currentUserId={me.id}
+                          sourceKind="group"
+                          sourceId={group.id}
+                          friends={friends}
+                          groups={groups}
+                        />
                       )}
                       {isMine &&
                         !deleted &&
@@ -962,6 +1050,31 @@ export function GroupConversation({
             sendMany(fs);
           }}
         />
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="スタンプを選ぶ"
+              title="スタンプを選ぶ"
+              disabled={uploading}
+            >
+              <span aria-hidden="true" className="text-lg">
+                ✨
+              </span>
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>スタンプを選ぶ</DialogTitle>
+              <DialogDescription>
+                20,000種類から検索できます。選択後、送信ボタンを押してください。
+              </DialogDescription>
+            </DialogHeader>
+            <StickerPicker onPick={(token) => setText(token)} disabled={uploading} />
+          </DialogContent>
+        </Dialog>
         <Button
           type="button"
           size="icon"
@@ -973,13 +1086,50 @@ export function GroupConversation({
         >
           <Paperclip className="h-4 w-4" />
         </Button>
-        <TextEditor
-          value={text}
-          onChange={onType}
-          disabled={uploading}
-          onSubmit={() => formRef.current?.requestSubmit()}
-          onFiles={sendMany}
-        />
+        <div className="relative min-w-0 flex-1">
+          <TextEditor
+            value={text}
+            onChange={onType}
+            disabled={uploading}
+            onSubmit={() => formRef.current?.requestSubmit()}
+            onFiles={sendMany}
+          />
+          {mentionQuery && (
+            <div
+              className="absolute bottom-full left-0 z-20 mb-2 max-h-48 w-full overflow-y-auto rounded-xl border bg-card p-1 shadow-lg"
+              role="listbox"
+              aria-label="メンションするメンバー"
+            >
+              {mentionSuggestions.length ? (
+                mentionSuggestions.map((person) => (
+                  <button
+                    key={person.id}
+                    type="button"
+                    role="option"
+                    aria-selected="false"
+                    className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() =>
+                      setText((value) =>
+                        insertMentionAtQuery(
+                          value,
+                          encodeMention(person.id, person.name),
+                          mentionQuery.start,
+                        ),
+                      )
+                    }
+                  >
+                    @{person.name}
+                  </button>
+                ))
+              ) : (
+                <p className="px-3 py-2 text-xs text-muted-foreground">
+                  該当するメンバーはいません
+                </p>
+              )}
+            </div>
+          )}
+        </div>
         <VoiceRecorder disabled={uploading} onDone={(f) => void sendFile(f)} />
         <Button
           size="icon"
@@ -1221,6 +1371,40 @@ function GroupInfoDialog({
     onLeft();
   }
 
+  async function copyGroupCode() {
+    if (!group.group_code) return;
+    try {
+      await navigator.clipboard.writeText(group.group_code);
+      toast.success("グループコードをコピーしました");
+    } catch {
+      const input = document.createElement("textarea");
+      input.value = group.group_code;
+      input.style.position = "fixed";
+      input.style.opacity = "0";
+      document.body.appendChild(input);
+      input.select();
+      const copied = document.execCommand("copy");
+      input.remove();
+      if (copied) toast.success("グループコードをコピーしました");
+      else toast.error("コピーできませんでした。コードを選択してコピーしてください");
+    }
+  }
+
+  async function shareGroupCode() {
+    if (!group.group_code) return;
+    const text = `${group.name}への参加コード：${group.group_code}\nそらトークで「グループコードで参加」から申請してください。`;
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: `${group.name}のグループコード`, text });
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError"))
+          toast.error("共有できませんでした");
+      }
+    } else {
+      await copyGroupCode();
+    }
+  }
+
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
@@ -1237,16 +1421,36 @@ function GroupInfoDialog({
         </DialogHeader>
         <div className="rounded-xl bg-muted p-3 text-sm">
           <p className="text-xs text-muted-foreground">参加用グループコード（15桁英数字）</p>
-          <p className="mt-1 select-all font-mono font-bold tracking-widest">
-            {group.group_code || "コード機能の準備中"}
-          </p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            {group.group_code
-              ? isAdmin
-                ? "あなたは作成者・管理者です。"
-                : "作成者が参加申請を承認します。"
-              : "既存のグループチャットはそのまま利用できます。コード機能はDB更新後に有効になります。"}
-          </p>
+          {group.group_code ? (
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <code className="select-all rounded-lg bg-background px-3 py-2 font-mono text-base font-bold tracking-widest">
+                  {group.group_code}
+                </code>
+                <Button type="button" size="sm" variant="outline" onClick={copyGroupCode}>
+                  <Copy className="mr-1 h-4 w-4" />
+                  コピー
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={shareGroupCode}>
+                  <Share2 className="mr-1 h-4 w-4" />
+                  共有
+                </Button>
+              </div>
+              <div className="mt-3 flex flex-col items-center gap-2 rounded-lg bg-background p-3 sm:flex-row">
+                <QRCodeSVG value={group.group_code} size={136} level="M" includeMargin />
+                <p className="text-xs text-muted-foreground">
+                  参加する人は「コードで参加」→「QR読取」で読み取れます。申請後、作成者が承認すると参加できます。
+                </p>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {isAdmin ? "あなたは作成者・管理者です。" : "作成者が参加申請を承認します。"}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-muted-foreground">
+              この既存グループには参加コードがまだありません。通常のメンバー招待は引き続き使えます。
+            </p>
+          )}
         </div>
         <div className="flex gap-2">
           <Input

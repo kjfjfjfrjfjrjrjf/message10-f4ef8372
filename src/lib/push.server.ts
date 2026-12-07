@@ -1,5 +1,6 @@
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { displayMentionText, mentionedUserIds } from "@/lib/group-mentions";
 
 export type PushCategory = "messages" | "calls" | "friend_requests";
 export type PushPayload = { title: string; body: string; url: string; tag: string; badge?: number };
@@ -120,7 +121,10 @@ export function previewOf(m: {
   file_type: string | null;
   image_path: string | null;
 }): string {
-  if (m.body) return m.body.length > 80 ? `${m.body.slice(0, 80)}…` : m.body;
+  if (m.body) {
+    const body = displayMentionText(m.body);
+    return body.length > 80 ? `${body.slice(0, 80)}…` : body;
+  }
   if (m.file_type?.startsWith("image/")) return "写真を送信しました";
   if (m.file_type?.startsWith("video/")) return "動画を送信しました";
   return "ファイルを送信しました";
@@ -159,20 +163,27 @@ export async function pushForGroupMessage(messageId: string) {
     supabaseAdmin.from("group_members").select("user_id, muted").eq("group_id", m.group_id),
     displayName(m.sender_id),
   ]);
+  const mentioned = new Set(mentionedUserIds(m.body));
   let sent = 0;
   for (const mem of members ?? []) {
     if (mem.user_id === m.sender_id || mem.muted) continue;
+    const wasMentioned = mentioned.has(mem.user_id.toLowerCase());
     sent += await sendPushToUser({
       userId: mem.user_id,
       fromUserId: m.sender_id,
       category: "messages",
       payload: {
-        title: group?.name ?? "グループ",
-        body: `${sender}: ${previewOf(m)}`,
+        title: wasMentioned
+          ? `${group?.name ?? "グループ"}でメンション`
+          : (group?.name ?? "グループ"),
+        body: wasMentioned
+          ? `${sender}さんがあなたにメンションしました`
+          : `${sender}: ${previewOf(m)}`,
         url: `/chats?group=${m.group_id}`,
         tag: `group-${m.group_id}`,
       },
       dedupeKey: `gmsg-${m.id}-${mem.user_id}`,
+      ...(wasMentioned ? { urgency: "high" as const } : {}),
     });
   }
   return sent;

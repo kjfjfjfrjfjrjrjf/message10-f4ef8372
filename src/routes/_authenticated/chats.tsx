@@ -19,7 +19,7 @@ import {
 } from "@/lib/chat-media";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import {
@@ -74,6 +74,10 @@ import { startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
+import { ChatHistorySearch } from "@/components/ChatHistorySearch";
+import { FriendLists } from "@/components/FriendLists";
+import { StickerMessage, StickerPicker, stickerIdFromBody } from "@/components/StickerKit";
+import { MessageForwarder } from "@/components/MessageForwarder";
 import {
   enqueueTextMessage,
   getQueuedTextMessages,
@@ -152,7 +156,12 @@ function ChatsPage() {
   const [sel, setSel] = useState<Profile | null>(null);
   const [selGroupId, setSelGroupId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [friendListIds, setFriendListIds] = useState<Set<string> | null>(null);
   const qn = q.trim().toLowerCase();
+  const onFriendListChange = useCallback((visible: readonly { id: string }[]) => {
+    setFriendListIds(new Set(visible.map((friend) => friend.id)));
+  }, []);
+  useEffect(() => setFriendListIds(null), [me.data?.id]);
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
   const pinnedGroups = useMemo(() => new Set(pins.data?.group ?? []), [pins.data?.group]);
   const pinnedFriends = useMemo(() => new Set(pins.data?.friend ?? []), [pins.data?.friend]);
@@ -169,10 +178,14 @@ function ChatsPage() {
     () =>
       friends.data &&
       pinnedFirst(
-        friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)),
+        friends.data.filter(
+          (f) =>
+            (!qn || f.display_name.toLowerCase().includes(qn)) &&
+            (!friendListIds || friendListIds.has(f.id)),
+        ),
         pinnedFriends,
       ),
-    [friends.data, pinnedFriends, qn],
+    [friends.data, pinnedFriends, qn, friendListIds],
   );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
@@ -285,6 +298,20 @@ function ChatsPage() {
           <h2 className="font-bold">フレンド</h2>
           <GroupDialog friends={friends.data ?? []} onStart={(ids, pw) => call("video", ids, pw)} />
         </div>
+        {me.data && (
+          <details className="mb-2 rounded-xl border bg-background">
+            <summary className="cursor-pointer px-3 py-2 text-sm font-medium">
+              自分用の友だちリスト
+            </summary>
+            <div className="p-2">
+              <FriendLists
+                userId={me.data.id}
+                friends={friends.data ?? []}
+                onListChange={onFriendListChange}
+              />
+            </div>
+          </details>
+        )}
         <ul className="mt-2 space-y-1">
           {friends.data?.length === 0 && (
             <li className="p-3 text-sm text-muted-foreground">
@@ -331,6 +358,7 @@ function ChatsPage() {
             me={me.data}
             group={selGroup}
             friends={friends.data ?? []}
+            groups={groups.data ?? []}
             onBack={closeAll}
             onLeft={closeAll}
           />
@@ -339,6 +367,8 @@ function ChatsPage() {
             key={sel.id}
             me={me.data}
             friend={sel}
+            forwardFriends={friends.data ?? []}
+            forwardGroups={groups.data ?? []}
             onBack={closeAll}
             onCall={(k) => call(k, [sel.id])}
           />
@@ -421,11 +451,15 @@ function GroupDialog({
 function Conversation({
   me,
   friend,
+  forwardFriends,
+  forwardGroups,
   onBack,
   onCall,
 }: {
   me: Profile;
   friend: Profile;
+  forwardFriends: Profile[];
+  forwardGroups: import("@/lib/data").Group[];
   onBack: () => void;
   onCall: (k: "video" | "audio") => void;
 }) {
@@ -796,6 +830,15 @@ function Conversation({
         >
           <Search className="h-4 w-4" />
         </Button>
+        <ChatHistorySearch
+          kind="friend"
+          conversationId={friend.id}
+          myId={me.id}
+          participants={[
+            { id: me.id, name: "自分" },
+            { id: friend.id, name: friend.display_name },
+          ]}
+        />
         <ScheduleDialog me={me} friend={friend} />
         <Button
           size="icon"
@@ -906,7 +949,11 @@ function Conversation({
                           {m.reply_to_id && (
                             <ReplyQuote parent={msgs.find((x) => x.id === m.reply_to_id)} />
                           )}
-                          <FormattedText body={m.body} />
+                          {stickerIdFromBody(m.body) ? (
+                            <StickerMessage id={stickerIdFromBody(m.body)!} />
+                          ) : (
+                            <FormattedText body={m.body} />
+                          )}
                         </>
                       )}
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs opacity-80">
@@ -958,6 +1005,16 @@ function Conversation({
                           message={m}
                           myId={me.id}
                           targetId={friend.id}
+                        />
+                      )}
+                      {!deleted && m.body.trim() && (
+                        <MessageForwarder
+                          body={m.body}
+                          currentUserId={me.id}
+                          sourceKind="friend"
+                          sourceId={friend.id}
+                          friends={forwardFriends}
+                          groups={forwardGroups}
                         />
                       )}
                     </div>
@@ -1047,6 +1104,31 @@ function Conversation({
             sendMany(fs);
           }}
         />
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="スタンプを選ぶ"
+              title="スタンプを選ぶ"
+              disabled={uploading}
+            >
+              <span aria-hidden="true" className="text-lg">
+                ✨
+              </span>
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>スタンプを選ぶ</DialogTitle>
+              <DialogDescription>
+                20,000種類から検索できます。選択後、送信ボタンを押してください。
+              </DialogDescription>
+            </DialogHeader>
+            <StickerPicker onPick={(token) => setText(token)} disabled={uploading} />
+          </DialogContent>
+        </Dialog>
         <Button
           type="button"
           size="icon"
