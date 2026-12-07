@@ -25,6 +25,14 @@ function kind(type: string): "image" | "video" | "audio" | "file" {
   return "file";
 }
 
+function kindLabel(type: string): string {
+  if (type.startsWith("image/")) return "写真";
+  if (type.startsWith("video/")) return "動画";
+  if (type.startsWith("audio/")) return "音声";
+  if (type === "application/zip" || type === "application/x-zip-compressed") return "ZIP";
+  return "ファイル";
+}
+
 function readIds(key: string): Set<string> {
   if (typeof window === "undefined") return new Set();
   try {
@@ -98,13 +106,13 @@ function AttachmentCard({
           )
         ) : (
           <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">
-            {kind(item.type)}
+            {kindLabel(item.type)}
           </div>
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{item.name}</p>
           <p className="text-xs text-muted-foreground">
-            {item.source === "friend" ? "フレンド共有" : "グループ共有"}
+            {kindLabel(item.type)}・{item.source === "friend" ? "フレンド共有" : "グループ共有"}
           </p>
           <time className="text-xs text-muted-foreground">
             共有日時: {new Date(item.createdAt).toLocaleString("ja-JP")}

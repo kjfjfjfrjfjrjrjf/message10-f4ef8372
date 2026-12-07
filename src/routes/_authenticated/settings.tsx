@@ -1,8 +1,8 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
-import { LogOut, KeyRound, Trash2 } from "lucide-react";
+import { FileArchive, LogOut, KeyRound, Trash2 } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { deleteMyAccount } from "@/lib/account.functions";
 import { DELETE_CONFIRM_WORD } from "@/lib/account";
@@ -26,7 +26,6 @@ import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AttachmentLibrary } from "@/components/AttachmentLibrary";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -117,7 +116,20 @@ function SettingsPage() {
         <NotificationSettingsPanel userId={userId} />
       </section>
       <NotificationHistoryPanel />
-      <AttachmentLibrary userId={userId} />
+      <section className="rounded-3xl bg-card p-6 shadow-soft">
+        <h2 className="flex items-center gap-2 font-bold">
+          <FileArchive className="h-5 w-5 text-primary" /> 添付ファイル
+        </h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          写真・動画・音声・ZIP・その他のファイルを、専用ページで確認できます。
+        </p>
+        <Link
+          to="/attachments"
+          className="mt-4 flex items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:opacity-90"
+        >
+          添付ファイル一覧を開く
+        </Link>
+      </section>
       <SessionManagementPanel onSignOutAll={signOutAllDevices} />
       <section className="flex items-center justify-between rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="font-bold">表示（ライト／ダーク）</h2>

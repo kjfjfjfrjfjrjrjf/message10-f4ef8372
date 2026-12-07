@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Users, Cloud, Radio, Settings } from "lucide-react";
+import { MessageCircle, Users, Cloud, Paperclip, Radio, Settings } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   getFriends,
@@ -564,6 +564,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/online" className={tab} activeProps={active}>
             <Radio className="h-6 w-6" />
             オンライン
+          </Link>
+          <Link to="/attachments" className={tab} activeProps={active}>
+            <Paperclip className="h-6 w-6" />
+            添付
           </Link>
           <Link to="/settings" className={tab} activeProps={active}>
             <Settings className="h-6 w-6" />
