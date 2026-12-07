@@ -16,13 +16,29 @@ describe("built-in stickers", () => {
     expect(STICKER_CATALOG_SIZE).toBe(20_000);
   });
 
-  it("renders static and animated stickers accessibly", () => {
+  it("renders original SVG artwork and animates the legacy sticker IDs", () => {
     const { rerender } = render(<StickerMessage id="heart" />);
-    expect(screen.getByRole("img", { name: "ありがとう" })).toHaveTextContent("💖");
-    expect(screen.getByRole("img", { name: "ありがとう" })).not.toHaveClass("sticker-pulse");
+    const heart = screen.getByRole("img", { name: "ありがとう" });
+    expect(heart).toHaveClass("sticker-pulse");
+    expect(heart.querySelector('svg[data-sticker-artwork="original-svg"]')).toBeInTheDocument();
+    expect(heart).not.toHaveTextContent("💖");
 
     rerender(<StickerMessage id="hello" />);
     expect(screen.getByRole("img", { name: "こんにちは" })).toHaveClass("sticker-wiggle");
+  });
+
+  it("renders a distinct deterministic illustration for each generated sticker ID", () => {
+    const { rerender } = render(<StickerMessage id="v-0-0-0" />);
+    const first = screen.getByRole("img").querySelector("svg");
+    expect(first).toHaveAttribute("data-character-index", "0");
+    expect(first).toHaveAttribute("data-mood-index", "0");
+    expect(first).toHaveAttribute("data-theme-index", "0");
+    const firstCharacterIndex = first?.getAttribute("data-character-index");
+
+    rerender(<StickerMessage id="v-1-0-0" />);
+    const second = screen.getByRole("img").querySelector("svg");
+    expect(second).toHaveAttribute("data-character-index", "1");
+    expect(second?.getAttribute("data-character-index")).not.toBe(firstCharacterIndex);
   });
 
   it("offers at least eight stickers and sends the stable token when one is picked", () => {
