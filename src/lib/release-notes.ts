@@ -23,6 +23,24 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.15",
+    date: "2026-12-08",
+    title: "QRコード読み取りのカメラ起動を修正しました",
+    items: [
+      "カメラ許可をユーザーのボタン操作から要求し、映像が表示されない問題を改善しました。",
+      "権限拒否やカメラ未検出時の案内を追加し、許可後に再試行できるようにしました。",
+    ],
+    details: [
+      {
+        text: "QRリーダーを開いた後の非同期処理からカメラ権限を要求せず、明示的な起動操作で背面カメラを優先して開始します。読み取り終了や画面を閉じた時は映像ストリームを停止します。",
+        category: "不具合修正",
+        usage:
+          "QRリーダーで「カメラを起動」を押し、ブラウザーから尋ねられたらカメラを許可してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.14",
     date: "2026-12-08",
     title: "全体Lintの整形エラーを修正しました",
