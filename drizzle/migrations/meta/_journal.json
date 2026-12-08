@@ -36,6 +36,13 @@
       "when": 1796609852882,
       "tag": "0004_reads_online_reports_edits_media",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796723685402,
+      "tag": "0005_fix_call_invites_schedule_passcode_group_join",
+      "breakpoints": true
     }
   ]
 }

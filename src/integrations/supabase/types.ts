@@ -242,6 +242,7 @@ export type Database = {
         Row: {
           created_at: string
           created_by: string
+          group_code: string
           id: string
           name: string
         }
@@ -249,12 +250,14 @@ export type Database = {
         Insert: {
           created_at?: string
           created_by: string
+          group_code?: string
           id?: string
           name: string
         }
         Update: {
           created_at?: string
           created_by?: string
+          group_code?: string
           id?: string
           name?: string
         }
@@ -397,6 +400,42 @@ export type Database = {
             columns: ["inviter_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      group_join_requests: {
+        Row: {
+          created_at: string
+          group_id: string
+          id: string
+          requester_id: string
+          reviewed_at: string | null
+          status: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          group_id: string
+          id?: string
+          requester_id: string
+          reviewed_at?: string | null
+          status?: string
+        }
+        Update: {
+          created_at?: string
+          group_id?: string
+          id?: string
+          requester_id?: string
+          reviewed_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "group_join_requests_group_id_fkey"
+            columns: ["group_id"]
+            isOneToOne: false
+            referencedRelation: "chat_groups"
             referencedColumns: ["id"]
           },
         ]
@@ -759,26 +798,35 @@ export type Database = {
       }
       scheduled_messages: {
         Row: {
+          attempts: number
           body: string
           created_at: string
+          failed_at: string | null
           id: string
+          last_error: string | null
           receiver_id: string
           send_at: string
           sender_id: string
         }
         ComputedFields: never
         Insert: {
+          attempts?: number
           body: string
           created_at?: string
+          failed_at?: string | null
           id?: string
+          last_error?: string | null
           receiver_id: string
           send_at: string
           sender_id: string
         }
         Update: {
+          attempts?: number
           body?: string
           created_at?: string
+          failed_at?: string | null
           id?: string
+          last_error?: string | null
           receiver_id?: string
           send_at?: string
           sender_id?: string
@@ -856,6 +904,16 @@ export type Database = {
           last_sign_in_at: string
         }[]
       }
+      get_group_join_requests: {
+        Args: { g: string }
+        Returns: {
+          created_at: string
+          request_id: string
+          requester_avatar: string
+          requester_id: string
+          requester_name: string
+        }[]
+      }
       get_group_pending_invites: {
         Args: { g: string }
         Returns: {
@@ -900,16 +958,26 @@ export type Database = {
       is_call_host: { Args: { c: string }; Returns: boolean }
       is_group_member: { Args: { g: string; u: string }; Returns: boolean }
       is_related: { Args: { a: string; b: string }; Returns: boolean }
+      kick_group_member: {
+        Args: { g: string; target: string }
+        Returns: undefined
+      }
       leave_group: { Args: { g: string }; Returns: undefined }
+      make_group_code: { Args: Record<PropertyKey, never>; Returns: string }
       mark_group_read: { Args: { g: string }; Returns: undefined }
       mark_read: { Args: { friend: string }; Returns: undefined }
       rename_group: { Args: { _name: string; g: string }; Returns: undefined }
+      request_group_join: { Args: { _code: string }; Returns: string }
       resolve_account_report: {
         Args: { _report: string; _resolution: string; _status: string }
         Returns: undefined
       }
       respond_group_invite: {
         Args: { _accept: boolean; _invite: string }
+        Returns: string
+      }
+      respond_group_join_request: {
+        Args: { _accept: boolean; _request: string }
         Returns: string
       }
       save_push_subscription: {
