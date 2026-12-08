@@ -5,9 +5,15 @@ import { AppShell } from "@/components/AppShell";
 export const Route = createFileRoute("/_authenticated")({
   ssr: false,
   beforeLoad: async () => {
-    const { data } = await supabase.auth.getUser();
-    if (!data.user) throw redirect({ to: "/auth" });
-    return { userId: data.user.id };
+    const { data, error } = await supabase.auth.getUser();
+    if (data.user) return { userId: data.user.id };
+
+    if (error) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session?.user) return { userId: sessionData.session.user.id };
+    }
+
+    throw redirect({ to: "/auth" });
   },
   component: () => (
     <AppShell>

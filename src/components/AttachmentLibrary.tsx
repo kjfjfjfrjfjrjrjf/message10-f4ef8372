@@ -1,5 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, ExternalLink, FileArchive, Link2, Pin, Star } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  ExternalLink,
+  FileArchive,
+  Link2,
+  Pin,
+  Star,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { CHAT_IMAGE_2K, signedUrl } from "@/lib/data";
@@ -361,9 +369,7 @@ function SharedLinksSection({ userId }: { userId: string }) {
         .select("id, body, created_at")
         .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`);
       if (snapshot) friendQuery = friendQuery.lte("created_at", snapshot.friendCreatedAt);
-      let groupQuery = supabase
-        .from("group_messages")
-        .select("id, body, created_at");
+      let groupQuery = supabase.from("group_messages").select("id, body, created_at");
       if (snapshot) groupQuery = groupQuery.lte("created_at", snapshot.groupCreatedAt);
       const [messages, groupMessages] = await Promise.all([
         friendQuery
@@ -390,10 +396,7 @@ function SharedLinksSection({ userId }: { userId: string }) {
             source: row.source,
           })),
         )
-        .sort(
-          (a, b) =>
-            b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id),
-        );
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
       const nextSnapshot = snapshot ?? {
         friendCreatedAt: messages.data?.[0]?.created_at ?? new Date().toISOString(),
         groupCreatedAt: groupMessages.data?.[0]?.created_at ?? new Date().toISOString(),

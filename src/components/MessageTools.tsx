@@ -44,6 +44,32 @@ type Message = {
   deleted_at?: string | null | undefined;
 };
 
+export type HistoryCursor = { created_at: string; id: string };
+
+/** PostgREST predicate for rows strictly older than a (created_at, id) descending cursor. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function historyCursorFilter(cursor: HistoryCursor): string {
+  return `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`;
+}
+
+/** Merge a fetched page with realtime state, preferring already-observed versions of duplicate IDs. */
+// eslint-disable-next-line react-refresh/only-export-components
+export function reconcileHistoryPage<T extends { id: string; created_at: string }>(
+  current: T[],
+  fetched: T[],
+  includeCurrentRows: boolean,
+): T[] {
+  const rows = new Map(fetched.map((row) => [row.id, row]));
+  for (const row of current) {
+    if (includeCurrentRows || rows.has(row.id)) {
+      rows.set(row.id, { ...rows.get(row.id), ...row });
+    }
+  }
+  return [...rows.values()]
+    .sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
+    .slice(-MESSAGE_WINDOW);
+}
+
 type EditHistoryEntry = { body: string; editedAt: string };
 const EDIT_HISTORY_PREFIX = "soratalk-edit-history:";
 
@@ -332,7 +358,7 @@ export function MessageThread({
   const [open, setOpen] = useState(false);
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
-  const [before, setBefore] = useState<string | null>(null);
+  const [before, setBefore] = useState<HistoryCursor | null>(null);
   const qc = useQueryClient();
   const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   const key = ["thread", kind, message.id, before];
@@ -347,8 +373,9 @@ export function MessageThread({
         .select("id, sender_id, body, created_at, edited_at, deleted_at")
         .eq("reply_to_id", message.id)
         .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(MESSAGE_WINDOW);
-      if (before) query = query.lt("created_at", before);
+      if (before) query = query.or(historyCursorFilter(before));
       const { data, error } = await query;
       if (error) throw error;
       const rows = (data ?? []).reverse();
@@ -454,7 +481,10 @@ export function MessageThread({
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setBefore(replies.data?.rows[0]?.created_at ?? null)}
+              onClick={() => {
+                const first = replies.data?.rows[0];
+                setBefore(first ? { created_at: first.created_at, id: first.id } : null);
+              }}
             >
               以前の返信
             </Button>

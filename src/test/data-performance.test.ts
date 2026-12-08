@@ -34,6 +34,7 @@ type Query = {
   in: ReturnType<typeof vi.fn>;
   neq: ReturnType<typeof vi.fn>;
   gt: ReturnType<typeof vi.fn>;
+  order: ReturnType<typeof vi.fn>;
   is: ReturnType<typeof vi.fn>;
   limit: ReturnType<typeof vi.fn>;
   insert: ReturnType<typeof vi.fn>;
@@ -49,6 +50,7 @@ function query(result: unknown = { data: [], error: null }): Query {
     in: vi.fn(() => q),
     neq: vi.fn(() => q),
     gt: vi.fn(() => q),
+    order: vi.fn(() => q),
     is: vi.fn(() => q),
     limit: vi.fn(() => q),
     insert: vi.fn(() => q),
@@ -422,6 +424,43 @@ describe("group unread query reuse and exact counts", () => {
   });
 });
 
+describe("direct unread pagination", () => {
+  it("counts every unread message across stable keyset pages", async () => {
+    const firstPage = Array.from({ length: 1000 }, (_, index) => ({
+      id: `message-${String(index).padStart(4, "0")}`,
+      sender_id: "alice",
+    }));
+    const secondPage = Array.from({ length: 7 }, (_, index) => ({
+      id: `message-${String(index + 1000).padStart(4, "0")}`,
+      sender_id: "bob",
+    }));
+    const pages = [
+      query({ data: firstPage, error: null }),
+      query({ data: secondPage, error: null }),
+    ];
+    mocks.from.mockReturnValueOnce(pages[0]).mockReturnValueOnce(pages[1]);
+
+    expect(await data.getUnread("me")).toEqual({ alice: 1000, bob: 7 });
+    expect(mocks.from).toHaveBeenCalledTimes(2);
+    pages.forEach((page) => {
+      expect(page.select).toHaveBeenCalledWith("id, sender_id");
+      expect(page.eq).toHaveBeenCalledWith("receiver_id", "me");
+      expect(page.is).toHaveBeenNthCalledWith(1, "read_at", null);
+      expect(page.is).toHaveBeenNthCalledWith(2, "deleted_at", null);
+      expect(page.order).toHaveBeenCalledWith("id", { ascending: true });
+      expect(page.limit).toHaveBeenCalledWith(1000);
+    });
+    expect(pages[0]!.gt).not.toHaveBeenCalled();
+    expect(pages[1]!.gt).toHaveBeenCalledWith("id", "message-0999");
+  });
+
+  it("propagates a page query error instead of returning a partial count", async () => {
+    const failure = new Error("messages unavailable");
+    mocks.from.mockReturnValue(query({ data: null, error: failure }));
+    await expect(data.getUnread("me")).rejects.toBe(failure);
+  });
+});
+
 describe("local IDs do not replace server authorization", () => {
   it("gets profile, mutes, and call host ID from the local session without a getUser network request", async () => {
     const profile = { id: "me", display_name: "Me", friend_code: "123", avatar_path: null };
@@ -454,5 +493,34 @@ describe("local IDs do not replace server authorization", () => {
     mocks.from.mockReturnValue(query({ data: null, error: denied }));
     await expect(data.getMe()).rejects.toBe(denied);
     await expect(data.startCall("video", [])).rejects.toBe(denied);
+  });
+
+  it("sets a requested passcode before inserting call invitations", async () => {
+    const callQuery = query({ data: { id: "call-id" }, error: null });
+    const inviteQuery = query({ data: null, error: null });
+    const passcode = deferred<{ error: null }>();
+    const order: string[] = [];
+    inviteQuery.insert.mockImplementation(() => {
+      order.push("invite");
+      return inviteQuery;
+    });
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "calls") return callQuery;
+      if (table === "call_invites") return inviteQuery;
+      throw new Error(`Unexpected table: ${table}`);
+    });
+    mocks.rpc.mockImplementation(() => {
+      order.push("passcode");
+      return passcode.promise;
+    });
+
+    const started = data.startCall("video", ["friend"], "1234");
+    await flush();
+    expect(mocks.rpc).toHaveBeenCalledWith("set_call_passcode", { c: "call-id", pw: "1234" });
+    expect(mocks.from).not.toHaveBeenCalledWith("call_invites");
+    passcode.resolve({ error: null });
+    expect(await started).toBe("call-id");
+    expect(order).toEqual(["passcode", "invite"]);
+    expect(inviteQuery.insert).toHaveBeenCalledWith([{ call_id: "call-id", user_id: "friend" }]);
   });
 });

@@ -9,6 +9,9 @@ import {
   TextEditor,
   EditMessage,
   MessageThread,
+  historyCursorFilter,
+  reconcileHistoryPage,
+  type HistoryCursor,
 } from "@/components/MessageTools";
 import {
   mediaError,
@@ -322,7 +325,7 @@ export function GroupConversation({
   const flushingQueue = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [before, setBefore] = useState<string | null>(null);
+  const [before, setBefore] = useState<HistoryCursor | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
   const uploadingRef = useRef(false);
@@ -480,8 +483,9 @@ export function GroupConversation({
       .select("*")
       .eq("group_id", group.id)
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(MESSAGE_WINDOW);
-    if (before) history = history.lt("created_at", before);
+    if (before) history = history.or(historyCursorFilter(before));
     let alive = true;
     history.then(({ data, error }) => {
       if (!alive) return;
@@ -490,7 +494,7 @@ export function GroupConversation({
         return;
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
-      setMsgs((data ?? []).reverse());
+      setMsgs((prev) => reconcileHistoryPage(prev, (data ?? []).reverse(), !before));
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.sender_id !== me.id).map((m) => m.id),
       );
@@ -757,82 +761,88 @@ export function GroupConversation({
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
           <UsersRound className="h-4 w-4" />
         </div>
-        <div className="mr-auto min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="truncate font-bold">{group.name}</p>
           <p className="text-xs text-muted-foreground">{rows.length}人</p>
         </div>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="このトークを未読にする"
-          title="未読にする（この端末のみ）"
-          onClick={markUnreadAndLeave}
+        <div
+          className="flex max-w-[calc(100vw-10rem)] shrink-0 items-center gap-1 overflow-x-auto sm:max-w-none [&>*]:shrink-0"
+          role="toolbar"
+          aria-label="グループトーク操作"
         >
-          <Mail className="h-4 w-4" />
-        </Button>
-        <PinButton kind="group" id={group.id} />
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={
-            group.muted ? "このグループの通知をオンにする" : "このグループの通知をオフにする"
-          }
-          onClick={toggleMute}
-        >
-          {group.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="トーク内を検索"
-          onClick={() => {
-            setFindOpen((v) => !v);
-            setFind("");
-          }}
-        >
-          <Search className="h-4 w-4" />
-        </Button>
-        <ChatHistorySearch
-          kind="group"
-          conversationId={group.id}
-          myId={me.id}
-          participants={rows.map((row) => ({
-            id: row.user_id,
-            name: profiles?.get(row.user_id)?.display_name ?? "メンバー",
-          }))}
-        />
-        <ChatExportButton
-          kind="group"
-          conversationId={group.id}
-          myId={me.id}
-          conversationName={group.name}
-          participants={
-            new Map<string, string>([
-              [me.id, me.display_name],
-              ...Array.from(
-                profiles?.values() ?? [],
-                (profile) => [profile.id, profile.display_name] as [string, string],
-              ),
-            ])
-          }
-        />
-        <GroupWeeklySummary groupId={group.id} groupName={group.name} />
-        <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
-        <GroupRosterDialog
-          me={me}
-          group={group}
-          friends={friends}
-          memberIds={rows.map((r) => r.user_id)}
-          profiles={profiles}
-        />
-        <GroupInfoDialog
-          me={me}
-          group={group}
-          friends={friends}
-          memberIds={rows.map((r) => r.user_id)}
-          profiles={profiles}
-          onLeft={onLeft}
-        />
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="このトークを未読にする"
+            title="未読にする（この端末のみ）"
+            onClick={markUnreadAndLeave}
+          >
+            <Mail className="h-4 w-4" />
+          </Button>
+          <PinButton kind="group" id={group.id} />
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={
+              group.muted ? "このグループの通知をオンにする" : "このグループの通知をオフにする"
+            }
+            onClick={toggleMute}
+          >
+            {group.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="トーク内を検索"
+            onClick={() => {
+              setFindOpen((v) => !v);
+              setFind("");
+            }}
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+          <ChatHistorySearch
+            kind="group"
+            conversationId={group.id}
+            myId={me.id}
+            participants={rows.map((row) => ({
+              id: row.user_id,
+              name: profiles?.get(row.user_id)?.display_name ?? "メンバー",
+            }))}
+          />
+          <ChatExportButton
+            kind="group"
+            conversationId={group.id}
+            myId={me.id}
+            conversationName={group.name}
+            participants={
+              new Map<string, string>([
+                [me.id, me.display_name],
+                ...Array.from(
+                  profiles?.values() ?? [],
+                  (profile) => [profile.id, profile.display_name] as [string, string],
+                ),
+              ])
+            }
+          />
+          <GroupWeeklySummary groupId={group.id} groupName={group.name} />
+          <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
+          <GroupRosterDialog
+            me={me}
+            group={group}
+            friends={friends}
+            memberIds={rows.map((r) => r.user_id)}
+            profiles={profiles}
+          />
+          <GroupInfoDialog
+            me={me}
+            group={group}
+            friends={friends}
+            memberIds={rows.map((r) => r.user_id)}
+            profiles={profiles}
+            onLeft={onLeft}
+          />
+        </div>
       </div>
       <GroupWeeklyBanner groupId={group.id} />
       {findOpen && (
@@ -874,7 +884,10 @@ export function GroupConversation({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setBefore(msgs[0]?.created_at ?? null)}
+                onClick={() => {
+                  const first = msgs[0];
+                  setBefore(first ? { created_at: first.created_at, id: first.id } : null);
+                }}
               >
                 以前のメッセージ
               </Button>
@@ -1128,7 +1141,9 @@ export function GroupConversation({
           size="icon"
           variant={editImagesBeforeSend ? "secondary" : "ghost"}
           className="rounded-full"
-          aria-label={editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"}
+          aria-label={
+            editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"
+          }
           aria-pressed={editImagesBeforeSend}
           title="画像編集"
           disabled={uploading}

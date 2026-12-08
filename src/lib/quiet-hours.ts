@@ -46,10 +46,16 @@ function minutes(value: string) {
 }
 
 export function isQuietHoursNow(value: QuietHours, now = new Date()) {
-  if (!value.enabled || !value.days.includes(now.getDay())) return false;
+  if (!value.enabled) return false;
   const current = now.getHours() * 60 + now.getMinutes();
   const start = minutes(value.start);
   const end = minutes(value.end);
-  if (start === end) return true;
-  return start < end ? current >= start && current < end : current >= start || current < end;
+  const day = now.getDay();
+  if (start === end) return value.days.includes(day);
+  if (start < end) {
+    return value.days.includes(day) && current >= start && current < end;
+  }
+  if (current >= start) return value.days.includes(day);
+  if (current < end) return value.days.includes((day + 6) % 7);
+  return false;
 }

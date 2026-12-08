@@ -176,30 +176,39 @@ export async function startCall(kind: "video" | "audio", friendIds: string[], pa
     .select("id")
     .single();
   if (error) throw error;
+  if (passcode) {
+    const { error: e3 } = await supabase.rpc("set_call_passcode", { c: call.id, pw: passcode });
+    if (e3) throw e3;
+  }
   if (friendIds.length) {
     const { error: e2 } = await supabase
       .from("call_invites")
       .insert(friendIds.map((user_id) => ({ call_id: call.id, user_id })));
     if (e2) throw e2;
   }
-  if (passcode) {
-    const { error: e3 } = await supabase.rpc("set_call_passcode", { c: call.id, pw: passcode });
-    if (e3) throw e3;
-  }
   notifyEvent({ data: { kind: "call", id: call.id } }).catch(() => {});
   return call.id;
 }
 
 export async function getUnread(myId: string): Promise<Record<string, number>> {
-  const { data } = await supabase
-    .from("messages")
-    .select("sender_id")
-    .eq("receiver_id", myId)
-    .is("read_at", null)
-    .is("deleted_at", null)
-    .limit(1000);
   const out: Record<string, number> = {};
-  for (const r of data ?? []) out[r.sender_id] = (out[r.sender_id] ?? 0) + 1;
+  let cursor: string | undefined;
+  while (true) {
+    let request = supabase
+      .from("messages")
+      .select("id, sender_id")
+      .eq("receiver_id", myId)
+      .is("read_at", null)
+      .is("deleted_at", null)
+      .order("id", { ascending: true });
+    if (cursor) request = request.gt("id", cursor);
+    const { data, error } = await request.limit(1000);
+    if (error) throw error;
+    const rows = data ?? [];
+    for (const row of rows) out[row.sender_id] = (out[row.sender_id] ?? 0) + 1;
+    if (rows.length < 1000) break;
+    cursor = rows[rows.length - 1]!.id;
+  }
   return out;
 }
 

@@ -6,10 +6,13 @@ import { ReactionChips } from "@/components/ChatExtras";
 describe("ReactionChips participant display", () => {
   it("opens a visible participant list with a touch-accessible button", async () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    client.setQueryData(["reaction-profiles", ["user-a", "user-b"]], [
-      { id: "user-a", display_name: "あき" },
-      { id: "user-b", display_name: "ゆう" },
-    ]);
+    client.setQueryData(
+      ["reaction-profiles", ["user-a", "user-b"]],
+      [
+        { id: "user-a", display_name: "あき" },
+        { id: "user-b", display_name: "ゆう" },
+      ],
+    );
     render(
       <QueryClientProvider client={client}>
         <ReactionChips

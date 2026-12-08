@@ -67,7 +67,10 @@ export function ReactionChips({
   onToggle: (emoji: string) => void;
 }) {
   const [showParticipants, setShowParticipants] = useState(false);
-  const userIds = useMemo(() => [...new Set(items.flatMap((item) => item.userIds))].sort(), [items]);
+  const userIds = useMemo(
+    () => [...new Set(items.flatMap((item) => item.userIds))].sort(),
+    [items],
+  );
   const profiles = useQuery({
     queryKey: ["reaction-profiles", userIds],
     queryFn: () => getProfiles(userIds),

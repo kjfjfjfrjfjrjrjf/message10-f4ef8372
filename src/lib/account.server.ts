@@ -3,11 +3,15 @@ import type { DeleteAccountResult } from "./account";
 
 /** Deletes the account for good: its messages, friends, files and the sign-in itself. The last admin is refused so the admin screen stays reachable. */
 export async function deleteAccountAs(userId: string): Promise<DeleteAccountResult> {
-  const { data: admins } = await supabaseAdmin
+  const { data: admins, error: adminsError } = await supabaseAdmin
     .from("user_roles")
     .select("user_id")
     .eq("role", "admin");
-  const adminIds = (admins ?? []).map((r) => r.user_id);
+  if (adminsError || !admins) {
+    console.error("user_roles lookup failed", adminsError?.message ?? "No data returned");
+    return { ok: false, error: "削除できませんでした" };
+  }
+  const adminIds = admins.map((r) => r.user_id);
   if (adminIds.includes(userId) && adminIds.every((id) => id === userId)) {
     return {
       ok: false,

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { History, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,17 @@ import {
   type HistorySearchMessage,
 } from "@/lib/chat-history-search";
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function historySearchPageRequest(
+  reset: boolean,
+  offset: number,
+  submittedFilters: HistorySearchFilters | null,
+  draftFilters: HistorySearchFilters,
+): { filters: HistorySearchFilters; offset: number } | null {
+  const filters = reset ? { ...draftFilters } : submittedFilters;
+  return filters ? { filters, offset: reset ? 0 : offset } : null;
+}
+
 export function ChatHistorySearch({
   kind,
   conversationId,
@@ -38,12 +49,15 @@ export function ChatHistorySearch({
   const [senderId, setSenderId] = useState("");
   const [fromDay, setFromDay] = useState("");
   const [toDay, setToDay] = useState("");
-  const [attachmentKind, setAttachmentKind] = useState<"" | "image" | "video" | "audio" | "file">("");
+  const [attachmentKind, setAttachmentKind] = useState<"" | "image" | "video" | "audio" | "file">(
+    "",
+  );
   const [results, setResults] = useState<HistorySearchMessage[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
+  const submittedFilters = useRef<HistorySearchFilters | null>(null);
   const filters = (): HistorySearchFilters => ({
     term,
     ...(senderId ? { senderId } : {}),
@@ -52,24 +66,29 @@ export function ChatHistorySearch({
     ...(attachmentKind ? { attachmentKind } : {}),
   });
   async function run(reset = true) {
-    if (!term.trim() && !senderId && !fromDay && !toDay && !attachmentKind) {
-      toast.error("キーワード・送信者・日付・添付種別のいずれかを指定してください");
-      return;
+    if (busy) return;
+    if (reset) {
+      if (!term.trim() && !senderId && !fromDay && !toDay && !attachmentKind) {
+        toast.error("キーワード・送信者・日付・添付種別のいずれかを指定してください");
+        return;
+      }
+      if (fromDay && toDay && fromDay > toDay) {
+        toast.error("開始日は終了日より前の日付にしてください");
+        return;
+      }
     }
-    if (fromDay && toDay && fromDay > toDay) {
-      toast.error("開始日は終了日より前の日付にしてください");
-      return;
-    }
-    const start = reset ? 0 : offset;
+    const request = historySearchPageRequest(reset, offset, submittedFilters.current, filters());
+    if (!request) return;
     setBusy(true);
     try {
       const page =
         kind === "friend"
-          ? await searchFriendHistory(myId, conversationId, filters(), start)
-          : await searchGroupHistory(conversationId, filters(), start);
+          ? await searchFriendHistory(myId, conversationId, request.filters, request.offset)
+          : await searchGroupHistory(conversationId, request.filters, request.offset);
+      if (reset) submittedFilters.current = request.filters;
       setResults((old) => (reset ? page.messages : [...old, ...page.messages]));
       setTotal(page.total);
-      setOffset(start + page.messages.length);
+      setOffset(request.offset + page.messages.length);
       setSearched(true);
     } catch {
       toast.error("過去のメッセージを検索できませんでした");
@@ -87,6 +106,7 @@ export function ChatHistorySearch({
           setResults([]);
           setSearched(false);
           setOffset(0);
+          submittedFilters.current = null;
         }
       }}
     >

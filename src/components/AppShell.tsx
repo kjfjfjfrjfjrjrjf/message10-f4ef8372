@@ -132,6 +132,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const refresh = createQueryRefresh(qc);
+    const seenInvites = new Set<string>();
+    const completedInvites = new Set<string>();
+    const ringingStops = new Map<string, () => void>();
+    let disposed = false;
     const ch = supabase
       .channel(`invites-${userId}-${Math.random().toString(36).slice(2)}`)
       .on(
@@ -144,11 +148,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
         async (p) => {
           const inv = p.new as { id: string; call_id: string };
+          if (seenInvites.has(inv.id)) return;
+          seenInvites.add(inv.id);
           const { data: call } = await supabase
             .from("calls")
             .select("host_id, kind")
             .eq("id", inv.call_id)
             .single();
+          if (disposed || completedInvites.has(inv.id)) return;
           const { s: st, muted } = prefs.current;
           if (
             !st.calls ||
@@ -163,9 +170,16 @@ export function AppShell({ children }: { children: ReactNode }) {
                 .eq("id", call.host_id)
                 .maybeSingle()
             : { data: null };
+          if (disposed || completedInvites.has(inv.id)) return;
+          const toastId = `call:${inv.id}`;
           const stop = st.ringtone ? ring() : () => {};
+          const stopInvite = () => {
+            stop();
+            ringingStops.delete(inv.id);
+          };
+          ringingStops.set(inv.id, stopInvite);
           addNotificationHistory({
-            id: `call:${inv.id}`,
+            id: toastId,
             kind: "call",
             title: `${host?.display_name ?? "フレンド"}から${call?.kind === "audio" ? "音声通話" : "ビデオ通話"}`,
             body: "タップして参加",
@@ -174,13 +188,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           toast(
             `${host?.display_name ?? "フレンド"}から${call?.kind === "audio" ? "音声通話" : "ビデオ通話"}`,
             {
+              id: toastId,
               duration: 30000,
-              onDismiss: stop,
-              onAutoClose: stop,
+              onDismiss: stopInvite,
+              onAutoClose: stopInvite,
               action: {
                 label: "応答",
                 onClick: () => {
-                  stop();
+                  stopInvite();
                   supabase
                     .from("call_invites")
                     .update({ status: "joined" })
@@ -192,7 +207,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               cancel: {
                 label: "拒否",
                 onClick: () => {
-                  stop();
+                  stopInvite();
                   supabase
                     .from("call_invites")
                     .update({ status: "rejected" })
@@ -202,6 +217,22 @@ export function AppShell({ children }: { children: ReactNode }) {
               },
             },
           );
+        },
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "call_invites",
+          filter: `user_id=eq.${userId}`,
+        },
+        (p) => {
+          const inv = p.new as { id: string; status: string };
+          if (inv.status === "ringing") return;
+          completedInvites.add(inv.id);
+          ringingStops.get(inv.id)?.();
+          toast.dismiss(`call:${inv.id}`);
         },
       )
       .on("postgres_changes", { event: "*", schema: "public", table: "friend_requests" }, (p) => {
@@ -343,6 +374,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       })
       .subscribe();
     return () => {
+      disposed = true;
+      for (const [inviteId, stop] of ringingStops) {
+        stop();
+        toast.dismiss(`call:${inviteId}`);
+      }
+      ringingStops.clear();
       refresh.dispose();
       supabase.removeChannel(ch);
     };

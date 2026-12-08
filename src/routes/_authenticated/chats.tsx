@@ -7,6 +7,9 @@ import {
   TextEditor,
   EditMessage,
   MessageThread,
+  historyCursorFilter,
+  reconcileHistoryPage,
+  type HistoryCursor,
 } from "@/components/MessageTools";
 import {
   mediaError,
@@ -353,21 +356,21 @@ function ChatsPage() {
                 )}
                 {sel?.id !== f.id &&
                   ((unread.data?.[f.id] ?? 0) > 0 || deviceUnreadKeys.has(`friend:${f.id}`)) && (
-                  <span
-                    aria-label={
-                      (unread.data?.[f.id] ?? 0) > 0
-                        ? `未読 ${unread.data?.[f.id]}件`
-                        : "この端末で未読にしました"
-                    }
-                    className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
-                  >
-                    {(unread.data?.[f.id] ?? 0) > 0
-                      ? (unread.data?.[f.id] ?? 0) > 99
-                        ? "99+"
-                        : unread.data?.[f.id]
-                      : "未読"}
-                  </span>
-                )}
+                    <span
+                      aria-label={
+                        (unread.data?.[f.id] ?? 0) > 0
+                          ? `未読 ${unread.data?.[f.id]}件`
+                          : "この端末で未読にしました"
+                      }
+                      className="flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-[11px] font-bold text-destructive-foreground"
+                    >
+                      {(unread.data?.[f.id] ?? 0) > 0
+                        ? (unread.data?.[f.id] ?? 0) > 99
+                          ? "99+"
+                          : unread.data?.[f.id]
+                        : "未読"}
+                    </span>
+                  )}
               </button>
             </li>
           ))}
@@ -492,7 +495,7 @@ function Conversation({
   const [text, setText] = useState("");
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [before, setBefore] = useState<string | null>(null);
+  const [before, setBefore] = useState<HistoryCursor | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
   const uploadingRef = useRef(false);
@@ -618,8 +621,9 @@ function Conversation({
         `and(sender_id.eq.${me.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${me.id})`,
       )
       .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
       .limit(MESSAGE_WINDOW);
-    if (before) history = history.lt("created_at", before);
+    if (before) history = history.or(historyCursorFilter(before));
     let alive = true;
     history.then(({ data, error }) => {
       if (!alive) return;
@@ -628,7 +632,7 @@ function Conversation({
         return;
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
-      setMsgs((data ?? []).reverse());
+      setMsgs((prev) => reconcileHistoryPage(prev, (data ?? []).reverse(), !before));
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.receiver_id === me.id && !m.read_at).map((m) => m.id),
       );
@@ -852,65 +856,71 @@ function Conversation({
           path={friend.avatar_path}
           className="h-8 w-8 text-sm"
         />
-        <span className="mr-auto min-w-0 truncate font-bold">{friend.display_name}</span>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="このトークを未読にする"
-          title="未読にする（この端末のみ）"
-          onClick={markUnreadAndLeave}
+        <span className="min-w-0 flex-1 truncate font-bold">{friend.display_name}</span>
+        <div
+          className="flex max-w-[calc(100vw-10rem)] shrink-0 items-center gap-1 overflow-x-auto sm:max-w-none [&>*]:shrink-0"
+          role="toolbar"
+          aria-label="トーク操作"
         >
-          <Mail className="h-4 w-4" />
-        </Button>
-        <PinButton kind="friend" id={friend.id} />
-        <FriendAlbumDialog userId={me.id} friendId={friend.id} friendName={friend.display_name} />
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label={muted ? "このフレンドの通知をオンにする" : "このフレンドの通知をオフにする"}
-          onClick={toggleMute}
-        >
-          {muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          aria-label="トーク内を検索"
-          onClick={() => {
-            setFindOpen((v) => !v);
-            setFind("");
-          }}
-        >
-          <Search className="h-4 w-4" />
-        </Button>
-        <ChatHistorySearch
-          kind="friend"
-          conversationId={friend.id}
-          myId={me.id}
-          participants={[
-            { id: me.id, name: "自分" },
-            { id: friend.id, name: friend.display_name },
-          ]}
-        />
-        <ChatExportButton
-          kind="friend"
-          conversationId={friend.id}
-          myId={me.id}
-          conversationName={friend.display_name}
-          participants={{ [me.id]: me.display_name, [friend.id]: friend.display_name }}
-        />
-        <ScheduleDialog me={me} friend={friend} />
-        <Button
-          size="icon"
-          variant="secondary"
-          aria-label="音声通話"
-          onClick={() => onCall("audio")}
-        >
-          <Phone className="h-4 w-4" />
-        </Button>
-        <Button size="icon" aria-label="ビデオ通話" onClick={() => onCall("video")}>
-          <Video className="h-4 w-4" />
-        </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="このトークを未読にする"
+            title="未読にする（この端末のみ）"
+            onClick={markUnreadAndLeave}
+          >
+            <Mail className="h-4 w-4" />
+          </Button>
+          <PinButton kind="friend" id={friend.id} />
+          <FriendAlbumDialog userId={me.id} friendId={friend.id} friendName={friend.display_name} />
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label={muted ? "このフレンドの通知をオンにする" : "このフレンドの通知をオフにする"}
+            onClick={toggleMute}
+          >
+            {muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            aria-label="トーク内を検索"
+            onClick={() => {
+              setFindOpen((v) => !v);
+              setFind("");
+            }}
+          >
+            <Search className="h-4 w-4" />
+          </Button>
+          <ChatHistorySearch
+            kind="friend"
+            conversationId={friend.id}
+            myId={me.id}
+            participants={[
+              { id: me.id, name: "自分" },
+              { id: friend.id, name: friend.display_name },
+            ]}
+          />
+          <ChatExportButton
+            kind="friend"
+            conversationId={friend.id}
+            myId={me.id}
+            conversationName={friend.display_name}
+            participants={{ [me.id]: me.display_name, [friend.id]: friend.display_name }}
+          />
+          <ScheduleDialog me={me} friend={friend} />
+          <Button
+            size="icon"
+            variant="secondary"
+            aria-label="音声通話"
+            onClick={() => onCall("audio")}
+          >
+            <Phone className="h-4 w-4" />
+          </Button>
+          <Button size="icon" aria-label="ビデオ通話" onClick={() => onCall("video")}>
+            <Video className="h-4 w-4" />
+          </Button>
+        </div>
       </div>
       {findOpen && (
         <div className="flex items-center gap-2 border-b p-2">
@@ -952,7 +962,10 @@ function Conversation({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setBefore(msgs[0]?.created_at ?? null)}
+                onClick={() => {
+                  const first = msgs[0];
+                  setBefore(first ? { created_at: first.created_at, id: first.id } : null);
+                }}
               >
                 以前のメッセージ
               </Button>
@@ -1199,7 +1212,9 @@ function Conversation({
           size="icon"
           variant={editImagesBeforeSend ? "secondary" : "ghost"}
           className="rounded-full"
-          aria-label={editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"}
+          aria-label={
+            editImagesBeforeSend ? "送信前の画像編集を無効にする" : "送信前に画像を編集する"
+          }
           aria-pressed={editImagesBeforeSend}
           title="画像編集"
           disabled={uploading}
