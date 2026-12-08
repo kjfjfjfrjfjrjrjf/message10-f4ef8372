@@ -23,6 +23,23 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.17",
+    date: "2026-12-09",
+    title: "ビデオ通話を高画質・大画面で表示できるようにしました",
+    items: [
+      "カメラ映像は端末が対応する範囲で1080p・30fpsを優先します。",
+      "自分や相手の映像タイルから大画面表示へ切り替えられます。",
+    ],
+    details: [
+      {
+        text: "映像取得をHD優先の理想値にし、対応解像度が低い端末ではブラウザーが利用可能な設定を選べるようにしました。タイルごとの全画面表示で映像を大きく確認できます。",
+        category: "改善",
+        usage: "通話画面の映像タイル右上にある大画面ボタンを押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.16",
     date: "2026-12-09",
     title: "メッセージ・通話・ログイン保持を軽量化しました",

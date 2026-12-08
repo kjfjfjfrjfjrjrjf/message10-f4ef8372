@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import { getCallMediaConstraints } from "@/lib/call-media";
 
 describe("getCallMediaConstraints", () => {
-  it("uses conservative video capture defaults for mesh calls", () => {
+  it("prefers HD video capture for large call tiles", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
       video: {
-        width: { ideal: 640, max: 640 },
-        height: { ideal: 480, max: 480 },
-        frameRate: { ideal: 15, max: 20 },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 },
       },
     });
   });

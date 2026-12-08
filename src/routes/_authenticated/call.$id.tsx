@@ -1,7 +1,17 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Video, VideoOff } from "lucide-react";
+import {
+  Maximize2,
+  Minimize2,
+  Mic,
+  MicOff,
+  MonitorOff,
+  MonitorUp,
+  PhoneOff,
+  Video,
+  VideoOff,
+} from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
 import { getCallMediaConstraints } from "@/lib/call-media";
@@ -568,6 +578,7 @@ function CallPage() {
           userId={myId}
           avatar={myId ? (faces[myId]?.avatar ?? null) : null}
           initial={myId ? faces[myId]?.name : undefined}
+          expandable={kind === "video" && (cam || screenSharing)}
         >
           {kind === "video" && (cam || screenSharing) && (
             <video
@@ -575,7 +586,7 @@ function CallPage() {
               autoPlay
               playsInline
               muted
-              className="h-full w-full -scale-x-100 object-cover"
+              className={`h-full w-full bg-black object-contain ${screenSharing ? "" : "-scale-x-100"}`}
             />
           )}
         </Tile>
@@ -642,15 +653,40 @@ function Tile({
   userId,
   avatar,
   initial,
+  expandable = false,
 }: {
   name: string;
   children?: React.ReactNode;
   userId?: string | null;
   avatar: string | null;
   initial?: string | undefined;
+  expandable?: boolean;
 }) {
+  const tileRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const syncFullscreen = () => setFullscreen(document.fullscreenElement === tileRef.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  async function toggleFullscreen() {
+    const tile = tileRef.current;
+    if (!tile) return;
+    try {
+      if (document.fullscreenElement === tile) await document.exitFullscreen();
+      else await tile.requestFullscreen();
+    } catch {
+      // Keep the in-call layout usable when fullscreen is unavailable or denied.
+    }
+  }
+
   return (
-    <div className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/40">
+    <div
+      ref={tileRef}
+      className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/40"
+    >
       {children}
       {!children && (
         <UserAvatar
@@ -663,6 +699,17 @@ function Tile({
       <span className="absolute bottom-2 left-2 rounded-full bg-foreground/60 px-3 py-1 text-xs">
         {name}
       </span>
+      {expandable && (
+        <button
+          type="button"
+          onClick={() => void toggleFullscreen()}
+          aria-label={fullscreen ? "大画面表示を終了" : "大画面で表示"}
+          title={fullscreen ? "大画面表示を終了" : "大画面で表示"}
+          className="absolute right-2 top-2 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-background/80 text-foreground shadow hover:bg-background"
+        >
+          {fullscreen ? <Minimize2 className="h-5 w-5" /> : <Maximize2 className="h-5 w-5" />}
+        </button>
+      )}
     </div>
   );
 }
@@ -689,14 +736,14 @@ function Remote({
           ? "接続失敗"
           : null;
   return (
-    <Tile name={peer.name} avatar={avatar} userId={peer.id}>
+    <Tile name={peer.name} avatar={avatar} userId={peer.id} expandable={video && !!peer.stream}>
       {statusLabel && (
         <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2.5 py-1 text-xs text-foreground shadow-sm">
           {statusLabel}
         </span>
       )}
       {video && peer.stream ? (
-        <video ref={ref} autoPlay playsInline className="h-full w-full object-cover" />
+        <video ref={ref} autoPlay playsInline className="h-full w-full bg-black object-contain" />
       ) : (
         <>
           <audio ref={ref} autoPlay />
