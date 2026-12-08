@@ -23,6 +23,33 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.18",
+    date: "2026-12-09",
+    title: "SFU通話への切替基盤を追加しました",
+    items: [
+      "LiveKit SFUが設定された環境では、通話をサーバー中継方式で開始します。",
+      "SFU未設定時は従来の無料P2P直結通話を維持します。",
+      "通話参加をサーバーで再確認し、会議限定・短時間有効の接続トークンを発行します。",
+      "新しいデータベース変更や有料SFU契約は追加していません。",
+    ],
+    details: [
+      {
+        text: "LiveKitの接続先とサーバー秘密情報が環境に設定されている場合だけSFUを利用します。設定がない場合は既存のP2P方式で通話を続けます。",
+        category: "新機能",
+        usage:
+          "LiveKitのURL・API Key・API Secretをサーバー環境変数へ設定してください。API Secretはブラウザーへ公開しないでください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "通話参加者とパスコード状態をサーバーで確認し、参加可能な通話IDと映像・音声共有だけを許可した5分有効のトークンを発行します。DBマイグレーションは行いません。",
+        category: "性能・安全性",
+        usage: "追加操作は不要です。SFU未設定時は直結通話へ自動で切り替わります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.17",
     date: "2026-12-09",
     title: "ビデオ通話を高画質・大画面で表示できるようにしました",

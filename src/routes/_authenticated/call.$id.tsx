@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { Room, RoomEvent, Track, VideoPresets, type Participant } from "livekit-client";
 import {
   Maximize2,
   Minimize2,
@@ -15,6 +16,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
 import { getCallMediaConstraints } from "@/lib/call-media";
+import { getLiveKitConnection, type LiveKitConnection } from "@/lib/livekit.functions";
 import {
   isIceCandidateInit,
   MAX_PENDING_ICE_CANDIDATES,
@@ -42,7 +44,7 @@ const ICE = {
   iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
   iceCandidatePoolSize: 2,
 };
-type Peer = { id: string; name: string; stream: MediaStream | null };
+type Peer = { id: string; userId?: string; name: string; stream: MediaStream | null };
 type Face = { name: string; avatar: string | null };
 type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type CallPeer = Peer & { status: PeerConnectionStatus };
@@ -63,6 +65,13 @@ function CallPage() {
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
   const [myId, setMyId] = useState<string | null>(null);
+  const [transport, setTransport] = useState<"checking" | "mesh" | "sfu">("checking");
+  const [sfuConnection, setSfuConnection] = useState<Extract<
+    LiveKitConnection,
+    { enabled: true }
+  > | null>(null);
+  const [sfuConnected, setSfuConnected] = useState(false);
+  const sfuRoom = useRef<Room | null>(null);
   const retryConnections = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -91,7 +100,213 @@ function CallPage() {
   }
 
   useEffect(() => {
-    if (access !== "ok") return;
+    if (access !== "ok") {
+      setTransport("checking");
+      setSfuConnection(null);
+      return;
+    }
+    let active = true;
+    setTransport("checking");
+    void getLiveKitConnection({ data: { callId: id } })
+      .then((connection) => {
+        if (!active) return;
+        if (connection.enabled) {
+          setSfuConnection(connection);
+          setTransport("sfu");
+        } else {
+          setSfuConnection(null);
+          setTransport("mesh");
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("LiveKit connection setup failed", error);
+        if (!active) return;
+        toast.error("SFU接続の準備に失敗したため、直結方式で続行します");
+        setSfuConnection(null);
+        setTransport("mesh");
+      });
+    return () => {
+      active = false;
+    };
+  }, [access, id]);
+
+  useEffect(() => {
+    if (access !== "ok" || transport !== "sfu" || !sfuConnection) return;
+    let closed = false;
+    const room = new Room({
+      adaptiveStream: true,
+      dynacast: true,
+      videoCaptureDefaults: { resolution: VideoPresets.h1080.resolution },
+    });
+    sfuRoom.current = room;
+    const profiles = new Map<string, Face>();
+    const updateRemote = (participant: Participant, status: PeerConnectionStatus = "connected") => {
+      const separator = participant.identity.indexOf(":");
+      if (separator < 1) return;
+      const userId = participant.identity.slice(0, separator);
+      const face = profiles.get(userId);
+      const tracks = participant
+        .getTrackPublications()
+        .map((publication) => publication.track?.mediaStreamTrack)
+        .filter((track): track is MediaStreamTrack => track instanceof MediaStreamTrack);
+      setPeers((current) => ({
+        ...current,
+        [participant.identity]: {
+          id: participant.identity,
+          userId,
+          name: face?.name ?? "参加者",
+          stream: tracks.length ? new MediaStream(tracks) : null,
+          status,
+        },
+      }));
+    };
+    const updateLocal = () => {
+      const cameraTracks: MediaStreamTrack[] = [];
+      const screenTracks: MediaStreamTrack[] = [];
+      for (const publication of room.localParticipant.getTrackPublications()) {
+        const track = publication.track?.mediaStreamTrack;
+        if (!track) continue;
+        if (publication.source === Track.Source.ScreenShare && track.kind === "video")
+          screenTracks.push(track);
+        else cameraTracks.push(track);
+      }
+      setLocal(cameraTracks.length ? new MediaStream(cameraTracks) : null);
+      setScreen(screenTracks.length ? new MediaStream(screenTracks) : null);
+      setScreenSharing(screenTracks.length > 0);
+    };
+    const removeRemote = (participant: Participant) => {
+      setPeers((current) => {
+        const next = { ...current };
+        delete next[participant.identity];
+        return next;
+      });
+    };
+
+    room.on(RoomEvent.ParticipantConnected, (participant) => updateRemote(participant));
+    room.on(RoomEvent.ParticipantDisconnected, removeRemote);
+    room.on(RoomEvent.TrackSubscribed, (_track, _publication, participant) =>
+      updateRemote(participant),
+    );
+    room.on(RoomEvent.TrackUnsubscribed, (_track, _publication, participant) =>
+      updateRemote(participant),
+    );
+    room.on(RoomEvent.LocalTrackPublished, updateLocal);
+    room.on(RoomEvent.LocalTrackUnpublished, updateLocal);
+    room.on(RoomEvent.Reconnecting, () => {
+      setSfuConnected(false);
+      setPeers((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([key, peer]) => [key, { ...peer, status: "reconnecting" }]),
+        ),
+      );
+    });
+    room.on(RoomEvent.Reconnected, () => {
+      setSfuConnected(true);
+      for (const participant of room.remoteParticipants.values()) updateRemote(participant);
+    });
+    room.on(RoomEvent.Disconnected, () => {
+      if (closed) return;
+      setSfuConnected(false);
+      setPeers((current) =>
+        Object.fromEntries(
+          Object.entries(current).map(([key, peer]) => [key, { ...peer, status: "failed" }]),
+        ),
+      );
+      toast.error("SFUとの接続が切れました。再接続をお試しください");
+    });
+
+    const connect = async () => {
+      try {
+        const me = await getMe();
+        const [{ data: call, error: callError }, { data: parts, error: partsError }] =
+          await Promise.all([
+            supabase.from("calls").select("kind").eq("id", id).maybeSingle(),
+            supabase.rpc("call_participants", { c: id }),
+          ]);
+        if (closed) return;
+        const allowed = new Set<string>((parts ?? []) as string[]);
+        if (callError || partsError || !call || !allowed.has(me.id)) {
+          toast.error("この通話の参加者を確認できませんでした");
+          navigate({ to: "/chats" });
+          return;
+        }
+        const peerProfiles = await getProfiles([...allowed]);
+        profiles.set(me.id, { name: me.display_name, avatar: me.avatar_path });
+        for (const profile of peerProfiles)
+          profiles.set(profile.id, { name: profile.display_name, avatar: profile.avatar_path });
+        setFaces(Object.fromEntries(profiles));
+        setMyId(me.id);
+        setKind(call.kind === "audio" ? "audio" : "video");
+        await room.connect(sfuConnection.serverUrl, sfuConnection.token, { autoSubscribe: true });
+        if (closed) {
+          void room.disconnect();
+          return;
+        }
+        setSfuConnected(true);
+        for (const participant of room.remoteParticipants.values()) updateRemote(participant);
+        try {
+          await room.localParticipant.setMicrophoneEnabled(true);
+        } catch {
+          setMic(false);
+          toast.error("マイクを利用できません。ブラウザーの許可を確認してください");
+        }
+        if (call.kind !== "audio") {
+          try {
+            await room.localParticipant.setCameraEnabled(true, {
+              resolution: VideoPresets.h1080.resolution,
+            });
+          } catch {
+            setCam(false);
+            toast.error("カメラを利用できません。ブラウザーの許可を確認してください");
+          }
+        }
+        updateLocal();
+        screenControl.current = async () => {
+          try {
+            if (room.localParticipant.isScreenShareEnabled) {
+              await room.localParticipant.setScreenShareEnabled(false);
+            } else {
+              await room.localParticipant.setScreenShareEnabled(true, { audio: false });
+            }
+            updateLocal();
+          } catch {
+            toast.error("画面共有を開始できませんでした");
+          }
+        };
+        retryConnections.current = () => {
+          void getLiveKitConnection({ data: { callId: id } })
+            .then((connection) => {
+              if (connection.enabled) {
+                setSfuConnection(connection);
+                setTransport("sfu");
+              } else {
+                setTransport("mesh");
+              }
+            })
+            .catch(() => toast.error("SFUへ再接続できませんでした"));
+        };
+      } catch (error) {
+        if (closed) return;
+        console.error("LiveKit room connection failed", error);
+        toast.error("SFUに接続できないため、直結方式へ切り替えます");
+        setSfuConnected(false);
+        setSfuConnection(null);
+        setTransport("mesh");
+      }
+    };
+    void connect();
+
+    return () => {
+      closed = true;
+      if (sfuRoom.current === room) sfuRoom.current = null;
+      screenControl.current = null;
+      retryConnections.current = null;
+      void room.disconnect();
+    };
+  }, [access, id, navigate, sfuConnection, transport]);
+
+  useEffect(() => {
+    if (access !== "ok" || transport !== "mesh") return;
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
     const incomingCandidates = new Map<string, PendingIceCandidates>();
@@ -479,13 +694,27 @@ function CallPage() {
       stream?.getTracks().forEach((t) => t.stop());
       if (channel) supabase.removeChannel(channel);
     };
-  }, [id, navigate, access]);
+  }, [id, navigate, access, transport]);
 
   useEffect(() => {
     if (localRef.current) localRef.current.srcObject = screen ?? local;
   }, [local, screen, cam]);
 
   const toggle = (type: "audio" | "video") => {
+    const room = sfuRoom.current;
+    if (room) {
+      const enabled = type === "audio" ? !mic : !cam;
+      if (type === "audio") setMic(enabled);
+      else setCam(enabled);
+      const change =
+        type === "audio"
+          ? room.localParticipant.setMicrophoneEnabled(enabled)
+          : room.localParticipant.setCameraEnabled(enabled, {
+              resolution: VideoPresets.h1080.resolution,
+            });
+      void change.catch(() => toast.error("通話デバイスを切り替えられませんでした"));
+      return;
+    }
     local
       ?.getTracks()
       .filter((t) => t.kind === type)
@@ -495,7 +724,10 @@ function CallPage() {
   };
 
   const list = Object.values(peers);
-  const isConnecting = list.some((peer) => peer.status === "connecting");
+  const isConnecting =
+    transport === "checking" ||
+    (transport === "sfu" && !sfuConnected) ||
+    list.some((peer) => peer.status === "connecting");
   const isReconnecting = list.some((peer) => peer.status === "reconnecting");
   const hasFailedPeer = list.some((peer) => peer.status === "failed");
   if (access !== "ok")
@@ -541,7 +773,16 @@ function CallPage() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
       <p className="mb-2 shrink-0 text-sm opacity-80">
-        {list.length === 0 ? "相手の参加を待っています…" : `${tiles}人が参加中`}
+        {transport === "checking"
+          ? "通話方式を確認しています…"
+          : transport === "sfu" && !sfuConnected
+            ? "SFUに接続しています…"
+            : list.length === 0
+              ? "相手の参加を待っています…"
+              : `${tiles}人が参加中`}
+        <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">
+          {transport === "sfu" ? "SFU中継" : transport === "mesh" ? "直結通話" : "方式確認中"}
+        </span>
         {isConnecting && <span className="ml-2">相手に接続中…</span>}
       </p>
       {isReconnecting && !hasFailedPeer && (
@@ -549,7 +790,9 @@ function CallPage() {
           role="status"
           className="mb-2 shrink-0 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm"
         >
-          直結を自動で再接続しています。通話が一時的に途切れることがあります。
+          {transport === "sfu"
+            ? "SFUへ自動で再接続しています。通話が一時的に途切れることがあります。"
+            : "直結を自動で再接続しています。通話が一時的に途切れることがあります。"}
         </div>
       )}
       {hasFailedPeer && (
@@ -558,7 +801,9 @@ function CallPage() {
           className="mb-2 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"
         >
           <span className="flex-1">
-            自動再接続で復旧できませんでした。TURNを使わない無料の直結方式では、一部のWi-Fi、VPN、ファイアウォールで接続できないことがあります。
+            {transport === "sfu"
+              ? "SFUとの接続を復旧できませんでした。接続を再試行してください。"
+              : "自動再接続で復旧できませんでした。TURNを使わない無料の直結方式では、一部のWi-Fi、VPN、ファイアウォールで接続できないことがあります。"}
           </span>
           <Button
             type="button"
@@ -566,7 +811,7 @@ function CallPage() {
             className="shrink-0 rounded-full"
             onClick={() => retryConnections.current?.()}
           >
-            直結を再試行
+            {transport === "sfu" ? "SFUを再試行" : "直結を再試行"}
           </Button>
         </div>
       )}
@@ -595,7 +840,7 @@ function CallPage() {
             key={p.id}
             peer={p}
             video={kind === "video"}
-            avatar={faces[p.id]?.avatar ?? null}
+            avatar={faces[p.userId ?? p.id]?.avatar ?? null}
           />
         ))}
       </div>
@@ -725,8 +970,9 @@ function Remote({
 }) {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   useEffect(() => {
-    if (ref.current && peer.stream) ref.current.srcObject = peer.stream;
+    if (ref.current) ref.current.srcObject = peer.stream;
   }, [peer.stream]);
+  const hasVideo = video && (peer.stream?.getVideoTracks().length ?? 0) > 0;
   const statusLabel =
     peer.status === "connecting"
       ? "接続中"
@@ -736,17 +982,17 @@ function Remote({
           ? "接続失敗"
           : null;
   return (
-    <Tile name={peer.name} avatar={avatar} userId={peer.id} expandable={video && !!peer.stream}>
+    <Tile name={peer.name} avatar={avatar} userId={peer.userId ?? peer.id} expandable={hasVideo}>
       {statusLabel && (
         <span className="absolute left-2 top-2 rounded-full bg-background/85 px-2.5 py-1 text-xs text-foreground shadow-sm">
           {statusLabel}
         </span>
       )}
-      {video && peer.stream ? (
+      {hasVideo && peer.stream ? (
         <video ref={ref} autoPlay playsInline className="h-full w-full bg-black object-contain" />
       ) : (
         <>
-          <audio ref={ref} autoPlay />
+          {peer.stream && <audio ref={ref} autoPlay />}
           <UserAvatar
             name={peer.name}
             path={avatar}
