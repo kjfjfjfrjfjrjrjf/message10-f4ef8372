@@ -216,12 +216,12 @@ export function UpdateNotice() {
         className="relative h-8 gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 text-xs font-bold text-primary hover:bg-primary/10"
         aria-expanded={open}
         aria-controls="update-notice-panel"
-        aria-label={`更新のお知らせ。${unread ? "新着あり。" : ""}現在のバージョン ${APP_VERSION}`}
+        aria-label={`更新のお知らせ。${unread ? "新着あり。" : ""}最新の更新情報 v${latest.version}`}
         onClick={toggle}
       >
         <Megaphone className="h-3.5 w-3.5" />
         <span className="hidden sm:inline">更新情報</span>
-        <span>v{APP_VERSION}</span>
+        <span>v{latest.version}</span>
         {unread && (
           <span className="absolute -right-1 -top-2 rounded-full bg-destructive px-1.5 py-0.5 text-[10px] font-black leading-none text-destructive-foreground shadow-sm">
             新着
@@ -243,7 +243,7 @@ export function UpdateNotice() {
             </div>
             <h2 className="mt-1 text-xl font-black">v{latest.version}の更新内容</h2>
             <p className="mt-1 text-xs text-white/80">
-              {deviceName[device]}向け・{formatDate(latest.date)}更新
+              アプリ本体 v{APP_VERSION}・{deviceName[device]}向け・{formatDate(latest.date)}更新
             </p>
           </div>
 

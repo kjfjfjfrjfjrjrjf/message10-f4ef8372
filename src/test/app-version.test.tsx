@@ -23,10 +23,15 @@ describe("App version display", () => {
 
   it("keeps the newest feature release visible after a later build", () => {
     render(<UpdateNotice />);
-    fireEvent.click(screen.getByRole("button", { name: /現在のバージョン 2\.2\.99/ }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: new RegExp(`最新の更新情報 v${LATEST_RELEASE_VERSION}`),
+      }),
+    );
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
       `v${LATEST_RELEASE_VERSION}の更新内容`,
     );
+    expect(screen.getByText(new RegExp(`アプリ本体 v${APP_VERSION}`))).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "新着のみ" }));
     expect(
       screen.getByRole("heading", { name: new RegExp(`v${LATEST_RELEASE_VERSION}｜`) }),
