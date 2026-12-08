@@ -23,6 +23,32 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.16",
+    date: "2026-12-09",
+    title: "メッセージ・通話・ログイン保持を軽量化しました",
+    items: [
+      "直接トークのリアルタイム受信を自分に関係する投稿に絞り、グループ未読の不要な再取得を抑えます。",
+      "グループの既読情報をまとめて処理し、ビデオ通話は低負荷な映像設定から開始します。",
+      "保存アカウントのデータ検証と別タブ同期を強化し、別ユーザーのセッションへの誤切替を防ぎます。",
+    ],
+    details: [
+      {
+        text: "既存のP2Pメッシュ通話を維持したまま映像取得を最大480p・20fps（目標15fps）に抑えます。既読は自分の投稿分だけ取得し、描画時に既読情報をメッセージID別に参照します。",
+        category: "改善",
+        usage:
+          "通常どおりご利用ください。ビデオ通話の映像は通信量と端末負荷を抑えた画質で開始します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "保存アカウントの必須項目を検証し、他タブでの保存変更もアカウント一覧へ反映します。保存済みtokenが別ユーザーを示す場合は切替を中止します。",
+        category: "性能・安全性",
+        usage:
+          "保存アカウントは同じ端末の各タブで同期されます。期限切れのアカウントは再ログインしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.15",
     date: "2026-12-08",
     title: "QRコード読み取りのカメラ起動を修正しました",

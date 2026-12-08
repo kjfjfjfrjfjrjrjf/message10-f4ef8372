@@ -644,14 +644,24 @@ function Conversation({
     const mine = (m: Msg) =>
       (m.sender_id === friend.id && m.receiver_id === me.id) ||
       (m.sender_id === me.id && m.receiver_id === friend.id);
+    const onInsert = (p: { new: Record<string, unknown> }) => {
+      const m = p.new as Msg;
+      if (!mine(m)) return;
+      upsert(m);
+      if (m.receiver_id === me.id) readPulse.current?.notifyDataChange([m.id]);
+    };
     const ch = supabase
       .channel(`msgs-${friend.id}-${Math.random().toString(36).slice(2)}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, (p) => {
-        const m = p.new as Msg;
-        if (!mine(m)) return;
-        upsert(m);
-        if (m.receiver_id === me.id) readPulse.current?.notifyDataChange([m.id]);
-      })
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `receiver_id=eq.${me.id}` },
+        onInsert,
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "messages", filter: `sender_id=eq.${me.id}` },
+        onInsert,
+      )
       .on(
         "postgres_changes",
         { event: "UPDATE", schema: "public", table: "messages", filter: `sender_id=eq.${me.id}` },

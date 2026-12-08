@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ setSession: vi.fn(), forgetAccount: vi.fn() }));
+const mocks = vi.hoisted(() => ({ setSession: vi.fn(), signOut: vi.fn(), forgetAccount: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { auth: { setSession: mocks.setSession } },
+  supabase: { auth: { setSession: mocks.setSession, signOut: mocks.signOut } },
 }));
 vi.mock("@/lib/accounts", () => ({ forgetAccount: mocks.forgetAccount }));
 
@@ -37,5 +37,17 @@ describe("Switching to a saved account", () => {
     await expect(switchToAccount(savedAccount)).resolves.toBe(false);
     expect(mocks.forgetAccount).toHaveBeenCalledOnce();
     expect(mocks.forgetAccount).toHaveBeenCalledWith("saved-user");
+  });
+
+  it("refuses a saved token pair that resolves to another user", async () => {
+    mocks.setSession.mockResolvedValue({
+      data: { session: { user: { id: "different-user" } } },
+      error: null,
+    });
+    mocks.signOut.mockResolvedValue({ error: null });
+
+    await expect(switchToAccount(savedAccount)).resolves.toBe(false);
+    expect(mocks.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mocks.forgetAccount).not.toHaveBeenCalled();
   });
 });

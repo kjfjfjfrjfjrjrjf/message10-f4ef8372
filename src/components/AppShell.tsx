@@ -312,7 +312,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "group_messages" },
         async (p) => {
-          refresh.invalidate(["group-unread"]);
           const m = p.new as {
             id: string;
             group_id: string;
@@ -320,9 +319,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             body: string;
             file_type: string | null;
           };
-          if (m.sender_id === userId) return;
           const { s: st, muted, groups: gs } = prefs.current;
           const g = gs.get(m.group_id);
+          if (!g || m.sender_id === userId) return;
+          refresh.invalidate(["group-unread"]);
           if (
             !st.messages ||
             isQuietHoursNow(getQuietHours(userId)) ||

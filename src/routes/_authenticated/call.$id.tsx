@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Mic, MicOff, MonitorOff, MonitorUp, PhoneOff, Video, VideoOff } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
+import { getCallMediaConstraints } from "@/lib/call-media";
 import {
   isIceCandidateInit,
   MAX_PENDING_ICE_CANDIDATES,
@@ -125,7 +126,7 @@ function CallPage() {
       const k = call.kind === "audio" ? "audio" : "video";
       setKind(k);
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: k === "video" });
+        stream = await navigator.mediaDevices.getUserMedia(getCallMediaConstraints(k));
       } catch {
         toast.error("マイク/カメラの使用を許可してください");
         stream = new MediaStream();

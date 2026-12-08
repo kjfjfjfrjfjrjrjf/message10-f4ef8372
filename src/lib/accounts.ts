@@ -26,14 +26,25 @@ export function removeAccount(list: SavedAccount[], id: string): SavedAccount[] 
   return list.filter((a) => a.id !== id);
 }
 
+function isSavedAccount(value: unknown): value is SavedAccount {
+  if (!value || typeof value !== "object") return false;
+  const account = value as Partial<SavedAccount>;
+  return (
+    typeof account.id === "string" &&
+    account.id.length > 0 &&
+    (account.email === null || typeof account.email === "string") &&
+    typeof account.name === "string" &&
+    typeof account.accessToken === "string" &&
+    account.accessToken.length > 0 &&
+    typeof account.refreshToken === "string" &&
+    account.refreshToken.length > 0
+  );
+}
+
 export function readAccounts(): SavedAccount[] {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? "[]") as unknown;
-    return Array.isArray(raw)
-      ? (raw as SavedAccount[]).filter(
-          (a) => a && typeof a.id === "string" && typeof a.refreshToken === "string",
-        )
-      : [];
+    return Array.isArray(raw) ? raw.filter(isSavedAccount).slice(-MAX_ACCOUNTS) : [];
   } catch {
     return [];
   }
@@ -73,6 +84,13 @@ export function forgetAccount(id: string) {
 }
 
 export function onAccountsChange(cb: () => void) {
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === KEY || event.key === null) cb();
+  };
   window.addEventListener("soratalk-accounts", cb);
-  return () => window.removeEventListener("soratalk-accounts", cb);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener("soratalk-accounts", cb);
+    window.removeEventListener("storage", onStorage);
+  };
 }

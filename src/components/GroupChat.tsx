@@ -23,7 +23,7 @@ import {
   MESSAGE_WINDOW,
 } from "@/lib/chat-media";
 import { GroupReadReceipts, type ReadReceipt } from "@/components/GroupReadReceipts";
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -736,7 +736,7 @@ export function GroupConversation({
         )
         .slice(0, 8)
     : [];
-  const receiptIds = msgs.map((m) => m.id);
+  const receiptIds = msgs.filter((m) => m.sender_id === me.id).map((m) => m.id);
   const receipts = useQuery({
     queryKey: ["group-reads", group.id, receiptIds],
     enabled: receiptIds.length > 0,
@@ -751,6 +751,20 @@ export function GroupConversation({
       return (data ?? []) as ReadReceipt[];
     },
   });
+  const { receiptsByMessage, readUsersByMessage } = useMemo(() => {
+    const byMessage = new Map<string, ReadReceipt[]>();
+    const usersByMessage = new Map<string, Set<string>>();
+    for (const receipt of receipts.data ?? []) {
+      const messageReceipts = byMessage.get(receipt.message_id) ?? [];
+      messageReceipts.push(receipt);
+      byMessage.set(receipt.message_id, messageReceipts);
+      const readUsers = usersByMessage.get(receipt.message_id) ?? new Set<string>();
+      readUsers.add(receipt.user_id);
+      usersByMessage.set(receipt.message_id, readUsers);
+    }
+    return { receiptsByMessage: byMessage, readUsersByMessage: usersByMessage };
+  }, [receipts.data]);
+  const otherMembers = rows.filter((row) => row.user_id !== me.id);
 
   return (
     <>
@@ -906,7 +920,7 @@ export function GroupConversation({
             const deleted = !!m.deleted_at;
             const location = decodeSharedLocation(m.body);
             const who = profiles?.get(m.sender_id);
-            const reads = (receipts.data ?? []).filter((r) => r.message_id === m.id);
+            const reads = receiptsByMessage.get(m.id) ?? [];
             return (
               <Fragment key={m.id}>
                 <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
@@ -1014,12 +1028,8 @@ export function GroupConversation({
                         ) : (
                           <GroupReadReceipts
                             receipts={reads}
-                            unread={rows
-                              .filter(
-                                (r) =>
-                                  r.user_id !== me.id &&
-                                  !reads.some((x) => x.user_id === r.user_id),
-                              )
+                            unread={otherMembers
+                              .filter((r) => !readUsersByMessage.get(m.id)?.has(r.user_id))
                               .map((r) => profiles?.get(r.user_id)?.display_name ?? "メンバー")}
                           />
                         ))}

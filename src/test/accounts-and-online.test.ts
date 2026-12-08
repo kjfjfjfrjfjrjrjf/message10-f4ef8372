@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_ACCOUNTS, removeAccount, upsertAccount, type SavedAccount } from "@/lib/accounts";
+import {
+  MAX_ACCOUNTS,
+  onAccountsChange,
+  readAccounts,
+  removeAccount,
+  upsertAccount,
+  type SavedAccount,
+} from "@/lib/accounts";
 import { watchOnline } from "@/lib/presence";
 
 const acct = (id: string, refreshToken = "r", name = id): SavedAccount => ({
@@ -23,6 +30,23 @@ describe("Accounts saved on one device", () => {
     let list: SavedAccount[] = [];
     for (let i = 0; i < MAX_ACCOUNTS + 2; i++) list = upsertAccount(list, acct(`u${i}`));
     expect(list).toHaveLength(MAX_ACCOUNTS);
+  });
+
+  it("ignores incomplete saved credentials", () => {
+    localStorage.setItem(
+      "soratalk-accounts",
+      JSON.stringify([acct("valid"), { id: "missing-access", refreshToken: "r" }]),
+    );
+    expect(readAccounts()).toEqual([acct("valid")]);
+    localStorage.removeItem("soratalk-accounts");
+  });
+
+  it("notifies account-list subscribers when another tab changes storage", () => {
+    const changed = vi.fn();
+    const stop = onAccountsChange(changed);
+    window.dispatchEvent(new StorageEvent("storage", { key: "soratalk-accounts" }));
+    expect(changed).toHaveBeenCalledOnce();
+    stop();
   });
 });
 
