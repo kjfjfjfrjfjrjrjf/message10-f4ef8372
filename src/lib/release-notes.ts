@@ -23,6 +23,23 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.14",
+    date: "2026-12-08",
+    title: "全体Lintの整形エラーを修正しました",
+    items: [
+      "previewAuthStorage.tsとSupabase型定義の書式をリポジトリ設定に統一しました。",
+      "整形のみを変更し、実行ロジックや型の意味は変更していません。",
+    ],
+    details: [
+      {
+        text: "全体Lintで報告されたpreviewAuthStorage.tsとtypes.tsのPrettier整形差分を修正しました。",
+        category: "不具合修正",
+        usage: "追加操作は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.13",
     date: "2026-12-08",
     title: "通話招待・予約送信・パスコード制限を修正しました",
