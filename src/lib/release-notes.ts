@@ -23,6 +23,24 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.13",
+    date: "2026-12-08",
+    title: "通話招待・予約送信・パスコード制限を修正しました",
+    items: [
+      "通話招待の通話IDを書き換えて別の通話へ参加できるリスクを防ぎます。",
+      "予約メッセージの送信に失敗しても予約が消えず、再試行できるようにします。",
+      "通話パスコードの試行回数制限を同時アクセス時にも適用します。",
+    ],
+    details: [
+      {
+        text: "招待先が通話招待のcall_idやuser_idを書き換えられないようにし、予約メッセージは送信成功と同じトランザクションでのみ予約行を削除します。パスコード試行回数の確認・記録は通話とユーザーごとのトランザクションロックで直列化します。",
+        category: "性能・安全性",
+        usage: "通話招待、予約送信、通話パスコードを通常どおりご利用ください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.12",
     date: "2026-12-08",
     title: "ログイン・通話・トークの不具合を修正しました",
