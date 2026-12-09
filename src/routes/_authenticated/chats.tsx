@@ -975,7 +975,8 @@ function Conversation({
       <div className="flex items-center gap-2 border-b p-3">
         <Button
           variant="ghost"
-          size="sm"
+          size="default"
+          className="h-10 shrink-0 px-4 text-base font-semibold"
           aria-label="トーク一覧へ戻る"
           title="トーク一覧へ戻る"
           onClick={onBack}
