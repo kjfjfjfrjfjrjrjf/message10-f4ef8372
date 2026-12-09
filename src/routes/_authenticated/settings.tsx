@@ -117,7 +117,7 @@ function SettingsPage() {
         <h1 className="mb-4 text-lg font-bold">通知</h1>
         <NotificationSettingsPanel userId={userId} />
       </section>
-      <NotificationHistoryPanel />
+      <NotificationHistoryPanel userId={userId} />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">
           <FileArchive className="h-5 w-5 text-primary" /> 添付ファイル

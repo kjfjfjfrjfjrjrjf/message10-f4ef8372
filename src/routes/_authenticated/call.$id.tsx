@@ -49,6 +49,26 @@ type Face = { name: string; avatar: string | null };
 type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type CallPeer = Peer & { status: PeerConnectionStatus };
 
+export async function applySfuDeviceToggle(
+  type: "audio" | "video",
+  enabled: boolean,
+  participant: Pick<Room["localParticipant"], "setMicrophoneEnabled" | "setCameraEnabled">,
+  onSuccess: () => void,
+) {
+  try {
+    if (type === "audio") {
+      await participant.setMicrophoneEnabled(enabled);
+    } else {
+      await participant.setCameraEnabled(enabled, {
+        resolution: VideoPresets.h1080.resolution,
+      });
+    }
+    onSuccess();
+  } catch {
+    toast.error("通話デバイスを切り替えられませんでした");
+  }
+}
+
 function CallPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
@@ -709,15 +729,10 @@ function CallPage() {
     const room = sfuRoom.current;
     if (room) {
       const enabled = type === "audio" ? !mic : !cam;
-      if (type === "audio") setMic(enabled);
-      else setCam(enabled);
-      const change =
-        type === "audio"
-          ? room.localParticipant.setMicrophoneEnabled(enabled)
-          : room.localParticipant.setCameraEnabled(enabled, {
-              resolution: VideoPresets.h1080.resolution,
-            });
-      void change.catch(() => toast.error("通話デバイスを切り替えられませんでした"));
+      void applySfuDeviceToggle(type, enabled, room.localParticipant, () => {
+        if (type === "audio") setMic(enabled);
+        else setCam(enabled);
+      });
       return;
     }
     local

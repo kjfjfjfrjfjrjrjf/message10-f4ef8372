@@ -24,11 +24,68 @@ type AttachmentItem = {
   source: "friend" | "group";
 };
 
-type AttachmentPage = { items: AttachmentItem[]; hasMore: boolean };
+type MessageSource = "friend" | "group";
+type MessageCursor = { id: string; createdAt: string; source: MessageSource };
+type MergeableMessage = { id: string; created_at: string; source: MessageSource };
+type AttachmentPage = { items: AttachmentItem[]; hasMore: boolean; cursor: MessageCursor | null };
 
 const PAGE_SIZE = 50;
 const SHARED_LINK_PAGE_SIZE = 25;
 const MAX_SHARED_LINK_MESSAGES = 50_000;
+
+function compareNewestFirst(a: MergeableMessage, b: MergeableMessage): number {
+  return (
+    b.created_at.localeCompare(a.created_at) ||
+    (a.source === b.source ? 0 : a.source === "friend" ? -1 : 1) ||
+    b.id.localeCompare(a.id)
+  );
+}
+
+export function isAfterMessageCursor(row: MergeableMessage, cursor: MessageCursor): boolean {
+  return compareNewestFirst(row, { ...cursor, created_at: cursor.createdAt }) > 0;
+}
+
+export function mergeNewestFirstPage<
+  FriendRow extends MergeableMessage,
+  GroupRow extends MergeableMessage,
+>(
+  friendRows: FriendRow[],
+  groupRows: GroupRow[],
+  pageSize: number,
+): { rows: (FriendRow | GroupRow)[]; hasMore: boolean; cursor: MessageCursor | null } {
+  const merged = [...friendRows, ...groupRows].sort(compareNewestFirst);
+  const rows = merged.slice(0, pageSize);
+  const lastRow = rows.at(-1);
+  return {
+    rows,
+    hasMore: merged.length > pageSize,
+    cursor: lastRow
+      ? { id: lastRow.id, createdAt: lastRow.created_at, source: lastRow.source }
+      : null,
+  };
+}
+
+function applyAfterMessageCursor<Query>(
+  query: Query,
+  source: MessageSource,
+  cursor: MessageCursor | null,
+) {
+  if (!cursor) return query;
+  const builder = query as {
+    lt: (column: string, value: string) => Query;
+    lte: (column: string, value: string) => Query;
+    or: (filters: string) => Query;
+  };
+  if (source === "group" && cursor.source === "friend") {
+    return builder.lte("created_at", cursor.createdAt);
+  }
+  if (source === "friend" && cursor.source === "group") {
+    return builder.lt("created_at", cursor.createdAt);
+  }
+  return builder.or(
+    `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
+  );
+}
 
 function kind(type: string): "image" | "video" | "audio" | "file" {
   if (type.startsWith("image/")) return "image";
@@ -170,6 +227,7 @@ function AttachmentCard({
 
 export function AttachmentLibrary({ userId }: { userId: string }) {
   const [page, setPage] = useState(0);
+  const [pageCursors, setPageCursors] = useState<Record<number, MessageCursor | null>>({ 0: null });
   const [atTop, setAtTop] = useState(true);
   const [atBottom, setAtBottom] = useState(false);
   const [favorites, setFavorites] = useState<Set<string>>(() =>
@@ -178,34 +236,42 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
   const [pinned, setPinned] = useState<Set<string>>(() => readIds(`attachment-pins:${userId}`));
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const pageCursor = pageCursors[page] ?? null;
   const attachments = useQuery({
-    queryKey: ["attachment-library", userId, page],
+    queryKey: ["attachment-library", userId, page, pageCursor],
     queryFn: async (): Promise<AttachmentPage> => {
-      const from = page * PAGE_SIZE;
-      const to = from + PAGE_SIZE - 1;
+      const to = PAGE_SIZE;
+      let friendQuery = supabase
+        .from("messages")
+        .select("id, image_path, file_name, file_type, created_at")
+        .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
+        .not("image_path", "is", null);
+      let groupQuery = supabase
+        .from("group_messages")
+        .select("id, image_path, file_name, file_type, created_at")
+        .not("image_path", "is", null);
+      friendQuery = applyAfterMessageCursor(friendQuery, "friend", pageCursor);
+      groupQuery = applyAfterMessageCursor(groupQuery, "group", pageCursor);
       const [messages, groupMessages] = await Promise.all([
-        supabase
-          .from("messages")
-          .select("id, image_path, file_name, file_type, created_at")
-          .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
-          .not("image_path", "is", null)
+        friendQuery
           .order("created_at", { ascending: false })
-          .range(from, to),
-        supabase
-          .from("group_messages")
-          .select("id, image_path, file_name, file_type, created_at")
-          .not("image_path", "is", null)
+          .order("id", { ascending: false })
+          .range(0, to),
+        groupQuery
           .order("created_at", { ascending: false })
-          .range(from, to),
+          .order("id", { ascending: false })
+          .range(0, to),
       ]);
       if (messages.error) throw messages.error;
       if (groupMessages.error) throw groupMessages.error;
-      const rows = [
-        ...(messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
-        ...(groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
-      ]
-        .filter((row): row is typeof row & { image_path: string } => Boolean(row.image_path))
-        .sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const pageRows = mergeNewestFirstPage(
+        (messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
+        (groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
+        PAGE_SIZE,
+      );
+      const rows = pageRows.rows.filter((row): row is typeof row & { image_path: string } =>
+        Boolean(row.image_path),
+      );
       const urls = await Promise.all(
         rows.map((row) =>
           signedUrl(
@@ -230,9 +296,8 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
               ]
             : [],
         ),
-        hasMore:
-          (messages.data?.length ?? 0) === PAGE_SIZE ||
-          (groupMessages.data?.length ?? 0) === PAGE_SIZE,
+        hasMore: pageRows.hasMore,
+        cursor: pageRows.cursor,
       };
     },
     gcTime: 0,
@@ -326,7 +391,12 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
           type="button"
           className="mt-3 flex w-full items-center justify-center rounded-xl border py-2 text-sm hover:bg-muted disabled:opacity-50"
           disabled={attachments.isFetching}
-          onClick={() => setPage((current) => current + 1)}
+          onClick={() => {
+            if (attachments.data?.cursor) {
+              setPageCursors((current) => ({ ...current, [page + 1]: attachments.data!.cursor }));
+              setPage((current) => current + 1);
+            }
+          }}
           aria-label="次のページへ移動"
         >
           次のページ <ChevronRight className="h-4 w-4" />
@@ -349,21 +419,29 @@ type SharedLinkSnapshot = {
   friendCreatedAt: string;
   groupCreatedAt: string;
 };
+type SharedLinkCursor = MessageCursor & { friendCount: number; groupCount: number };
 
 function SharedLinksSection({ userId }: { userId: string }) {
   const [page, setPage] = useState(0);
+  const [pageCursors, setPageCursors] = useState<Record<number, SharedLinkCursor | null>>({
+    0: null,
+  });
   const [snapshot, setSnapshot] = useState<SharedLinkSnapshot | null>(null);
+  const pageCursor = pageCursors[page] ?? null;
   const links = useQuery({
-    queryKey: ["shared-link-library", userId, page, snapshot],
+    queryKey: ["shared-link-library", userId, page, pageCursor, snapshot],
     queryFn: async (): Promise<{
       items: SharedLinkItem[];
       hasMore: boolean;
       snapshot: SharedLinkSnapshot;
       limitReached: boolean;
+      cursor: SharedLinkCursor | null;
     }> => {
       const size = SHARED_LINK_PAGE_SIZE;
-      const from = page * size;
-      const to = from + size - 1;
+      const friendCount = pageCursor?.friendCount ?? 0;
+      const groupCount = pageCursor?.groupCount ?? 0;
+      const friendLimit = Math.min(size + 1, MAX_SHARED_LINK_MESSAGES - friendCount);
+      const groupLimit = Math.min(size + 1, MAX_SHARED_LINK_MESSAGES - groupCount);
       let friendQuery = supabase
         .from("messages")
         .select("id, body, created_at")
@@ -371,44 +449,61 @@ function SharedLinksSection({ userId }: { userId: string }) {
       if (snapshot) friendQuery = friendQuery.lte("created_at", snapshot.friendCreatedAt);
       let groupQuery = supabase.from("group_messages").select("id, body, created_at");
       if (snapshot) groupQuery = groupQuery.lte("created_at", snapshot.groupCreatedAt);
+      friendQuery = applyAfterMessageCursor(friendQuery, "friend", pageCursor);
+      groupQuery = applyAfterMessageCursor(groupQuery, "group", pageCursor);
       const [messages, groupMessages] = await Promise.all([
-        friendQuery
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(from, to),
-        groupQuery
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false })
-          .range(from, to),
+        friendLimit > 0
+          ? friendQuery
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(0, friendLimit - 1)
+          : Promise.resolve({ data: [], error: null }),
+        groupLimit > 0
+          ? groupQuery
+              .order("created_at", { ascending: false })
+              .order("id", { ascending: false })
+              .range(0, groupLimit - 1)
+          : Promise.resolve({ data: [], error: null }),
       ]);
       if (messages.error) throw messages.error;
       if (groupMessages.error) throw groupMessages.error;
-      const rows = [
-        ...(messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
-        ...(groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
-      ];
-      const items = rows
-        .flatMap((row) =>
-          extractSharedLinks(row.body).map((url, index) => ({
-            id: `${row.source}:${row.id}:${index}`,
-            url,
-            createdAt: row.created_at,
-            source: row.source,
-          })),
-        )
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
+      const pageRows = mergeNewestFirstPage(
+        (messages.data ?? []).map((row) => ({ ...row, source: "friend" as const })),
+        (groupMessages.data ?? []).map((row) => ({ ...row, source: "group" as const })),
+        size,
+      );
+      const items = pageRows.rows.flatMap((row) =>
+        extractSharedLinks(row.body).map((url, index) => ({
+          id: `${row.source}:${row.id}:${index}`,
+          url,
+          createdAt: row.created_at,
+          source: row.source,
+        })),
+      );
       const nextSnapshot = snapshot ?? {
         friendCreatedAt: messages.data?.[0]?.created_at ?? new Date().toISOString(),
         groupCreatedAt: groupMessages.data?.[0]?.created_at ?? new Date().toISOString(),
       };
-      const hasMoreRows =
-        (messages.data?.length ?? 0) === size || (groupMessages.data?.length ?? 0) === size;
-      const lastPage = Math.ceil(MAX_SHARED_LINK_MESSAGES / size) - 1;
+      const hasMoreRows = pageRows.hasMore;
+      const friendRowsCount = pageRows.rows.filter((row) => row.source === "friend").length;
+      const groupRowsCount = pageRows.rows.length - friendRowsCount;
+      const nextCursor = pageRows.cursor
+        ? {
+            ...pageRows.cursor,
+            friendCount: friendCount + friendRowsCount,
+            groupCount: groupCount + groupRowsCount,
+          }
+        : null;
+      const lastPage = Math.ceil((MAX_SHARED_LINK_MESSAGES * 2) / size) - 1;
       return {
         items,
         hasMore: hasMoreRows && page < lastPage,
         snapshot: nextSnapshot,
-        limitReached: hasMoreRows && page >= lastPage,
+        limitReached:
+          friendCount + friendRowsCount >= MAX_SHARED_LINK_MESSAGES ||
+          groupCount + groupRowsCount >= MAX_SHARED_LINK_MESSAGES ||
+          (hasMoreRows && page >= lastPage),
+        cursor: nextCursor,
       };
     },
     gcTime: 0,
@@ -471,7 +566,9 @@ function SharedLinksSection({ userId }: { userId: string }) {
           className="flex items-center rounded-xl border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50"
           disabled={!links.data?.hasMore || links.isFetching}
           onClick={() => {
-            if (!snapshot && links.data) setSnapshot(links.data.snapshot);
+            if (!links.data?.cursor) return;
+            if (!snapshot) setSnapshot(links.data.snapshot);
+            setPageCursors((current) => ({ ...current, [page + 1]: links.data!.cursor }));
             setPage((current) => current + 1);
           }}
           aria-label="共有リンクの次のページ"

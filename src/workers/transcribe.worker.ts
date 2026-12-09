@@ -3,13 +3,20 @@ import { pipeline, type AutomaticSpeechRecognitionPipeline } from "@huggingface/
 let asr: Promise<AutomaticSpeechRecognitionPipeline> | null = null;
 
 function load(onProgress: (p: number) => void) {
-  asr ??= pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
-    dtype: "q8",
-    progress_callback: (e: { status: string; progress?: number }) => {
-      if (e.status === "progress" && typeof e.progress === "number")
-        onProgress(Math.round(e.progress));
-    },
-  }) as Promise<AutomaticSpeechRecognitionPipeline>;
+  if (!asr) {
+    const loading = pipeline("automatic-speech-recognition", "onnx-community/whisper-base", {
+      dtype: "q8",
+      progress_callback: (e: { status: string; progress?: number }) => {
+        if (e.status === "progress" && typeof e.progress === "number")
+          onProgress(Math.round(e.progress));
+      },
+    }) as Promise<AutomaticSpeechRecognitionPipeline>;
+    const retryable = loading.catch((error: unknown) => {
+      if (asr === retryable) asr = null;
+      throw error;
+    });
+    asr = retryable;
+  }
   return asr;
 }
 

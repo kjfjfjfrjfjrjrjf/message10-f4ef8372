@@ -39,6 +39,7 @@ type Query = {
   limit: ReturnType<typeof vi.fn>;
   insert: ReturnType<typeof vi.fn>;
   single: ReturnType<typeof vi.fn>;
+  maybeSingle: ReturnType<typeof vi.fn>;
   then: ReturnType<typeof vi.fn>;
 };
 
@@ -55,6 +56,7 @@ function query(result: unknown = { data: [], error: null }): Query {
     limit: vi.fn(() => q),
     insert: vi.fn(() => q),
     single: vi.fn(() => q),
+    maybeSingle: vi.fn(() => q),
     then: vi.fn((resolve, reject) => Promise.resolve(result).then(resolve, reject)),
   };
   return q;
@@ -155,6 +157,40 @@ describe("friend/profile query performance", () => {
     expect(mocks.from).not.toHaveBeenCalledWith("profiles");
   });
 
+  it("propagates accepted-request, block-list, and profile lookup errors", async () => {
+    const failure = new Error("friends unavailable");
+    mocks.from.mockImplementation((table: string) =>
+      query(
+        table === "friend_requests" ? { data: null, error: failure } : { data: [], error: null },
+      ),
+    );
+    await expect(data.getFriends("me")).rejects.toBe(failure);
+
+    const blockFailure = new Error("blocks unavailable");
+    mocks.from.mockImplementation((table: string) =>
+      query(
+        table === "friend_requests"
+          ? { data: [{ sender_id: "me", receiver_id: "friend" }], error: null }
+          : table === "blocks"
+            ? { data: null, error: blockFailure }
+            : { data: [], error: null },
+      ),
+    );
+    await expect(data.getFriends("me")).rejects.toBe(blockFailure);
+
+    const profileFailure = new Error("profiles unavailable");
+    mocks.from.mockImplementation((table: string) =>
+      query(
+        table === "friend_requests"
+          ? { data: [{ sender_id: "me", receiver_id: "friend" }], error: null }
+          : table === "blocks"
+            ? { data: [], error: null }
+            : { data: null, error: profileFailure },
+      ),
+    );
+    await expect(data.getFriends("me")).rejects.toBe(profileFailure);
+  });
+
   it("deduplicates profile IDs without mutating callers and skips empty lists", async () => {
     const profiles = query({ data: [{ id: "a" }, { id: "b" }] });
     mocks.from.mockReturnValue(profiles);
@@ -165,6 +201,12 @@ describe("friend/profile query performance", () => {
     mocks.from.mockClear();
     expect(await data.getProfiles([])).toEqual([]);
     expect(mocks.from).not.toHaveBeenCalled();
+  });
+
+  it("propagates standalone profile lookup errors", async () => {
+    const failure = new Error("profiles unavailable");
+    mocks.from.mockReturnValue(query({ data: null, error: failure }));
+    await expect(data.getProfiles(["friend"])).rejects.toBe(failure);
   });
 });
 
@@ -397,6 +439,14 @@ describe("group unread query reuse and exact counts", () => {
     expect(messages.gt).toHaveBeenCalledWith("created_at", "2026-01-01T00:00:00Z");
   });
 
+  it("rejects a failed group unread count instead of returning a partial map", async () => {
+    const failure = new Error("group counts unavailable");
+    mocks.from.mockReturnValue(query({ count: null, error: failure }));
+    await expect(
+      data.getGroupUnread("me", [{ id: "group-a", last_read_at: "read-time" }]),
+    ).rejects.toBe(failure);
+  });
+
   it("limits requests to six concurrent counts but still counts every group exactly", async () => {
     const groups = Array.from({ length: 15 }, (_, index) => ({
       id: `group-${index}`,
@@ -493,6 +543,16 @@ describe("local IDs do not replace server authorization", () => {
     mocks.from.mockReturnValue(query({ data: null, error: denied }));
     await expect(data.getMe()).rejects.toBe(denied);
     await expect(data.startCall("video", [])).rejects.toBe(denied);
+  });
+
+  it("propagates notification settings and mute lookup errors", async () => {
+    const settingsFailure = new Error("notification settings unavailable");
+    mocks.from.mockReturnValue(query({ data: null, error: settingsFailure }));
+    await expect(data.getNotifSettings("me")).rejects.toBe(settingsFailure);
+
+    const muteFailure = new Error("mutes unavailable");
+    mocks.from.mockReturnValue(query({ data: null, error: muteFailure }));
+    await expect(data.getMutes()).rejects.toBe(muteFailure);
   });
 
   it("sets a requested passcode before inserting call invitations", async () => {

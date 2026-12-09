@@ -25,7 +25,7 @@ export async function getMe(): Promise<Profile> {
 }
 
 export async function getFriends(myId: string): Promise<Profile[]> {
-  const [{ data }, { data: blocks }] = await Promise.all([
+  const [requests, blockResult] = await Promise.all([
     supabase
       .from("friend_requests")
       .select("sender_id, receiver_id")
@@ -33,6 +33,10 @@ export async function getFriends(myId: string): Promise<Profile[]> {
       .or(`sender_id.eq.${myId},receiver_id.eq.${myId}`),
     supabase.from("blocks").select("blocked_id").eq("blocker_id", myId),
   ]);
+  if (requests.error) throw requests.error;
+  if (blockResult.error) throw blockResult.error;
+  const { data } = requests;
+  const { data: blocks } = blockResult;
   const blocked = new Set((blocks ?? []).map((b) => b.blocked_id));
   const ids = [
     ...new Set(
@@ -42,16 +46,18 @@ export async function getFriends(myId: string): Promise<Profile[]> {
     ),
   ];
   if (!ids.length) return [];
-  const { data: ps } = await supabase.from("profiles").select(COLS).in("id", ids);
+  const { data: ps, error } = await supabase.from("profiles").select(COLS).in("id", ids);
+  if (error) throw error;
   return ps ?? [];
 }
 
 export async function getProfiles(ids: string[]): Promise<Profile[]> {
   if (!ids.length) return [];
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("profiles")
     .select(COLS)
     .in("id", [...new Set(ids)]);
+  if (error) throw error;
   return data ?? [];
 }
 
@@ -226,11 +232,12 @@ export const DEFAULT_NOTIF: NotifSettings = {
 };
 
 export async function getNotifSettings(userId: string): Promise<NotifSettings> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("notification_settings")
     .select("messages, calls, ringtone, friend_requests")
     .eq("user_id", userId)
     .maybeSingle();
+  if (error) throw error;
   return data ?? DEFAULT_NOTIF;
 }
 
@@ -244,7 +251,11 @@ export async function saveNotifSettings(userId: string, s: NotifSettings) {
 export async function getMutes(): Promise<string[]> {
   const user = await getSessionUser();
   if (!user) return [];
-  const { data } = await supabase.from("friend_mutes").select("friend_id").eq("user_id", user.id);
+  const { data, error } = await supabase
+    .from("friend_mutes")
+    .select("friend_id")
+    .eq("user_id", user.id);
+  if (error) throw error;
   return (data ?? []).map((r) => r.friend_id);
 }
 
@@ -329,13 +340,14 @@ export async function getGroupUnread(
     Array.from({ length: Math.min(6, groups.length) }, async () => {
       let g;
       while ((g = groups[next++])) {
-        const { count } = await supabase
+        const { count, error } = await supabase
           .from("group_messages")
           .select("id", { count: "exact", head: true })
           .eq("group_id", g.id)
           .neq("sender_id", myId)
           .gt("created_at", g.last_read_at)
           .is("deleted_at", null);
+        if (error) throw error;
         if (count) out[g.id] = count;
       }
     }),

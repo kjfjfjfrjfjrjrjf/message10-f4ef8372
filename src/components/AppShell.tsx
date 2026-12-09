@@ -80,6 +80,16 @@ function ring(): () => void {
 /** While the app stays open in front, the last-online time is refreshed this often. */
 const LAST_SEEN_BEAT_MS = 5 * 60 * 1000;
 
+export function clearPendingFriendCodeAfterSuccess(
+  code: string,
+  failed: boolean,
+  pendingStorage: Pick<Storage, "getItem" | "removeItem"> = localStorage,
+) {
+  if (!failed && pendingStorage.getItem(PENDING_CODE_KEY) === code) {
+    pendingStorage.removeItem(PENDING_CODE_KEY);
+  }
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { userId } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
@@ -98,15 +108,18 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener(CHAT_CONVERSATION_EVENT, sync);
     return () => window.removeEventListener(CHAT_CONVERSATION_EVENT, sync);
   }, []);
-  const { data: settings } = useQuery({
+  const settingsQuery = useQuery({
     queryKey: ["notif-settings", userId],
     queryFn: () => getNotifSettings(userId),
   });
-  const { data: mutes } = useQuery({ queryKey: ["mutes"], queryFn: getMutes });
-  const { data: groups } = useQuery({
+  const mutesQuery = useQuery({ queryKey: ["mutes", userId], queryFn: getMutes });
+  const groupsQuery = useQuery({
     queryKey: ["groups", userId],
     queryFn: () => getGroups(userId),
   });
+  const settings = settingsQuery.data;
+  const mutes = mutesQuery.data;
+  const groups = groupsQuery.data;
   const [deviceUnread, setDeviceUnread] = useState<DeviceUnreadConversation[]>(() =>
     listDeviceUnread(userId),
   );
@@ -119,14 +132,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     s: DEFAULT_NOTIF,
     muted: new Set<string>(),
     groups: new Map<string, { name: string; muted: boolean }>(),
+    settingsReady: false,
+    mutesReady: false,
+    groupsReady: false,
   });
   const notificationPrefs = useMemo(
     () => ({
       s: settings ?? DEFAULT_NOTIF,
       muted: new Set(mutes ?? []),
       groups: new Map((groups ?? []).map((g) => [g.id, { name: g.name, muted: g.muted }])),
+      settingsReady: settingsQuery.isSuccess,
+      mutesReady: mutesQuery.isSuccess,
+      groupsReady: groupsQuery.isSuccess,
     }),
-    [groups, mutes, settings],
+    [groups, groupsQuery.isSuccess, mutes, mutesQuery.isSuccess, settings, settingsQuery.isSuccess],
   );
   prefs.current = notificationPrefs;
 
@@ -135,8 +154,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     unlockAudioOnFirstGesture();
     const code = localStorage.getItem(PENDING_CODE_KEY);
     if (code) {
-      localStorage.removeItem(PENDING_CODE_KEY);
       supabase.rpc("send_friend_request", { code }).then(({ data, error }) => {
+        clearPendingFriendCodeAfterSuccess(code, !!error);
         if (error) {
           toast.error(error.message);
           return;
@@ -177,11 +196,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             .eq("id", inv.call_id)
             .single();
           if (disposed || completedInvites.has(inv.id)) return;
-          const { s: st, muted } = prefs.current;
+          const { s: st, muted, settingsReady, mutesReady } = prefs.current;
           if (
+            !call ||
+            !settingsReady ||
+            !mutesReady ||
             !st.calls ||
             isQuietHoursNow(getQuietHours(userId)) ||
-            (call && muted.has(call.host_id))
+            muted.has(call.host_id)
           )
             return;
           const { data: host } = call
@@ -199,7 +221,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             ringingStops.delete(inv.id);
           };
           ringingStops.set(inv.id, stopInvite);
-          addNotificationHistory({
+          addNotificationHistory(userId, {
             id: toastId,
             kind: "call",
             title: `${host?.display_name ?? "フレンド"}から${call?.kind === "audio" ? "音声通話" : "ビデオ通話"}`,
@@ -263,11 +285,12 @@ export function AppShell({ children }: { children: ReactNode }) {
         if (
           p.eventType === "INSERT" &&
           r.receiver_id === userId &&
+          prefs.current.settingsReady &&
           prefs.current.s.friend_requests &&
           !isQuietHoursNow(getQuietHours(userId))
         ) {
           if (prefs.current.s.ringtone) chime();
-          addNotificationHistory({
+          addNotificationHistory(userId, {
             id: `friend-request:${r.id ?? `${r.receiver_id}:${Date.now()}`}`,
             kind: "friend_request",
             title: "新しいフレンド申請",
@@ -291,8 +314,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             body: string;
             file_type: string | null;
           };
-          const { s: st, muted } = prefs.current;
+          const { s: st, muted, settingsReady, mutesReady } = prefs.current;
           if (
+            !settingsReady ||
+            !mutesReady ||
             !st.messages ||
             isQuietHoursNow(getQuietHours(userId)) ||
             muted.has(m.sender_id) ||
@@ -313,7 +338,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
-          addNotificationHistory({
+          addNotificationHistory(userId, {
             id: `message:${m.id}`,
             kind: "message",
             title: who?.display_name ?? "フレンド",
@@ -340,9 +365,16 @@ export function AppShell({ children }: { children: ReactNode }) {
             body: string;
             file_type: string | null;
           };
-          const { s: st, muted, groups: gs } = prefs.current;
+          const {
+            s: st,
+            muted,
+            groups: gs,
+            settingsReady,
+            mutesReady,
+            groupsReady,
+          } = prefs.current;
           const g = gs.get(m.group_id);
-          if (!g || m.sender_id === userId) return;
+          if (!groupsReady || !settingsReady || !mutesReady || !g || m.sender_id === userId) return;
           refresh.invalidate(["group-unread"]);
           if (
             !st.messages ||
@@ -366,7 +398,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
-          addNotificationHistory({
+          addNotificationHistory(userId, {
             id: `group-message:${m.id}`,
             kind: "group_message",
             title: `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}`,

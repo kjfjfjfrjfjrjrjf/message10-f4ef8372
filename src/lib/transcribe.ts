@@ -12,10 +12,11 @@ const pending = new Map<
 
 function getWorker() {
   if (!worker) {
-    worker = new Worker(new URL("../workers/transcribe.worker.ts", import.meta.url), {
+    const instance = new Worker(new URL("../workers/transcribe.worker.ts", import.meta.url), {
       type: "module",
     });
-    worker.onmessage = (
+    worker = instance;
+    instance.onmessage = (
       ev: MessageEvent<{
         id: string;
         type: string;
@@ -36,6 +37,24 @@ function getWorker() {
         pending.delete(d.id);
         p.reject(new Error(d.message ?? "文字起こしに失敗しました"));
       }
+    };
+    const fail = (error: Error) => {
+      if (worker !== instance) return;
+      worker = null;
+      instance.onmessage = null;
+      instance.onerror = null;
+      instance.onmessageerror = null;
+      instance.terminate();
+      const requests = [...pending.values()];
+      pending.clear();
+      requests.forEach((request) => request.reject(error));
+    };
+    instance.onerror = (event: ErrorEvent) => {
+      event.preventDefault();
+      fail(new Error(event.message || "文字起こしワーカーでエラーが発生しました"));
+    };
+    instance.onmessageerror = () => {
+      fail(new Error("文字起こしワーカーとの通信に失敗しました"));
     };
   }
   return worker;

@@ -18,15 +18,15 @@ const kindLabel: Record<NotificationHistoryItem["kind"], string> = {
   friend_request: "フレンド申請",
 };
 
-export function NotificationHistoryPanel() {
+export function NotificationHistoryPanel({ userId }: { userId: string }) {
   const navigate = useNavigate();
   const [items, setItems] = useState<NotificationHistoryItem[]>([]);
-  const refresh = () => setItems(getNotificationHistory());
 
   useEffect(() => {
+    const refresh = () => setItems(getNotificationHistory(userId));
     refresh();
     return subscribeToNotificationHistory(refresh);
-  }, []);
+  }, [userId]);
 
   return (
     <section
@@ -40,7 +40,7 @@ export function NotificationHistoryPanel() {
         </h2>
         <span className="mr-auto text-xs text-muted-foreground">{items.length}件</span>
         {items.some((item) => !item.read) && (
-          <Button size="sm" variant="ghost" onClick={markAllNotificationsRead}>
+          <Button size="sm" variant="ghost" onClick={() => markAllNotificationsRead(userId)}>
             <CheckCheck className="h-4 w-4" />
             すべて既読
           </Button>
@@ -50,7 +50,7 @@ export function NotificationHistoryPanel() {
             size="sm"
             variant="ghost"
             className="text-destructive"
-            onClick={clearNotificationHistory}
+            onClick={() => clearNotificationHistory(userId)}
           >
             <Trash2 className="h-4 w-4" />
             削除
@@ -67,7 +67,7 @@ export function NotificationHistoryPanel() {
                 type="button"
                 className={`w-full rounded-2xl border p-3 text-left transition-colors hover:bg-muted ${item.read ? "opacity-70" : "border-primary/40 bg-primary/5"}`}
                 onClick={() => {
-                  markNotificationHistoryRead(item.id);
+                  markNotificationHistoryRead(userId, item.id);
                   navigate({ to: item.url });
                 }}
               >

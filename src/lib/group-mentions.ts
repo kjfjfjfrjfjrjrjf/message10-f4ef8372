@@ -1,17 +1,17 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const TOKEN = /\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,180})\]\]/gi;
+const TOKEN = /\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,360})\]\]/gi;
 
 export type MentionToken = { userId: string; displayName: string };
 
 function sanitizeName(value: string): string {
-  return Array.from(value)
+  const cleaned = Array.from(value)
     .filter((character) => {
       const code = character.codePointAt(0) ?? 0;
       return code > 31 && code !== 127 && character !== "<" && character !== ">";
     })
     .join("")
-    .trim()
-    .slice(0, 30);
+    .trim();
+  return Array.from(cleaned).slice(0, 30).join("");
 }
 
 export function encodeMention(userId: string, displayName: string): string {
@@ -21,7 +21,7 @@ export function encodeMention(userId: string, displayName: string): string {
 }
 
 export function decodeMentionToken(token: string): MentionToken | null {
-  const match = /^\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,180})\]\]$/i.exec(token);
+  const match = /^\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,360})\]\]$/i.exec(token);
   const userId = match?.[1];
   const encodedName = match?.[2];
   if (!userId || !encodedName || !UUID.test(userId)) return null;
@@ -46,7 +46,7 @@ export function mentionedUserIds(body: string): string[] {
 
 /** Converts valid stored mention tokens back to readable text without trusting markup. */
 export function displayMentionText(body: string): string {
-  return body.replace(/\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,180})\]\]/gi, (token) => {
+  return body.replace(/\[\[soratalk-mention:([0-9a-f-]{36}):([^\]]{0,360})\]\]/gi, (token) => {
     const mention = decodeMentionToken(token);
     return mention ? `@${mention.displayName}` : token;
   });

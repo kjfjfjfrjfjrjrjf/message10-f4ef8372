@@ -7,8 +7,8 @@ export type PushPayload = { title: string; body: string; url: string; tag: strin
 
 /**
  * Sends a push notification to every device of `userId`, honouring their
- * notification settings and per-friend mutes. `dedupeKey` makes each event
- * notify at most once even if the trigger is called repeatedly.
+ * notification settings and per-friend mutes. Successful device deliveries
+ * are deduplicated; failed devices remain retryable.
  */
 export async function sendPushToUser(opts: {
   userId: string;
@@ -24,34 +24,50 @@ export async function sendPushToUser(opts: {
     return 0;
   }
 
-  const { error: dupErr } = await supabaseAdmin.from("push_sent").insert({ key: opts.dedupeKey });
-  if (dupErr) return 0; // already sent (primary key conflict)
-
-  const { data: settings } = await supabaseAdmin
+  const { data: settings, error: settingsError } = await supabaseAdmin
     .from("notification_settings")
     .select("*")
     .eq("user_id", opts.userId)
     .maybeSingle();
+  if (settingsError) return 0;
   if (settings && settings[opts.category] === false) return 0;
   if (opts.fromUserId) {
-    const { data: mute } = await supabaseAdmin
+    const { data: mute, error: muteError } = await supabaseAdmin
       .from("friend_mutes")
       .select("user_id")
       .eq("user_id", opts.userId)
       .eq("friend_id", opts.fromUserId)
       .maybeSingle();
+    if (muteError) return 0;
     if (mute) return 0;
   }
 
-  const { data: subs } = await supabaseAdmin
+  const { data: subs, error: subsError } = await supabaseAdmin
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
     .eq("user_id", opts.userId);
+  if (subsError) return 0;
   if (!subs?.length) return 0;
+
+  // Preserve dedupe rows written by older versions before using per-device keys.
+  const { data: legacyClaim, error: legacyClaimError } = await supabaseAdmin
+    .from("push_sent")
+    .select("key")
+    .eq("key", opts.dedupeKey)
+    .maybeSingle();
+  if (legacyClaimError || legacyClaim) return 0;
+
   const badge = opts.category === "messages" ? await unreadCount(opts.userId).catch(() => 0) : 0;
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
+      const deliveryKey = `${opts.dedupeKey}:device:${s.id}`;
+      const { error: claimError } = await supabaseAdmin
+        .from("push_sent")
+        .insert({ key: deliveryKey });
+      if (claimError) return; // already delivered or another invocation owns this device
+
+      let delivered = false;
       try {
         const { endpoint, headers, body } = await buildPushHTTPRequest({
           privateJWK: jwk,
@@ -72,10 +88,17 @@ export async function sendPushToUser(opts: {
         const res = await fetch(endpoint, { method: "POST", headers, body });
         if (res.status === 404 || res.status === 410)
           await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
-        else if (res.ok) sent++;
-        else console.error("push failed", res.status);
+        else if (res.ok) {
+          sent++;
+          delivered = true;
+        } else console.error("push failed", res.status);
       } catch (e) {
         console.error("push error", e);
+      } finally {
+        if (!delivered) {
+          const { error } = await supabaseAdmin.from("push_sent").delete().eq("key", deliveryKey);
+          if (error) console.error("push retry claim cleanup failed", error.message);
+        }
       }
     }),
   );

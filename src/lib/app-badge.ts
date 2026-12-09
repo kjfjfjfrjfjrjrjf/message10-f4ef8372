@@ -1,8 +1,10 @@
 /** LINE-style red dot on the app icon (home-screen icon via Badging API, plus the browser tab icon). */
 let baseIcon: string | null = null;
+let badgeUpdate = 0;
 
 export function setUnreadBadge(count: number) {
   if (typeof window === "undefined") return;
+  const currentUpdate = ++badgeUpdate;
   const nav = navigator as Navigator & {
     setAppBadge?: (n?: number) => Promise<void>;
     clearAppBadge?: () => Promise<void>;
@@ -26,6 +28,7 @@ export function setUnreadBadge(count: number) {
   }
   const img = new Image();
   img.onload = () => {
+    if (currentUpdate !== badgeUpdate) return;
     const c = document.createElement("canvas");
     c.width = 64;
     c.height = 64;

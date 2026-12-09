@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,22 +22,42 @@ export const Route = createFileRoute("/reset-password")({
   component: ResetPasswordPage,
 });
 
+type LinkState = "checking" | "ready" | "recovery";
+
 function ResetPasswordPage() {
   const navigate = useNavigate();
-  const [ready, setReady] = useState(false);
+  const [linkState, setLinkState] = useState<LinkState>("checking");
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
+  const mountedRef = useRef(false);
+  const authEventVersionRef = useRef(0);
+
+  const checkSession = useCallback(async () => {
+    const observedAuthEventVersion = authEventVersionRef.current;
+    setLinkState("checking");
+    try {
+      const { data } = await supabase.auth.getSession();
+      if (!mountedRef.current || observedAuthEventVersion !== authEventVersionRef.current) return;
+      setLinkState(data.session ? "ready" : "recovery");
+    } catch {
+      if (!mountedRef.current || observedAuthEventVersion !== authEventVersionRef.current) return;
+      setLinkState("recovery");
+    }
+  }, []);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) setReady(true);
+    mountedRef.current = true;
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      authEventVersionRef.current += 1;
+      if (mountedRef.current) setLinkState(session ? "ready" : "recovery");
     });
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+    void checkSession();
+    return () => {
+      mountedRef.current = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [checkSession]);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -51,6 +71,7 @@ function ResetPasswordPage() {
     }
     setBusy(true);
     const { error } = await supabase.auth.updateUser({ password: pw });
+    if (!mountedRef.current) return;
     setBusy(false);
     if (error) {
       toast.error("変更できませんでした。もう一度メールからやり直してください");
@@ -67,10 +88,26 @@ function ResetPasswordPage() {
           <Cloud /> そらトーク
         </div>
         <h1 className="mb-4 text-center text-lg font-bold">新しいパスワードを設定</h1>
-        {!ready ? (
+        {linkState === "checking" ? (
           <p className="text-center text-sm text-muted-foreground">
             メールのリンクを確認しています…。このページはパスワード再設定メールのリンクから開いてください。
           </p>
+        ) : linkState === "recovery" ? (
+          <div className="space-y-4 text-center">
+            <p role="alert" className="text-sm text-muted-foreground">
+              このリンクは無効か、有効期限が切れている可能性があります。ログイン画面に戻り、パスワードを忘れた方から再設定メールを送ってください。
+            </p>
+            <Button
+              type="button"
+              className="w-full rounded-full"
+              onClick={() => void checkSession()}
+            >
+              もう一度確認する
+            </Button>
+            <a href="/auth" className="text-sm text-primary underline">
+              ログイン画面へ戻る
+            </a>
+          </div>
         ) : (
           <form onSubmit={save} className="space-y-4">
             <div className="space-y-1.5">
