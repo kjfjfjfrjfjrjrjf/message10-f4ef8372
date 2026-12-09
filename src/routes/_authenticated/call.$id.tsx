@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
-import { getCallMediaConstraints } from "@/lib/call-media";
+import { requestCallMedia } from "@/lib/call-media";
 import { getLiveKitConnection, type LiveKitConnection } from "@/lib/livekit.functions";
 import {
   isIceCandidateInit,
@@ -351,9 +351,14 @@ function CallPage() {
       const k = call.kind === "audio" ? "audio" : "video";
       setKind(k);
       try {
-        stream = await navigator.mediaDevices.getUserMedia(getCallMediaConstraints(k));
+        const media = await requestCallMedia(k, (constraints) =>
+          navigator.mediaDevices.getUserMedia(constraints),
+        );
+        stream = media.stream;
+        setKind(media.kind);
+        if (media.cameraUnavailable) toast.info("カメラを利用できないため、音声のみで参加します");
       } catch {
-        toast.error("マイク/カメラの使用を許可してください");
+        toast.error("マイクの使用を許可してください");
         stream = new MediaStream();
       }
       if (closed) {

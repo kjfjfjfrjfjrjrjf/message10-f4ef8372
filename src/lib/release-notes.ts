@@ -23,6 +23,38 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.31",
+    date: "2026-12-09",
+    title: "未読トーク絞り込みと音声通話の復旧を追加しました",
+    items: [
+      "チャット一覧で未読の個人・グループ会話だけに絞り込めます。",
+      "ピン留めした会話だけの表示にも切り替えられます。",
+      "この端末だけで設定した未読マークも対象に含めます。",
+      "名前検索と組み合わせて、探したい会話を絞れます。",
+      "映像通話でカメラが使えない場合も、音声のみで参加を続けられます。",
+    ],
+    details: [
+      {
+        text: "既存の未読数と端末内の未読マークを使い、会話一覧を一時的に未読だけに絞り込めます。DBやチャット表示設定は変更しません。",
+        category: "新機能",
+        usage: "チャット一覧の「未読のみ」を押します。もう一度押すとすべての会話に戻ります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "既存のピン留め状態を使い、ピン留めした個人・グループ会話だけを表示できます。未読・名前検索との併用もできます。",
+        category: "新機能",
+        usage: "チャット一覧の「ピン留めのみ」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "映像通話でカメラ取得に失敗した場合、音声だけの取得を再試行して通話を継続します。",
+        category: "不具合修正",
+        usage: "追加操作は不要です。カメラが使えない場合は画面に音声のみで参加中と表示します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.29",
     date: "2026-12-09",
     title: "アプリの更新を自動で反映するようにしました",
