@@ -23,6 +23,17 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.20",
+    date: "2026-12-08",
+    title: "通話・予約メッセージ・グループ参加の安全性を強化しました",
+    items: [
+      "通話の招待を受けた人が、招待先の通話を書き換えられないようにしました。",
+      "予約メッセージは送信に失敗しても消えず、自動で再送されます。友だちでなくなった相手への予約は「送信失敗」として残ります。",
+      "通話パスコードは、同時に何度入力しても10分間に5回までに制限されます。",
+      "グループコードでの参加申請・承認・メンバーのキックが使えるようになりました。",
+    ],
+  },
+  {
     version: "2.3.19",
     date: "2026-12-09",
     title: "位置情報メッセージを見やすくしました",
