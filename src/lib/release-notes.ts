@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.1",
+    date: "2026-12-10",
+    title: "チャット画面を見やすくしました",
+    items: [
+      "個人・グループのトークから予定共有フォームを削除しました。",
+      "グループの週まとめを常時表示から外し、必要なときだけ開けるようにしました。",
+    ],
+  },
+  {
     version: "3.4.0",
     date: "2026-12-09",
     title: "30の追加・改善機能を実装しました",

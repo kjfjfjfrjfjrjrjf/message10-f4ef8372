@@ -93,7 +93,6 @@ import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
 import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import { ChatExportButton } from "@/components/ChatExportButton";
-import { CalendarEventComposer } from "@/components/CalendarEventComposer";
 import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
 import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
@@ -1756,7 +1755,6 @@ function Conversation({
         >
           <Pencil className="h-4 w-4" />
         </Button>
-        <CalendarEventComposer onShare={(file) => sendMany([file])} />
         <ShareLocationButton disabled={uploading} onShare={(body) => insert({ body })} />
         <TextEditor
           value={text}

@@ -49,7 +49,6 @@ import {
   Copy,
   Share2,
   Mail,
-  CalendarDays,
   Paintbrush,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -110,7 +109,7 @@ import {
   isRetiredStickerMessage,
   visibleMessagesForUser,
 } from "@/lib/chat-events";
-import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
+import { GroupWeeklySummary } from "@/components/GroupWeeklySummary";
 import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import {
   enqueueTextMessage,
@@ -118,7 +117,6 @@ import {
   removeQueuedTextMessage,
   subscribeToSendQueue,
 } from "@/lib/message-send-queue";
-import { CalendarEventComposer } from "@/components/CalendarEventComposer";
 import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
 import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
 import { loadChatReadPosition, saveChatReadPosition } from "@/lib/chat-read-positions";
@@ -954,22 +952,6 @@ export function GroupConversation({
               ])
             }
           />
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button size="icon" variant="ghost" aria-label="予定を共有する">
-                <CalendarDays className="h-4 w-4" />
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>予定を共有</DialogTitle>
-                <DialogDescription>
-                  カレンダーアプリに追加できる予定ファイルを送信します。
-                </DialogDescription>
-              </DialogHeader>
-              <CalendarEventComposer onShare={(file) => sendMany([file])} />
-            </DialogContent>
-          </Dialog>
           <GroupWeeklySummary groupId={group.id} groupName={group.name} />
           <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
           <GroupRosterDialog
@@ -989,7 +971,6 @@ export function GroupConversation({
           />
         </div>
       </div>
-      <GroupWeeklyBanner groupId={group.id} />
       {findOpen && (
         <div className="flex items-center gap-2 border-b p-2">
           <Input
