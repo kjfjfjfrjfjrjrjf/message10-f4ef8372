@@ -23,7 +23,7 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: "2.3.33",
+    version: "2.3.34",
     date: "2026-12-09",
     title: "再読み込み後の表示を速くしました",
     items: [
