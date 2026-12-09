@@ -3,6 +3,11 @@ export function isFriendCode(value: string): boolean {
   return /^\d{10}$/.test(value) || /^\d{15}$/.test(value);
 }
 
+/** Normalizes typed or pasted text to digits while leaving length validation to the caller. */
+export function normalizeFriendCodeInput(value: string): string {
+  return value.normalize("NFKC").replace(/\D/g, "");
+}
+
 export function parseFriendCodeFromQr(value: string): string | null {
   const text = value.trim().normalize("NFKC");
   const plain = text.replace(/[\s-]/g, "");

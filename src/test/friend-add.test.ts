@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { parseFriendCodeFromQr } from "@/lib/friend-add";
+import { normalizeFriendCodeInput, parseFriendCodeFromQr } from "@/lib/friend-add";
+
+describe("normalizeFriendCodeInput", () => {
+  it("normalizes full-width and hyphenated 15-digit codes for mobile paste", () => {
+    expect(normalizeFriendCodeInput("１２３４５-６７８９０-１２３４５")).toBe("123456789012345");
+  });
+
+  it("keeps all digits so callers can reject overlong codes instead of truncating them", () => {
+    expect(normalizeFriendCodeInput("1234567890123456")).toBe("1234567890123456");
+  });
+});
 
 describe("parseFriendCodeFromQr", () => {
   it("accepts a plain 10-digit friend ID", () => {

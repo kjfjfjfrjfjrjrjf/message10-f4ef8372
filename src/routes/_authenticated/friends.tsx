@@ -14,6 +14,7 @@ import {
   QrCode,
   Bell,
   BellOff,
+  ClipboardPaste,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,7 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
 import { FriendQrScanner } from "@/components/FriendQrScanner";
-import { isFriendCode, parseFriendCodeFromQr } from "@/lib/friend-add";
+import { isFriendCode, normalizeFriendCodeInput, parseFriendCodeFromQr } from "@/lib/friend-add";
 import { shrinkPhoto, uploadStorageFile } from "@/lib/chat-media";
 import {
   DropdownMenu,
@@ -122,13 +123,31 @@ function FriendsPage() {
   const [avatarProgress, setAvatarProgress] = useState<number | null>(null);
   const [avatarStage, setAvatarStage] = useState<"optimizing" | "uploading" | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const codeInputRef = useRef<HTMLInputElement>(null);
 
   const refresh = () =>
     ["requests", "friends", "blocks"].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
 
+  async function pasteFriendCode() {
+    try {
+      if (!navigator.clipboard?.readText) throw new Error("clipboard unavailable");
+      const text = await navigator.clipboard.readText();
+      const pastedCode = parseFriendCodeFromQr(text) ?? normalizeFriendCodeInput(text);
+      if (!isFriendCode(pastedCode)) {
+        toast.error("貼り付けた内容から10桁または15桁のフレンドIDを読み取れません");
+        return;
+      }
+      setCode(pastedCode);
+      toast.success("フレンドIDを貼り付けました");
+    } catch {
+      codeInputRef.current?.focus();
+      toast.error("読み取りできません。入力欄を長押しして「ペースト」を選んでください");
+    }
+  }
+
   async function send(e: React.FormEvent) {
     e.preventDefault();
-    const clean = code.normalize("NFKC").replace(/\D/g, ""); // NFKC: full-width digits from a Japanese keyboard count too
+    const clean = normalizeFriendCodeInput(code);
     if (!isFriendCode(clean)) {
       // A non-friend-code number may be the one that opens the admin screen; the server knows it and the screen still checks the admin role.
       const match = clean
@@ -294,11 +313,11 @@ function FriendsPage() {
   const outgoing = requests.data?.filter((r) => !r.incoming) ?? [];
 
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-4 xl:grid-cols-2">
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         {me.data && (
           <>
-            <div className="flex items-center gap-4">
+            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
               <button
                 className="group relative"
                 onClick={() => fileRef.current?.click()}
@@ -347,10 +366,10 @@ function FriendsPage() {
                   </div>
                 </div>
               )}
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold text-muted-foreground">あなたのフレンドID</p>
-                <div className="mt-1 flex items-center gap-2">
-                  <span className="font-mono text-2xl font-bold tracking-widest text-primary">
+                <div className="mt-1 flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="break-all font-mono text-lg font-bold text-primary sm:text-2xl sm:tracking-widest">
                     {fmt(me.data.friend_code)}
                   </span>
                   <Button
@@ -427,31 +446,63 @@ function FriendsPage() {
             </div>
           </>
         )}
-        <form onSubmit={send} className="mt-6 space-y-2">
-          <p className="text-sm font-bold">フレンドIDで追加</p>
-          <div className="flex gap-2">
+        <form onSubmit={send} className="mt-6 min-w-0 space-y-2">
+          <label htmlFor="friend-code-input" className="block text-sm font-bold">
+            フレンドIDで追加
+          </label>
+          <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
             <Input
+              ref={codeInputRef}
+              id="friend-code-input"
               inputMode="numeric"
-              placeholder="15桁のID（例: 12345-67890-12345）"
+              autoComplete="off"
+              aria-label="フレンドID（10桁または15桁）"
+              placeholder="15桁のID"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
-              maxLength={17}
-              className="font-mono"
+              onChange={(e) => setCode(normalizeFriendCodeInput(e.target.value).slice(0, 15))}
+              onPaste={(event) => {
+                const pastedText = event.clipboardData.getData("text");
+                const pastedCode =
+                  parseFriendCodeFromQr(pastedText) ?? normalizeFriendCodeInput(pastedText);
+                event.preventDefault();
+                if (!isFriendCode(pastedCode)) {
+                  toast.error("10桁または15桁のフレンドIDを貼り付けてください");
+                  return;
+                }
+                setCode(pastedCode);
+                toast.success("フレンドIDを貼り付けました");
+              }}
+              maxLength={15}
+              className="min-w-0 font-mono"
             />
-            <Button>
+            <Button type="submit" className="w-full sm:w-auto">
               <UserPlus className="h-4 w-4" />
               申請
             </Button>
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            className="w-full"
-            onClick={() => setScanOpen(true)}
-          >
-            <QrCode className="h-4 w-4" />
-            QRコードを読み取る
-          </Button>
+          <p className="text-xs text-muted-foreground" aria-live="polite">
+            {code.length}/15桁入力中。以前の10桁IDも使えます。
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => void pasteFriendCode()}
+            >
+              <ClipboardPaste className="h-4 w-4" />
+              貼り付け
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full"
+              onClick={() => setScanOpen(true)}
+            >
+              <QrCode className="h-4 w-4" />
+              QRコードを読み取る
+            </Button>
+          </div>
           <p className="text-xs text-muted-foreground">
             相手の15桁フレンドIDを入力するか、相手のQRコードを読み取ってください。以前の10桁IDも使えます。
           </p>

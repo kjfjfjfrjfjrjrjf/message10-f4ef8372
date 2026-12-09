@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.3",
+    date: "2026-12-10",
+    title: "フレンドIDの入力と貼り付けを修正しました",
+    items: [
+      "フレンドIDを15桁まで入力でき、全角数字や区切り付きのIDも正しく扱えるようにしました。",
+      "貼り付けに対応し、スマートフォンやiPadで入力欄・申請ボタンが重ならないようにしました。",
+    ],
+  },
+  {
     version: "3.4.2",
     date: "2026-12-10",
     title: "トーク背景を100種類から選べるようにしました",
