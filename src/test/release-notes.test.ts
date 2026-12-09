@@ -43,7 +43,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
-      "2.3.33",
+      "2.3.34",
       "2.3.32",
       "2.3.31",
       "2.3.29",
