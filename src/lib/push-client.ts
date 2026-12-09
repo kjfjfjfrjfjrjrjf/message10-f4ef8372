@@ -1,9 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
+import { getPushServerConfiguration } from "@/lib/notify.functions";
 
 export const VAPID_PUBLIC_KEY =
   "BL1BlxdPXR-NOj15DCdGlu9CuGRAhMFD1YBaAUND6ZMIpOqkVzEW6SHzilB4VM64gmqyUBUQIdByPTPWQ13NroU";
 
-export type PushState = "unsupported" | "ios-install" | "denied" | "off" | "on" | "sync-error";
+export type PushState =
+  "unsupported" | "ios-install" | "denied" | "off" | "on" | "server-unconfigured" | "sync-error";
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -37,7 +39,7 @@ export async function getPushState(): Promise<PushState> {
   if (!sub || Notification.permission !== "granted") return "off";
   try {
     await save(sub);
-    return "on";
+    return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
   } catch (error) {
     console.error("push subscription sync failed", error);
     return "sync-error";
@@ -70,7 +72,7 @@ export async function enablePush(): Promise<PushState> {
       applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY),
     });
   await save(sub);
-  return "on";
+  return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
 }
 
 export async function disablePush(): Promise<PushState> {

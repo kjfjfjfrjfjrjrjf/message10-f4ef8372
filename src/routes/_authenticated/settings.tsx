@@ -19,6 +19,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { NotificationSettingsPanel } from "@/components/NotificationSettings";
 import { NotificationHistoryPanel } from "@/components/NotificationHistoryPanel";
+import { disablePush } from "@/lib/push-client";
 import { SessionManagementPanel } from "@/components/SessionManagementPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher } from "@/components/AccountSwitcher";
@@ -89,6 +90,7 @@ function SettingsPage() {
     }
     await qc.cancelQueries();
     qc.clear();
+    await disablePush().catch(() => {});
     await supabase.auth.signOut({ scope: "local" });
     forgetAccount(userId);
     for (const next of readAccounts()) {
@@ -99,6 +101,7 @@ function SettingsPage() {
   async function signOut() {
     await qc.cancelQueries();
     qc.clear();
+    await disablePush().catch(() => {});
     await supabase.auth.signOut({ scope: "local" });
     forgetAccount(userId);
     // Another account saved on this device takes over; otherwise back to the sign-in page.
@@ -110,6 +113,7 @@ function SettingsPage() {
   async function signOutAllDevices() {
     await qc.cancelQueries();
     qc.clear();
+    await disablePush().catch(() => {});
     forgetAccount(userId);
     navigate({ to: "/auth", replace: true });
   }

@@ -7,6 +7,10 @@ const Input = z.object({
   id: z.string().uuid().optional(),
 });
 
+export const getPushServerConfiguration = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async () => ({ configured: Boolean(process.env["VAPID_PRIVATE_JWK"]) }));
+
 /** Called by the sender's app right after an event so the other side gets a push notification. */
 export const notifyEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

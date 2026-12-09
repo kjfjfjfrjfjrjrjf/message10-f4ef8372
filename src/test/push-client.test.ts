@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getPushServerConfiguration: vi.fn() }));
 
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: { rpc: mocks.rpc },
+}));
+vi.mock("@/lib/notify.functions", () => ({
+  getPushServerConfiguration: mocks.getPushServerConfiguration,
 }));
 
 const endpoint = "https://push.test/subscription";
@@ -43,6 +46,7 @@ describe("browser push subscription persistence", () => {
       permission: "granted",
       requestPermission: vi.fn().mockResolvedValue("granted"),
     };
+    mocks.getPushServerConfiguration.mockResolvedValue({ configured: true });
 
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0", serviceWorker });
     vi.stubGlobal("Notification", notification);
@@ -71,6 +75,12 @@ describe("browser push subscription persistence", () => {
 
     await expect(pushClient.getPushState()).resolves.toBe("sync-error");
     expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("reports an unconfigured server instead of claiming closed-site push is ready", async () => {
+    mocks.getPushServerConfiguration.mockResolvedValue({ configured: false });
+
+    await expect(pushClient.getPushState()).resolves.toBe("server-unconfigured");
   });
 
   it("rejects enabling when the server does not save the subscription", async () => {

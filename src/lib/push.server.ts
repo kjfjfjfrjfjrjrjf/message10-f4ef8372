@@ -4,7 +4,17 @@ import { displayMentionText, mentionedUserIds } from "@/lib/group-mentions";
 import { isQuietHoursNow, type QuietHours } from "@/lib/quiet-hours";
 
 export type PushCategory = "messages" | "calls" | "friend_requests";
-export type PushPayload = { title: string; body: string; url: string; tag: string; badge?: number };
+export type PushPayload = {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  badge?: number;
+  id?: string;
+  kind?: "message" | "group_message";
+  senderId?: string;
+  groupId?: string;
+};
 
 /**
  * Sends a push notification to every device of `userId`, honouring their
@@ -182,6 +192,9 @@ export async function pushForMessage(messageId: string) {
     fromUserId: m.sender_id,
     category: "messages",
     payload: {
+      id: m.id,
+      kind: "message",
+      senderId: m.sender_id,
       title: await displayName(m.sender_id),
       body: previewOf(m),
       url: `/chats?with=${m.sender_id}`,
@@ -213,6 +226,10 @@ export async function pushForGroupMessage(messageId: string) {
       fromUserId: m.sender_id,
       category: "messages",
       payload: {
+        id: m.id,
+        kind: "group_message",
+        senderId: m.sender_id,
+        groupId: m.group_id,
         title: wasMentioned
           ? `${group?.name ?? "グループ"}でメンション`
           : (group?.name ?? "グループ"),

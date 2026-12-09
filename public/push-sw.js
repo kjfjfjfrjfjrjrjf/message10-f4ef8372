@@ -2,6 +2,28 @@
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
+function askForegroundClient(client, data) {
+  if (typeof MessageChannel === "undefined") return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    let settled = false;
+    const finish = (handled) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      channel.port1.close();
+      resolve(handled);
+    };
+    const timeout = setTimeout(() => finish(false), 1200);
+    channel.port1.onmessage = (event) => finish(event.data?.handled === true);
+    try {
+      client.postMessage({ type: "soratalk:push", payload: data }, [channel.port2]);
+    } catch (e) {
+      finish(false);
+    }
+  });
+}
+
 self.addEventListener("push", (event) => {
   let data = {};
   try {
@@ -24,7 +46,12 @@ self.addEventListener("push", (event) => {
       }
       if (!isCall) {
         const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-        if (wins.some((c) => c.focused && c.visibilityState === "visible")) return; // the open app already chimes and shows it
+        const visible = wins.filter((c) => c.focused && c.visibilityState === "visible");
+        if (data.id && (data.kind === "message" || data.kind === "group_message")) {
+          for (const client of visible) {
+            if (await askForegroundClient(client, data)) return;
+          }
+        } else if (visible.length) return;
       }
       await self.registration.showNotification(title, {
         body: data.body || "",

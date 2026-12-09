@@ -48,6 +48,8 @@ const PUSH_HELP: Record<PushState, string> = {
     "ブラウザで通知がブロックされています。ブラウザの設定から、このサイトの通知を許可してください。",
   "sync-error":
     "この端末の通知購読を保存できませんでした。ネットワークを確認して、スイッチをもう一度オンにしてください。",
+  "server-unconfigured":
+    "この端末の購読は保存済みですが、サーバーのVAPID_PRIVATE_JWKが未設定です。管理者が公開鍵と対になる秘密鍵を登録するまで、サイトを閉じた通知は届きません。",
   "ios-install":
     "iPhoneでは、共有ボタンから「ホーム画面に追加」をして、ホーム画面のアイコンから開くとオンにできます。",
   unsupported: "このブラウザはバックグラウンド通知に対応していません。",
@@ -160,7 +162,7 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         <label className="flex items-center justify-between gap-3">
           <span className="font-bold">サイトを閉じていても通知する</span>
           <Switch
-            checked={push === "on"}
+            checked={push === "on" || push === "server-unconfigured"}
             disabled={
               busy ||
               push === null ||

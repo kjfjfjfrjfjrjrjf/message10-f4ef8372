@@ -63,6 +63,7 @@ import {
   type Profile,
 } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
+import { createRealtimeReconnectHandler } from "@/lib/realtime-recovery";
 import {
   inviteGroupMembers,
   getGroupPendingInvites,
@@ -578,8 +579,32 @@ export function GroupConversation({
   }, [group.id, me.id, before]);
 
   useEffect(() => {
+    let alive = true;
     const refresh = createQueryRefresh(qc);
     const upsert = (m: GMsg) => setMsgs((prev) => messageWindow(prev, m));
+    const syncLatest = async () => {
+      const { data, error } = await supabase
+        .from("group_messages")
+        .select("*")
+        .eq("group_id", group.id)
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(MESSAGE_WINDOW);
+      if (!alive || error) return;
+      const rows = data ?? [];
+      setMsgs((prev) => reconcileHistoryPage(prev, rows.slice().reverse(), true));
+      setHasOlder(rows.length === MESSAGE_WINDOW);
+      readPulse.current?.notifyDataChange(
+        rows.filter((m) => m.sender_id !== me.id).map((m) => m.id),
+      );
+    };
+    const onOnline = () => void syncLatest().catch(() => {});
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void syncLatest().catch(() => {});
+    };
+    const handleStatus = createRealtimeReconnectHandler(() => void syncLatest().catch(() => {}));
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibility);
     const ch = supabase
       .channel(`group-${group.id}-${Math.random().toString(36).slice(2)}`)
       .on(
@@ -622,8 +647,11 @@ export function GroupConversation({
           refresh.invalidate(["group-invites-pending", group.id]);
         },
       )
-      .subscribe();
+      .subscribe(handleStatus);
     return () => {
+      alive = false;
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibility);
       refresh.dispose();
       supabase.removeChannel(ch);
     };

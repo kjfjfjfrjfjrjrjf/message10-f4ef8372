@@ -30,9 +30,19 @@ import { NetworkStatus } from "@/components/NetworkStatus";
 import { AuthSessionMonitor } from "@/components/AuthSessionMonitor";
 import { FirstRunGuide } from "@/components/FirstRunGuide";
 import { chime, playChatSound, unlockAudioOnFirstGesture } from "@/lib/sound";
-import { addNotificationHistory, clearNotificationHistory } from "@/lib/notification-history";
+import {
+  addNotificationHistory,
+  clearNotificationHistory,
+  getNotificationHistory,
+} from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 import { createQueryRefresh } from "@/lib/query-refresh";
+import { createRealtimeReconnectHandler } from "@/lib/realtime-recovery";
+import {
+  foregroundNotificationHistoryId,
+  parseForegroundMessagePush,
+  type ForegroundMessagePush,
+} from "@/lib/push-foreground";
 import {
   CHAT_CONVERSATION_EVENT,
   CHAT_FOCUS_EVENT,
@@ -81,6 +91,15 @@ function ring(): () => void {
 
 /** While the app stays open in front, the last-online time is refreshed this often. */
 const LAST_SEEN_BEAT_MS = 5 * 60 * 1000;
+
+type DirectMessageNotice = {
+  id: string;
+  sender_id: string;
+  body: string;
+  file_type: string | null;
+};
+
+type GroupMessageNotice = DirectMessageNotice & { group_id: string };
 
 function isNotificationQuiet(userId: string, settings: NotifSettings) {
   return (
@@ -221,6 +240,99 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
   prefs.current = notificationPrefs;
 
+  const pendingPushMessages = useRef(new Map<string, ForegroundMessagePush>());
+  const pendingDirectMessages = useRef(new Map<string, DirectMessageNotice>());
+  const pendingGroupMessages = useRef(new Map<string, GroupMessageNotice>());
+  const processDirectMessage = useRef<(message: DirectMessageNotice) => void>(() => {});
+  const processGroupMessage = useRef<(message: GroupMessageNotice) => void>(() => {});
+  const handleForegroundPush = useRef<(payload: ForegroundMessagePush) => boolean>(() => false);
+  handleForegroundPush.current = (payload) => {
+    const historyId = foregroundNotificationHistoryId(payload);
+    if (getNotificationHistory(userId).some((item) => item.id === historyId)) return true;
+    if (
+      pendingDirectMessages.current.has(payload.id) ||
+      pendingGroupMessages.current.has(payload.id) ||
+      pendingPushMessages.current.has(historyId)
+    )
+      return true;
+
+    const { s, muted, groups: knownGroups, settingsReady, mutesReady, groupsReady } = prefs.current;
+    const group = payload.kind === "group_message" ? knownGroups.get(payload.groupId!) : undefined;
+    if (!settingsReady || !mutesReady || (payload.kind === "group_message" && !groupsReady)) {
+      if (
+        settingsQuery.isError ||
+        mutesQuery.isError ||
+        (payload.kind === "group_message" && groupsQuery.isError)
+      )
+        return false;
+      pendingPushMessages.current.set(historyId, payload);
+      return true;
+    }
+    if (
+      !s.messages ||
+      isNotificationQuiet(userId, s) ||
+      muted.has(payload.senderId) ||
+      (payload.kind === "group_message" && (!group || group.muted)) ||
+      (payload.kind === "message" && chatState.openFriendId === payload.senderId) ||
+      (payload.kind === "group_message" && chatState.openGroupId === payload.groupId)
+    )
+      return true;
+
+    addNotificationHistory(userId, {
+      id: historyId,
+      kind: payload.kind,
+      title: payload.title,
+      body: payload.body,
+      url: payload.url,
+    });
+    if (s.ringtone)
+      playChatSound(
+        userId,
+        payload.kind === "message" ? `friend:${payload.senderId}` : `group:${payload.groupId}`,
+      );
+    toast(`${payload.title}: ${payload.body}`, {
+      action: {
+        label: "開く",
+        onClick: () =>
+          payload.kind === "message"
+            ? navigate({ to: "/chats", search: { with: payload.senderId } })
+            : navigate({ to: "/chats", search: { group: payload.groupId } }),
+      },
+    });
+    return true;
+  };
+
+  useEffect(() => {
+    if (!settingsQuery.isSuccess || !mutesQuery.isSuccess) return;
+    for (const [id, payload] of pendingPushMessages.current) {
+      if (payload.kind === "group_message" && !groupsQuery.isSuccess) continue;
+      pendingPushMessages.current.delete(id);
+      handleForegroundPush.current(payload);
+    }
+    for (const [id, message] of pendingDirectMessages.current) {
+      pendingDirectMessages.current.delete(id);
+      processDirectMessage.current(message);
+    }
+    if (groupsQuery.isSuccess) {
+      for (const [id, message] of pendingGroupMessages.current) {
+        pendingGroupMessages.current.delete(id);
+        processGroupMessage.current(message);
+      }
+    }
+  }, [groupsQuery.isSuccess, mutesQuery.isSuccess, settingsQuery.isSuccess]);
+
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type !== "soratalk:push") return;
+      const payload = parseForegroundMessagePush(event.data.payload);
+      const handled = payload ? handleForegroundPush.current(payload) : false;
+      event.ports[0]?.postMessage({ handled });
+    };
+    navigator.serviceWorker.addEventListener("message", onMessage);
+    return () => navigator.serviceWorker.removeEventListener("message", onMessage);
+  }, []);
+
   useEffect(() => {
     if (!settingsQuery.isSuccess) return;
     const marker = `soratalk:notification-history-private:${encodeURIComponent(userId)}`;
@@ -260,6 +372,125 @@ export function AppShell({ children }: { children: ReactNode }) {
     const completedInvites = new Set<string>();
     const ringingStops = new Map<string, () => void>();
     let disposed = false;
+    const hasHistory = (id: string) =>
+      getNotificationHistory(userId).some((item) => item.id === id);
+    const processDirect = async (m: DirectMessageNotice) => {
+      if (disposed) return;
+      const { s: st, muted, settingsReady, mutesReady } = prefs.current;
+      if (!settingsReady || !mutesReady) {
+        pendingDirectMessages.current.set(m.id, m);
+        return;
+      }
+      const historyId = `message:${m.id}`;
+      if (
+        hasHistory(historyId) ||
+        !st.messages ||
+        isNotificationQuiet(userId, st) ||
+        muted.has(m.sender_id) ||
+        chatState.openFriendId === m.sender_id
+      )
+        return;
+      const { data: who } = await supabase
+        .from("profiles")
+        .select("display_name")
+        .eq("id", m.sender_id)
+        .maybeSingle();
+      if (disposed || hasHistory(historyId)) return;
+      const preview = m.body
+        ? m.body.length > 60
+          ? `${m.body.slice(0, 60)}…`
+          : m.body
+        : m.file_type?.startsWith("image/")
+          ? "写真"
+          : m.file_type?.startsWith("video/")
+            ? "動画"
+            : "ファイル";
+      const hidden = st.hide_content;
+      addNotificationHistory(userId, {
+        id: historyId,
+        kind: "message",
+        title: hidden ? "新しいメッセージ" : (who?.display_name ?? "フレンド"),
+        body: hidden ? "メッセージが届きました" : preview,
+        url: `/chats?with=${m.sender_id}`,
+      });
+      if (st.ringtone) playChatSound(userId, `friend:${m.sender_id}`);
+      toast(hidden ? "メッセージが届きました" : `${who?.display_name ?? "フレンド"}: ${preview}`, {
+        action: {
+          label: "開く",
+          onClick: () => navigate({ to: "/chats", search: { with: m.sender_id } }),
+        },
+      });
+    };
+    const processGroup = async (m: GroupMessageNotice) => {
+      if (disposed || m.sender_id === userId) return;
+      const { s: st, muted, groups: gs, settingsReady, mutesReady, groupsReady } = prefs.current;
+      if (!settingsReady || !mutesReady || !groupsReady) {
+        pendingGroupMessages.current.set(m.id, m);
+        return;
+      }
+      const historyId = `group-message:${m.id}`;
+      const g = gs.get(m.group_id);
+      if (
+        hasHistory(historyId) ||
+        !g ||
+        !st.messages ||
+        isNotificationQuiet(userId, st) ||
+        g.muted ||
+        muted.has(m.sender_id) ||
+        chatState.openGroupId === m.group_id
+      )
+        return;
+      const { data: who } = await supabase
+        .from("profiles")
+        .select("display_name")
+        .eq("id", m.sender_id)
+        .maybeSingle();
+      if (disposed || hasHistory(historyId)) return;
+      const preview = m.body
+        ? m.body.length > 60
+          ? `${m.body.slice(0, 60)}…`
+          : m.body
+        : m.file_type?.startsWith("image/")
+          ? "写真"
+          : m.file_type?.startsWith("video/")
+            ? "動画"
+            : "ファイル";
+      const hidden = st.hide_content;
+      addNotificationHistory(userId, {
+        id: historyId,
+        kind: "group_message",
+        title: hidden ? "新しいメッセージ" : `${g.name}｜${who?.display_name ?? "メンバー"}`,
+        body: hidden ? "メッセージが届きました" : preview,
+        url: `/chats?group=${m.group_id}`,
+      });
+      if (st.ringtone) playChatSound(userId, `group:${m.group_id}`);
+      toast(
+        hidden
+          ? "メッセージが届きました"
+          : `${g.name}｜${who?.display_name ?? "メンバー"}: ${preview}`,
+        {
+          action: {
+            label: "開く",
+            onClick: () => navigate({ to: "/chats", search: { group: m.group_id } }),
+          },
+        },
+      );
+    };
+    processDirectMessage.current = (message) => void processDirect(message);
+    processGroupMessage.current = (message) => void processGroup(message);
+    const refreshAfterReconnect = () => {
+      refresh.invalidate(["unread"]);
+      refresh.invalidate(["group-unread"]);
+      refresh.invalidate(["friends"]);
+      refresh.invalidate(["groups", userId]);
+    };
+    const onOnline = () => refreshAfterReconnect();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") refreshAfterReconnect();
+    };
+    const handleStatus = createRealtimeReconnectHandler(refreshAfterReconnect);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibility);
     const ch = supabase
       .channel(`invites-${userId}-${Math.random().toString(36).slice(2)}`)
       .on(
@@ -399,125 +630,46 @@ export function AppShell({ children }: { children: ReactNode }) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "messages", filter: `receiver_id=eq.${userId}` },
-        async (p) => {
+        (p) => {
           refresh.invalidate(["unread"]);
           if (p.eventType !== "INSERT") return;
-          const m = p.new as {
-            id: string;
-            sender_id: string;
-            body: string;
-            file_type: string | null;
-          };
-          const { s: st, muted, settingsReady, mutesReady } = prefs.current;
+          const m = p.new as DirectMessageNotice;
+          const historyId = `message:${m.id}`;
           if (
-            !settingsReady ||
-            !mutesReady ||
-            !st.messages ||
-            isNotificationQuiet(userId, st) ||
-            muted.has(m.sender_id) ||
-            chatState.openFriendId === m.sender_id
+            hasHistory(historyId) ||
+            pendingPushMessages.current.has(historyId) ||
+            pendingDirectMessages.current.has(m.id)
           )
             return;
-          const { data: who } = await supabase
-            .from("profiles")
-            .select("display_name")
-            .eq("id", m.sender_id)
-            .maybeSingle();
-          const preview = m.body
-            ? m.body.length > 60
-              ? `${m.body.slice(0, 60)}…`
-              : m.body
-            : m.file_type?.startsWith("image/")
-              ? "写真"
-              : m.file_type?.startsWith("video/")
-                ? "動画"
-                : "ファイル";
-          const hidden = st.hide_content;
-          addNotificationHistory(userId, {
-            id: `message:${m.id}`,
-            kind: "message",
-            title: hidden ? "新しいメッセージ" : (who?.display_name ?? "フレンド"),
-            body: hidden ? "メッセージが届きました" : preview,
-            url: `/chats?with=${m.sender_id}`,
-          });
-          if (st.ringtone) playChatSound(userId, `friend:${m.sender_id}`);
-          toast(
-            hidden ? "メッセージが届きました" : `${who?.display_name ?? "フレンド"}: ${preview}`,
-            {
-              action: {
-                label: "開く",
-                onClick: () => navigate({ to: "/chats", search: { with: m.sender_id } }),
-              },
-            },
-          );
+          const { settingsReady, mutesReady } = prefs.current;
+          if (!settingsReady || !mutesReady) {
+            pendingDirectMessages.current.set(m.id, m);
+            return;
+          }
+          void processDirect(m);
         },
       )
       .on(
         "postgres_changes",
         { event: "INSERT", schema: "public", table: "group_messages" },
-        async (p) => {
-          const m = p.new as {
-            id: string;
-            group_id: string;
-            sender_id: string;
-            body: string;
-            file_type: string | null;
-          };
-          const {
-            s: st,
-            muted,
-            groups: gs,
-            settingsReady,
-            mutesReady,
-            groupsReady,
-          } = prefs.current;
-          const g = gs.get(m.group_id);
-          if (!groupsReady || !settingsReady || !mutesReady || !g || m.sender_id === userId) return;
+        (p) => {
           refresh.invalidate(["group-unread"]);
+          if (p.eventType !== "INSERT") return;
+          const m = p.new as GroupMessageNotice;
+          if (m.sender_id === userId) return;
+          const historyId = `group-message:${m.id}`;
           if (
-            !st.messages ||
-            isNotificationQuiet(userId, st) ||
-            g?.muted ||
-            muted.has(m.sender_id) ||
-            chatState.openGroupId === m.group_id
+            hasHistory(historyId) ||
+            pendingPushMessages.current.has(historyId) ||
+            pendingGroupMessages.current.has(m.id)
           )
             return;
-          const { data: who } = await supabase
-            .from("profiles")
-            .select("display_name")
-            .eq("id", m.sender_id)
-            .maybeSingle();
-          const preview = m.body
-            ? m.body.length > 60
-              ? `${m.body.slice(0, 60)}…`
-              : m.body
-            : m.file_type?.startsWith("image/")
-              ? "写真"
-              : m.file_type?.startsWith("video/")
-                ? "動画"
-                : "ファイル";
-          const hidden = st.hide_content;
-          addNotificationHistory(userId, {
-            id: `group-message:${m.id}`,
-            kind: "group_message",
-            title: hidden
-              ? "新しいメッセージ"
-              : `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}`,
-            body: hidden ? "メッセージが届きました" : preview,
-            url: `/chats?group=${m.group_id}`,
-          });
-          if (st.ringtone) playChatSound(userId, `group:${m.group_id}`);
-          toast(
-            hidden
-              ? "メッセージが届きました"
-              : `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}: ${preview}`,
-            {
-              action: {
-                label: "開く",
-                onClick: () => navigate({ to: "/chats", search: { group: m.group_id } }),
-              },
-            },
-          );
+          const { settingsReady, mutesReady, groupsReady } = prefs.current;
+          if (!settingsReady || !mutesReady || !groupsReady) {
+            pendingGroupMessages.current.set(m.id, m);
+            return;
+          }
+          void processGroup(m);
         },
       )
       .on(
@@ -531,9 +683,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "chat_groups" }, () => {
         refresh.invalidate(["groups"]);
       })
-      .subscribe();
+      .subscribe(handleStatus);
     return () => {
       disposed = true;
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibility);
+      processDirectMessage.current = () => {};
+      processGroupMessage.current = () => {};
       for (const [inviteId, stop] of ringingStops) {
         stop();
         toast.dismiss(`call:${inviteId}`);

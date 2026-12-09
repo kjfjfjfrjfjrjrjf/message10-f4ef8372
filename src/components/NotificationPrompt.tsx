@@ -47,6 +47,8 @@ export function NotificationPrompt() {
     try {
       const s = await enablePush();
       if (s === "on") toast.success("通知をオンにしました");
+      else if (s === "server-unconfigured")
+        toast.error("端末登録は完了しましたが、サーバーの通知設定が未完了です");
       else if (s === "denied")
         toast.error("通知がブロックされました。ブラウザの設定から許可できます");
     } catch {

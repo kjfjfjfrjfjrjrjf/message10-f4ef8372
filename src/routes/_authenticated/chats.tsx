@@ -63,6 +63,7 @@ import {
 } from "@/lib/data";
 import { CreateGroupDialog, GroupConversation, JoinGroupDialog } from "@/components/GroupChat";
 import { notifyEvent } from "@/lib/notify.functions";
+import { createRealtimeReconnectHandler } from "@/lib/realtime-recovery";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -1093,7 +1094,33 @@ function Conversation({
   }, [me.id, friend.id, before]);
 
   useEffect(() => {
+    let alive = true;
     const upsert = (m: Msg) => setMsgs((prev) => messageWindow(prev, m));
+    const syncLatest = async () => {
+      const { data, error } = await supabase
+        .from("messages")
+        .select("*")
+        .or(friendHistoryFilter(me.id, friend.id))
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .limit(MESSAGE_WINDOW);
+      if (!alive || error) return;
+      const rows = data ?? [];
+      setMsgs((prev) => reconcileHistoryPage(prev, rows.slice().reverse(), true));
+      setHasOlder(rows.length === MESSAGE_WINDOW);
+      readPulse.current?.notifyDataChange(
+        rows
+          .filter((message) => message.receiver_id === me.id && !message.read_at)
+          .map((m) => m.id),
+      );
+    };
+    const onOnline = () => void syncLatest().catch(() => {});
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void syncLatest().catch(() => {});
+    };
+    const handleStatus = createRealtimeReconnectHandler(() => void syncLatest().catch(() => {}));
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibility);
     const mine = (m: Msg) =>
       (m.sender_id === friend.id && m.receiver_id === me.id) ||
       (m.sender_id === me.id && m.receiver_id === friend.id);
@@ -1131,8 +1158,11 @@ function Conversation({
           if (mine(m)) upsert(m);
         },
       )
-      .subscribe();
+      .subscribe(handleStatus);
     return () => {
+      alive = false;
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibility);
       supabase.removeChannel(ch);
     };
   }, [me.id, friend.id]);
