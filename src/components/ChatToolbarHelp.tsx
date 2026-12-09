@@ -31,6 +31,11 @@ type ChatKind = "friend" | "group";
 type HelpItem = { icon: LucideIcon; label: string; description: string };
 
 const friendItems: HelpItem[] = [
+  {
+    icon: Maximize2,
+    label: "チャットの大画面表示",
+    description: "一覧と下部メニューを隠します。Escキーか縮小ボタンで通常表示に戻れます。",
+  },
   { icon: Mail, label: "未読にする", description: "この端末で未読にして、トーク一覧へ戻ります。" },
   {
     icon: Pin,
@@ -64,6 +69,11 @@ const friendItems: HelpItem[] = [
 ];
 
 const groupItems: HelpItem[] = [
+  {
+    icon: Maximize2,
+    label: "チャットの大画面表示",
+    description: "一覧と下部メニューを隠します。Escキーか縮小ボタンで通常表示に戻れます。",
+  },
   { icon: Mail, label: "未読にする", description: "この端末で未読にして、トーク一覧へ戻ります。" },
   {
     icon: Pin,
@@ -111,7 +121,7 @@ export function ChatDisplayToggle({
   enabled: boolean;
   onToggle: () => void;
 }) {
-  const label = enabled ? "通常表示に戻す" : "チャットだけ大画面にする";
+  const label = enabled ? "通常表示に戻す（Esc）" : "チャットだけ大画面にする";
   return (
     <Button
       size="icon"

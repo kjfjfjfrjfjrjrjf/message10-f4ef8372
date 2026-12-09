@@ -31,7 +31,12 @@ import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 import { addNotificationHistory } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 import { createQueryRefresh } from "@/lib/query-refresh";
-import { CHAT_FOCUS_EVENT, isChatFocusActive } from "@/lib/chat-layout-preferences";
+import {
+  CHAT_CONVERSATION_EVENT,
+  CHAT_FOCUS_EVENT,
+  isChatConversationActive,
+  isChatFocusActive,
+} from "@/lib/chat-layout-preferences";
 import {
   listDeviceUnread,
   subscribeToDeviceUnread,
@@ -79,11 +84,18 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [chatFocusActive, setChatFocusActiveState] = useState(false);
+  const [chatConversationActive, setChatConversationActiveState] = useState(false);
   useEffect(() => {
     const sync = () => setChatFocusActiveState(isChatFocusActive());
     sync();
     window.addEventListener(CHAT_FOCUS_EVENT, sync);
     return () => window.removeEventListener(CHAT_FOCUS_EVENT, sync);
+  }, []);
+  useEffect(() => {
+    const sync = () => setChatConversationActiveState(isChatConversationActive());
+    sync();
+    window.addEventListener(CHAT_CONVERSATION_EVENT, sync);
+    return () => window.removeEventListener(CHAT_CONVERSATION_EVENT, sync);
   }, []);
   const { data: settings } = useQuery({
     queryKey: ["notif-settings", userId],
@@ -599,7 +611,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <AuthSessionMonitor />
       <header
-        className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatFocusActive ? "hidden" : ""}`}
+        className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-2">
           <Link
@@ -616,7 +628,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <NetworkStatus />
       <main
-        className={`mx-auto flex min-h-0 w-full flex-1 flex-col overflow-y-auto ${chatFocusActive ? "max-w-none p-0" : "max-w-screen-2xl p-2 sm:p-3 kb:p-1"}`}
+        className={`mx-auto flex min-h-0 w-full flex-1 flex-col overflow-y-auto ${chatConversationActive || chatFocusActive ? "max-w-none p-0" : "max-w-screen-2xl p-2 sm:p-3 kb:p-1"}`}
       >
         {children}
       </main>

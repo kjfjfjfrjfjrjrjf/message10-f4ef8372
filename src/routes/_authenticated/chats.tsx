@@ -95,10 +95,12 @@ import { QuickReplies } from "@/components/QuickReplies";
 import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
 import { LocationPermissionPrompt } from "@/components/LocationPermissionPrompt";
 import {
+  setChatConversationActive,
   CHAT_WIDE_VIEW_EVENT,
   getChatWideViewPreference,
   setChatFocusActive,
   setChatWideViewPreference,
+  shouldExitChatWideViewOnEscape,
 } from "@/lib/chat-layout-preferences";
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { decodeAlbumMetadata } from "@/lib/group-board";
@@ -227,6 +229,24 @@ function ChatsPage() {
   useEffect(() => {
     setChatFocusActive(focusOnly);
     return () => setChatFocusActive(false);
+  }, [focusOnly]);
+
+  useEffect(() => {
+    setChatConversationActive(open);
+    return () => setChatConversationActive(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!focusOnly) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const dialogOpen = !!document.querySelector('[role="dialog"], [role="alertdialog"]');
+      if (!shouldExitChatWideViewOnEscape(event, focusOnly, dialogOpen)) return;
+      event.preventDefault();
+      setChatWideViewPreference(false);
+      setWideChat(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [focusOnly]);
 
   function toggleWideChat() {
@@ -900,7 +920,13 @@ function Conversation({
   return (
     <>
       <div className="flex items-center gap-2 border-b p-3">
-        <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="トーク一覧へ戻る"
+          title="トーク一覧へ戻る"
+          onClick={onBack}
+        >
           戻る
         </Button>
         <UserAvatar

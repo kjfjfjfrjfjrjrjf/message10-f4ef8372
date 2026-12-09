@@ -23,6 +23,23 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.25",
+    date: "2026-12-09",
+    title: "チャットの縦幅を広げ、Escで表示を戻せるようにしました",
+    items: [
+      "会話を開くと上部ヘッダーと余白を省き、チャットを縦に広く表示します。",
+      "大画面表示中にEscキーを押すと、会話一覧と下部メニューがある表示へ戻ります。",
+    ],
+    details: [
+      {
+        text: "会話中は上部ヘッダーと外側の余白を省き、メッセージ欄の高さを増やします。大画面表示では会話一覧と下部メニューも隠します。",
+        category: "改善",
+        usage: "大画面から戻るにはEscキーか、トーク上部の縮小ボタンを押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.24",
     date: "2026-12-09",
     title: "チャットを広く表示し、ボタンの説明を追加しました",

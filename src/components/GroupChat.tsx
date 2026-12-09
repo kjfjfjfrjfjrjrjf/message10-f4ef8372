@@ -776,7 +776,13 @@ export function GroupConversation({
   return (
     <>
       <div className="flex items-center gap-2 border-b p-3">
-        <Button variant="ghost" size="sm" className="md:hidden" onClick={onBack}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="トーク一覧へ戻る"
+          title="トーク一覧へ戻る"
+          onClick={onBack}
+        >
           戻る
         </Button>
         <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary text-primary">
