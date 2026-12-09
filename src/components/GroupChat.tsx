@@ -102,6 +102,7 @@ import { GroupBoardDialog } from "@/components/GroupBoardDialog";
 import { decodeAlbumMetadata, decodeNoteEvent } from "@/lib/group-board";
 import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
+import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import {
   enqueueTextMessage,
   getQueuedTextMessages,
@@ -307,6 +308,8 @@ export function GroupConversation({
   group,
   friends,
   groups,
+  wideChat,
+  onToggleWideChat,
   onBack,
   onLeft,
 }: {
@@ -314,6 +317,8 @@ export function GroupConversation({
   group: Group;
   friends: Profile[];
   groups: Group[];
+  wideChat: boolean;
+  onToggleWideChat: () => void;
   onBack: () => void;
   onLeft: () => void;
 }) {
@@ -786,6 +791,8 @@ export function GroupConversation({
           role="toolbar"
           aria-label="グループトーク操作"
         >
+          <ChatDisplayToggle enabled={wideChat} onToggle={onToggleWideChat} />
+          <ChatToolbarHelp kind="group" />
           <Button
             size="icon"
             variant="ghost"

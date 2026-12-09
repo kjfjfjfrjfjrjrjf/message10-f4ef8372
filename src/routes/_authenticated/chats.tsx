@@ -87,12 +87,19 @@ import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
+import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import { ChatExportButton } from "@/components/ChatExportButton";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { QuickReplies } from "@/components/QuickReplies";
 import { LocationCard, ShareLocationButton } from "@/components/LocationShare";
 import { LocationPermissionPrompt } from "@/components/LocationPermissionPrompt";
+import {
+  CHAT_WIDE_VIEW_EVENT,
+  getChatWideViewPreference,
+  setChatFocusActive,
+  setChatWideViewPreference,
+} from "@/lib/chat-layout-preferences";
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { decodeAlbumMetadata } from "@/lib/group-board";
 import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
@@ -203,6 +210,30 @@ function ChatsPage() {
   );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
+  const [wideChat, setWideChat] = useState(false);
+  const focusOnly = open && wideChat;
+
+  useEffect(() => {
+    const sync = () => setWideChat(getChatWideViewPreference());
+    sync();
+    window.addEventListener(CHAT_WIDE_VIEW_EVENT, sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener(CHAT_WIDE_VIEW_EVENT, sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+
+  useEffect(() => {
+    setChatFocusActive(focusOnly);
+    return () => setChatFocusActive(false);
+  }, [focusOnly]);
+
+  function toggleWideChat() {
+    const next = !wideChat;
+    setChatWideViewPreference(next);
+    setWideChat(next);
+  }
 
   useEffect(() => {
     const userId = me.data?.id;
@@ -258,12 +289,14 @@ function ChatsPage() {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-3 md:grid-cols-[260px_1fr]">
+    <div
+      className={`grid h-full min-h-0 gap-3 ${focusOnly ? "grid-cols-1 grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_1fr]"}`}
+    >
       <div className="col-span-full">
         <LocationPermissionPrompt />
       </div>
       <aside
-        className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${open ? "hidden md:flex" : "flex"}`}
+        className={`flex min-h-0 flex-col overflow-y-auto rounded-3xl bg-card p-3 shadow-soft ${focusOnly ? "hidden" : open ? "hidden md:flex" : "flex"}`}
       >
         <div className="relative mb-2 px-1">
           <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -377,7 +410,7 @@ function ChatsPage() {
         </ul>
       </aside>
       <section
-        className={`flex min-h-0 flex-col overflow-hidden rounded-3xl bg-card shadow-soft ${open ? "flex" : "hidden md:flex"}`}
+        className={`flex min-h-0 flex-col overflow-hidden bg-card shadow-soft ${focusOnly ? "rounded-none" : "rounded-3xl"} ${open ? "flex" : "hidden md:flex"}`}
       >
         {selGroup && me.data ? (
           <GroupConversation
@@ -386,6 +419,8 @@ function ChatsPage() {
             group={selGroup}
             friends={friends.data ?? []}
             groups={groups.data ?? []}
+            wideChat={wideChat}
+            onToggleWideChat={toggleWideChat}
             onBack={closeAll}
             onLeft={closeAll}
           />
@@ -396,6 +431,8 @@ function ChatsPage() {
             friend={sel}
             forwardFriends={friends.data ?? []}
             forwardGroups={groups.data ?? []}
+            wideChat={wideChat}
+            onToggleWideChat={toggleWideChat}
             onBack={closeAll}
             onCall={(k) => call(k, [sel.id])}
           />
@@ -480,6 +517,8 @@ function Conversation({
   friend,
   forwardFriends,
   forwardGroups,
+  wideChat,
+  onToggleWideChat,
   onBack,
   onCall,
 }: {
@@ -487,6 +526,8 @@ function Conversation({
   friend: Profile;
   forwardFriends: Profile[];
   forwardGroups: import("@/lib/data").Group[];
+  wideChat: boolean;
+  onToggleWideChat: () => void;
   onBack: () => void;
   onCall: (k: "video" | "audio") => void;
 }) {
@@ -874,6 +915,8 @@ function Conversation({
           role="toolbar"
           aria-label="トーク操作"
         >
+          <ChatDisplayToggle enabled={wideChat} onToggle={onToggleWideChat} />
+          <ChatToolbarHelp kind="friend" />
           <Button
             size="icon"
             variant="ghost"

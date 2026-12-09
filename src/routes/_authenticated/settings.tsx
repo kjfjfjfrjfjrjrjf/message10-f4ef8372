@@ -23,6 +23,7 @@ import { SessionManagementPanel } from "@/components/SessionManagementPanel";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher } from "@/components/AccountSwitcher";
 import { AppVersion } from "@/components/AppVersion";
+import { ChatDisplaySetting } from "@/components/ChatDisplaySetting";
 import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
@@ -136,6 +137,7 @@ function SettingsPage() {
         <h2 className="font-bold">表示（ライト／ダーク）</h2>
         <ThemeToggle />
       </section>
+      <ChatDisplaySetting />
       <AppVersion />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">

@@ -23,6 +23,30 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.24",
+    date: "2026-12-09",
+    title: "チャットを広く表示し、ボタンの説明を追加しました",
+    items: [
+      "設定でチャットだけの大画面表示を選べます。会話一覧と上下のナビを隠して、メッセージ欄を広げます。",
+      "トーク画面にボタンの役割を説明するヘルプを追加しました。",
+    ],
+    details: [
+      {
+        text: "チャットを開いたときの大画面表示を端末ごとに設定できます。会話ヘッダーから通常表示にも戻せます。",
+        category: "改善",
+        usage:
+          "設定の「チャットの表示」でオンにするか、トーク画面上部の拡大ボタンを押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "トーク画面の「？」ボタンから、アイコンの機能を確認できます。説明内容は1対1とグループで切り替わります。",
+        category: "改善",
+        usage: "トーク上部の「トークのボタンの説明」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.21",
     date: "2026-12-09",
     title: "未読更新とログイン切替を安定化しました",

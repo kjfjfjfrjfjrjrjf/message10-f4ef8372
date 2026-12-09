@@ -31,6 +31,7 @@ import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
 import { addNotificationHistory } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 import { createQueryRefresh } from "@/lib/query-refresh";
+import { CHAT_FOCUS_EVENT, isChatFocusActive } from "@/lib/chat-layout-preferences";
 import {
   listDeviceUnread,
   subscribeToDeviceUnread,
@@ -77,6 +78,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { userId } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const [chatFocusActive, setChatFocusActiveState] = useState(false);
+  useEffect(() => {
+    const sync = () => setChatFocusActiveState(isChatFocusActive());
+    sync();
+    window.addEventListener(CHAT_FOCUS_EVENT, sync);
+    return () => window.removeEventListener(CHAT_FOCUS_EVENT, sync);
+  }, []);
   const { data: settings } = useQuery({
     queryKey: ["notif-settings", userId],
     queryFn: () => getNotifSettings(userId),
@@ -590,7 +598,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       style={{ height: "var(--app-h, 100dvh)", top: "var(--app-top, 0px)" }}
     >
       <AuthSessionMonitor />
-      <header className="z-10 shrink-0 border-b kb:hidden bg-card/80 backdrop-blur">
+      <header
+        className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatFocusActive ? "hidden" : ""}`}
+      >
         <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-2">
           <Link
             to="/chats"
@@ -605,12 +615,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <NetworkStatus />
-      <main className="mx-auto flex min-h-0 w-full max-w-screen-2xl flex-1 flex-col overflow-y-auto p-2 sm:p-3 kb:p-1">
+      <main
+        className={`mx-auto flex min-h-0 w-full flex-1 flex-col overflow-y-auto ${chatFocusActive ? "max-w-none p-0" : "max-w-screen-2xl p-2 sm:p-3 kb:p-1"}`}
+      >
         {children}
       </main>
       <nav
         aria-label="メインメニュー"
-        className="z-20 shrink-0 border-t kb:hidden bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        className={`z-20 shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur kb:hidden ${chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-xl">
           <Link to="/friends" className={tab} activeProps={active}>
