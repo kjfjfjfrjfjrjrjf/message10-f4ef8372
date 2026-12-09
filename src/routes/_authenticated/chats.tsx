@@ -105,6 +105,7 @@ import {
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { decodeAlbumMetadata } from "@/lib/group-board";
 import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
+import { matchesConversationFilter } from "@/lib/conversation-filter";
 import { useChatDraft } from "@/hooks/use-chat-draft";
 import { scrollChatToEndAfterRender } from "@/lib/chat-scroll";
 import {
@@ -185,32 +186,54 @@ function ChatsPage() {
   const [sel, setSel] = useState<Profile | null>(null);
   const [selGroupId, setSelGroupId] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [pinnedOnly, setPinnedOnly] = useState(false);
   const [deviceUnread, setDeviceUnread] = useState<DeviceUnreadConversation[]>([]);
   const qn = q.trim().toLowerCase();
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
   const pinnedGroups = useMemo(() => new Set(pins.data?.group ?? []), [pins.data?.group]);
   const pinnedFriends = useMemo(() => new Set(pins.data?.friend ?? []), [pins.data?.friend]);
+  const deviceUnreadKeys = useMemo(
+    () => new Set(deviceUnread.map((item) => `${item.conversationType}:${item.conversationId}`)),
+    [deviceUnread],
+  );
   const shownGroups = useMemo(
     () =>
       groups.data &&
       pinnedFirst(
-        groups.data.filter((g) => !qn || g.name.toLowerCase().includes(qn)),
+        groups.data.filter((g) =>
+          matchesConversationFilter({
+            name: g.name,
+            query: q,
+            unreadOnly,
+            unreadCount: groupUnread.data?.[g.id] ?? 0,
+            deviceUnread: deviceUnreadKeys.has(`group:${g.id}`),
+            pinnedOnly,
+            pinned: pinnedGroups.has(g.id),
+          }),
+        ),
         pinnedGroups,
       ),
-    [groups.data, pinnedGroups, qn],
+    [deviceUnreadKeys, groupUnread.data, groups.data, pinnedGroups, pinnedOnly, q, unreadOnly],
   );
   const shownFriends = useMemo(
     () =>
       friends.data &&
       pinnedFirst(
-        friends.data.filter((f) => !qn || f.display_name.toLowerCase().includes(qn)),
+        friends.data.filter((f) =>
+          matchesConversationFilter({
+            name: f.display_name,
+            query: q,
+            unreadOnly,
+            unreadCount: unread.data?.[f.id] ?? 0,
+            deviceUnread: deviceUnreadKeys.has(`friend:${f.id}`),
+            pinnedOnly,
+            pinned: pinnedFriends.has(f.id),
+          }),
+        ),
         pinnedFriends,
       ),
-    [friends.data, pinnedFriends, qn],
-  );
-  const deviceUnreadKeys = useMemo(
-    () => new Set(deviceUnread.map((item) => `${item.conversationType}:${item.conversationId}`)),
-    [deviceUnread],
+    [deviceUnreadKeys, friends.data, pinnedFriends, pinnedOnly, q, unread.data, unreadOnly],
   );
   const selGroup = groups.data?.find((g) => g.id === selGroupId) ?? null;
   const open = !!sel || !!selGroup;
@@ -330,6 +353,38 @@ function ChatsPage() {
             className="rounded-full pl-9"
           />
         </div>
+        <div className="mb-2 flex gap-2">
+          <Button
+            type="button"
+            variant={unreadOnly ? "default" : "outline"}
+            size="sm"
+            className="flex-1 rounded-full"
+            aria-pressed={unreadOnly}
+            onClick={() => setUnreadOnly((value) => !value)}
+          >
+            未読のみ
+          </Button>
+          <Button
+            type="button"
+            variant={pinnedOnly ? "default" : "outline"}
+            size="sm"
+            className="flex-1 rounded-full"
+            aria-pressed={pinnedOnly}
+            onClick={() => setPinnedOnly((value) => !value)}
+          >
+            ピン留めのみ
+          </Button>
+        </div>
+        {(unreadOnly || pinnedOnly) &&
+          groups.isSuccess &&
+          friends.isSuccess &&
+          unread.isSuccess &&
+          groupUnread.isSuccess &&
+          pins.isSuccess &&
+          shownGroups?.length === 0 &&
+          shownFriends?.length === 0 && (
+            <p className="mb-2 px-3 text-sm text-muted-foreground">該当する会話はありません</p>
+          )}
         <div className="flex items-center justify-between px-2 py-1">
           <h2 className="font-bold">グループ</h2>
           <CreateGroupDialog
@@ -395,7 +450,7 @@ function ChatsPage() {
               しましょう。
             </li>
           )}
-          {qn && shownFriends?.length === 0 && shownGroups?.length === 0 && (
+          {qn && !unreadOnly && shownFriends?.length === 0 && shownGroups?.length === 0 && (
             <li className="p-3 text-sm text-muted-foreground">見つかりませんでした</li>
           )}
           {shownFriends?.map((f) => (
