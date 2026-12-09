@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { CHAT_IMAGE_2K, signedUrl } from "@/lib/data";
+import { CHAT_IMAGE_2K, getGroups, signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { extractSharedLinks } from "@/lib/shared-links";
@@ -22,6 +22,8 @@ type AttachmentItem = {
   type: string;
   createdAt: string;
   source: "friend" | "group";
+  conversationId: string;
+  conversationName: string;
 };
 
 type MessageSource = "friend" | "group";
@@ -43,6 +45,21 @@ function compareNewestFirst(a: MergeableMessage, b: MergeableMessage): number {
 
 export function isAfterMessageCursor(row: MergeableMessage, cursor: MessageCursor): boolean {
   return compareNewestFirst(row, { ...cursor, created_at: cursor.createdAt }) > 0;
+}
+
+export function filterAttachmentsByGroup<
+  Item extends { source: MessageSource; conversationId: string },
+>(items: Item[], groupId: string | null): Item[] {
+  return groupId === null
+    ? items
+    : items.filter((item) => item.source === "group" && item.conversationId === groupId);
+}
+
+export function attachmentConversationLabel(
+  source: MessageSource,
+  conversationName: string,
+): string {
+  return `${source === "friend" ? "個人" : "グループ"}・${conversationName}`;
 }
 
 export function mergeNewestFirstPage<
@@ -183,7 +200,8 @@ function AttachmentCard({
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium">{item.name}</p>
           <p className="text-xs text-muted-foreground">
-            {kindLabel(item.type)}・{item.source === "friend" ? "フレンド共有" : "グループ共有"}
+            {kindLabel(item.type)}・
+            {attachmentConversationLabel(item.source, item.conversationName)}
           </p>
           <time className="text-xs text-muted-foreground">
             共有日時: {new Date(item.createdAt).toLocaleString("ja-JP")}
@@ -237,18 +255,24 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
   const topRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const pageCursor = pageCursors[page] ?? null;
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const groups = useQuery({
+    queryKey: ["attachment-library-groups", userId],
+    queryFn: () => getGroups(userId),
+    gcTime: 0,
+  });
   const attachments = useQuery({
     queryKey: ["attachment-library", userId, page, pageCursor],
     queryFn: async (): Promise<AttachmentPage> => {
       const to = PAGE_SIZE;
       let friendQuery = supabase
         .from("messages")
-        .select("id, image_path, file_name, file_type, created_at")
+        .select("id, image_path, file_name, file_type, created_at, sender_id, receiver_id")
         .or(`sender_id.eq.${userId},receiver_id.eq.${userId}`)
         .not("image_path", "is", null);
       let groupQuery = supabase
         .from("group_messages")
-        .select("id, image_path, file_name, file_type, created_at")
+        .select("id, image_path, file_name, file_type, created_at, group_id")
         .not("image_path", "is", null);
       friendQuery = applyAfterMessageCursor(friendQuery, "friend", pageCursor);
       groupQuery = applyAfterMessageCursor(groupQuery, "group", pageCursor);
@@ -272,6 +296,21 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       const rows = pageRows.rows.filter((row): row is typeof row & { image_path: string } =>
         Boolean(row.image_path),
       );
+      const friendIds = [
+        ...new Set(
+          rows.flatMap((row) =>
+            row.source === "friend"
+              ? [row.sender_id === userId ? row.receiver_id : row.sender_id]
+              : [],
+          ),
+        ),
+      ];
+      const profileResult = friendIds.length
+        ? await supabase.from("profiles").select("id, display_name").in("id", friendIds)
+        : { data: [], error: null };
+      const profileNames = new Map(
+        (profileResult.data ?? []).map((profile) => [profile.id, profile.display_name]),
+      );
       const urls = await Promise.all(
         rows.map((row) =>
           signedUrl(
@@ -292,6 +331,16 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
                   type: row.file_type ?? "application/octet-stream",
                   createdAt: row.created_at,
                   source: row.source,
+                  conversationId:
+                    row.source === "friend"
+                      ? row.sender_id === userId
+                        ? row.receiver_id
+                        : row.sender_id
+                      : row.group_id,
+                  conversationName:
+                    row.source === "friend"
+                      ? `${profileNames.get(row.sender_id === userId ? row.receiver_id : row.sender_id) ?? "相手不明"}さんとの会話`
+                      : row.group_id,
                 },
               ]
             : [],
@@ -345,6 +394,8 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       return next;
     });
   };
+  const filteredItems = filterAttachmentsByGroup(attachments.data?.items ?? [], selectedGroupId);
+  const groupNames = new Map((groups.data ?? []).map((group) => [group.id, group.name]));
 
   return (
     <section className="rounded-3xl bg-card p-6 shadow-soft">
@@ -354,8 +405,24 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
         <h2 className="font-bold">添付ファイル管理</h2>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
-        全件をページ単位で表示します。写真本体は一覧に保存せず、表示中のページだけを読み込みます。
+        個人・グループの添付を新しい順にページ表示します。グループ絞り込みの対象は現在のページ内です。写真本体は表示中のページだけを読み込みます。
       </p>
+      <label className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        グループで絞り込み
+        <select
+          aria-label="グループで絞り込み"
+          className="min-w-48 rounded-xl border bg-background px-3 py-2"
+          value={selectedGroupId ?? ""}
+          onChange={(event) => setSelectedGroupId(event.target.value || null)}
+        >
+          <option value="">すべての会話</option>
+          {(groups.data ?? []).map((group) => (
+            <option key={group.id} value={group.id}>
+              {group.name}
+            </option>
+          ))}
+        </select>
+      </label>
       {atTop && page > 0 && (
         <button
           type="button"
@@ -371,14 +438,24 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
       {attachments.isError && (
         <p className="mt-4 text-sm text-destructive">添付ファイルを取得できませんでした。</p>
       )}
-      {attachments.data?.items.length === 0 && (
-        <p className="mt-4 text-sm text-muted-foreground">添付ファイルはありません。</p>
+      {attachments.data && filteredItems.length === 0 && (
+        <p className="mt-4 text-sm text-muted-foreground">
+          {selectedGroupId && attachments.data.items.length > 0
+            ? "このページには選択したグループの添付ファイルはありません。前後のページも確認してください。"
+            : "添付ファイルはありません。"}
+        </p>
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {attachments.data?.items.map((item) => (
+        {filteredItems.map((item) => (
           <AttachmentCard
             key={item.id}
-            item={item}
+            item={{
+              ...item,
+              conversationName:
+                item.source === "group"
+                  ? (groupNames.get(item.conversationId) ?? "グループ名不明")
+                  : item.conversationName,
+            }}
             favorite={favorites.has(item.id)}
             pin={pinned.has(item.id)}
             onToggle={toggleId}

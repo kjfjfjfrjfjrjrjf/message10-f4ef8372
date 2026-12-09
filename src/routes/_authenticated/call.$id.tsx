@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { getMe, getProfiles } from "@/lib/data";
-import { requestCallMedia } from "@/lib/call-media";
+import {
+  requestCallMedia,
+  summarizeCallNetworkStats,
+  type CallNetworkStats,
+} from "@/lib/call-media";
 import { getLiveKitConnection, type LiveKitConnection } from "@/lib/livekit.functions";
 import {
   isIceCandidateInit,
@@ -91,6 +95,11 @@ function CallPage() {
     { enabled: true }
   > | null>(null);
   const [sfuConnected, setSfuConnected] = useState(false);
+  const [networkStats, setNetworkStats] = useState<CallNetworkStats>({
+    roundTripTimeMs: null,
+    packetLossPercent: null,
+    quality: "unknown",
+  });
   const sfuRoom = useRef<Room | null>(null);
   const retryConnections = useRef<(() => void) | null>(null);
 
@@ -153,6 +162,7 @@ function CallPage() {
   useEffect(() => {
     if (access !== "ok" || transport !== "sfu" || !sfuConnection) return;
     let closed = false;
+    let statsTimer: ReturnType<typeof setInterval> | undefined;
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
@@ -263,6 +273,28 @@ function CallPage() {
           return;
         }
         setSfuConnected(true);
+        const refreshNetworkStats = async () => {
+          const publications = [
+            ...room.localParticipant.getTrackPublications(),
+            ...[...room.remoteParticipants.values()].flatMap((participant) =>
+              participant.getTrackPublications(),
+            ),
+          ];
+          const reports = (
+            await Promise.all(
+              publications.map(async (publication) => {
+                try {
+                  return await publication.track?.getRTCStatsReport();
+                } catch {
+                  return undefined;
+                }
+              }),
+            )
+          ).filter((report): report is RTCStatsReport => !!report);
+          if (!closed) setNetworkStats(summarizeCallNetworkStats(reports));
+        };
+        statsTimer = setInterval(() => void refreshNetworkStats(), 3_000);
+        void refreshNetworkStats();
         for (const participant of room.remoteParticipants.values()) updateRemote(participant);
         try {
           await room.localParticipant.setMicrophoneEnabled(true);
@@ -318,6 +350,7 @@ function CallPage() {
 
     return () => {
       closed = true;
+      if (statsTimer !== undefined) clearInterval(statsTimer);
       if (sfuRoom.current === room) sfuRoom.current = null;
       screenControl.current = null;
       retryConnections.current = null;
@@ -329,6 +362,19 @@ function CallPage() {
     if (access !== "ok" || transport !== "mesh") return;
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
+    setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
+    const statsTimer = setInterval(() => {
+      void Promise.all([...pcs.values()].map((pc) => pc.getStats().catch(() => null))).then(
+        (reports) => {
+          if (!closed)
+            setNetworkStats(
+              summarizeCallNetworkStats(
+                reports.filter((report): report is RTCStatsReport => !!report),
+              ),
+            );
+        },
+      );
+    }, 3_000);
     const incomingCandidates = new Map<string, PendingIceCandidates>();
     const outgoingCandidates = new Map<string, RTCIceCandidateInit[]>();
     const localDescriptionAnnounced = new Set<string>();
@@ -706,6 +752,7 @@ function CallPage() {
 
     return () => {
       closed = true;
+      clearInterval(statsTimer);
       screenControl.current = null;
       retryConnections.current = null;
       for (const timer of restartTimers.values()) clearTimeout(timer);
@@ -813,6 +860,30 @@ function CallPage() {
           {transport === "sfu"
             ? "SFUへ自動で再接続しています。通話が一時的に途切れることがあります。"
             : "直結を自動で再接続しています。通話が一時的に途切れることがあります。"}
+        </div>
+      )}
+      <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-background/10 px-3 py-2 text-xs">
+        <span className="font-semibold">回線状況</span>
+        <span>
+          往復遅延:{" "}
+          {networkStats.roundTripTimeMs === null
+            ? "取得できません"
+            : `${networkStats.roundTripTimeMs} ms`}
+        </span>
+        <span>
+          packet loss:{" "}
+          {networkStats.packetLossPercent === null
+            ? "取得できません"
+            : `${networkStats.packetLossPercent}%`}
+        </span>
+      </div>
+      {networkStats.quality === "weak" && (
+        <div
+          role="status"
+          className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
+        >
+          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。映像は高画質優先（1080p
+          ideal）のまま維持し、自動で解像度を下げません。
         </div>
       )}
       {hasFailedPeer && (

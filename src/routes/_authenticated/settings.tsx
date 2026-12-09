@@ -24,6 +24,9 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { AccountSwitcher } from "@/components/AccountSwitcher";
 import { AppVersion } from "@/components/AppVersion";
 import { ChatDisplaySetting } from "@/components/ChatDisplaySetting";
+import { ExperienceSettings } from "@/components/ExperienceSettings";
+import { PhotoUploadSettings } from "@/components/PhotoUploadSettings";
+import { reopenFirstRunGuide } from "@/components/FirstRunGuide";
 import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
@@ -138,6 +141,17 @@ function SettingsPage() {
         <ThemeToggle />
       </section>
       <ChatDisplaySetting />
+      <ExperienceSettings />
+      <PhotoUploadSettings userId={userId} />
+      <section className="rounded-3xl bg-card p-6 shadow-soft">
+        <h2 className="font-bold">初回ガイド</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          アプリの主な操作をもう一度確認できます。
+        </p>
+        <Button className="mt-3" variant="outline" onClick={reopenFirstRunGuide}>
+          ガイドを見る
+        </Button>
+      </section>
       <AppVersion />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">

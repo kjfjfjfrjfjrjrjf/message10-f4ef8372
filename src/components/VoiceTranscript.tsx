@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileAudio, Loader2 } from "lucide-react";
 import { cachedTranscript, transcribeVoice, type Transcript } from "@/lib/transcribe";
 
@@ -16,9 +16,15 @@ export function VoiceMessage({
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [playbackRate, setPlaybackRate] = useState("1");
+  const audioRef = useRef<HTMLAudioElement>(null);
   useEffect(() => {
     setResult(cachedTranscript(path));
   }, [path]);
+
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.playbackRate = Number(playbackRate);
+  }, [playbackRate]);
 
   async function run() {
     setError(null);
@@ -37,7 +43,28 @@ export function VoiceMessage({
 
   return (
     <div className="mb-1 max-w-72 space-y-1">
-      <audio preload="none" src={url} controls onError={onBroken} className="w-full" />
+      <audio
+        ref={audioRef}
+        preload="none"
+        src={url}
+        controls
+        onError={onBroken}
+        className="w-full"
+        aria-label="ボイスメッセージを再生"
+      />
+      <label className="flex items-center gap-2 text-xs text-foreground">
+        <span>再生速度</span>
+        <select
+          aria-label="再生速度"
+          value={playbackRate}
+          onChange={(event) => setPlaybackRate(event.target.value)}
+          className="rounded border border-input bg-background px-2 py-1"
+        >
+          <option value="1">1x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2x</option>
+        </select>
+      </label>
       {result ? (
         <div className="rounded-xl bg-card/60 p-2 text-sm text-foreground">
           <p className="text-xs font-semibold opacity-70">要約</p>

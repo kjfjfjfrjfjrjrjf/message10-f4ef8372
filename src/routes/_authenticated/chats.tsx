@@ -12,8 +12,7 @@ import {
   type HistoryCursor,
 } from "@/components/MessageTools";
 import {
-  CHAT_PHOTO_MAX_DIMENSION,
-  CHAT_PHOTO_QUALITY,
+  getChatPhotoOptions,
   mediaError,
   videoDuration,
   shrinkPhoto,
@@ -29,6 +28,7 @@ import { z } from "zod";
 import { toast } from "sonner";
 import {
   Phone,
+  Mic,
   Send,
   Video,
   UsersRound,
@@ -44,6 +44,7 @@ import {
   Pin,
   Pencil,
   Mail,
+  Paintbrush,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -85,12 +86,16 @@ import {
   type DeviceUnreadConversation,
 } from "@/lib/device-unread";
 import { markReadAndTouchLastSeen, startReadPulse } from "@/lib/read-receipts";
+import { loadChatReadPosition, saveChatReadPosition } from "@/lib/chat-read-positions";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { ChatHistorySearch } from "@/components/ChatHistorySearch";
 import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import { ChatExportButton } from "@/components/ChatExportButton";
+import { CalendarEventComposer } from "@/components/CalendarEventComposer";
+import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
+import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { QuickReplies } from "@/components/QuickReplies";
@@ -155,6 +160,8 @@ type Msg = {
   deleted_at?: string | null | undefined;
 };
 
+type CallRequest = { kind: "video" | "audio"; ids: string[]; passcode?: string };
+
 const time = (d: string) =>
   new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
@@ -195,6 +202,7 @@ function ChatsPage() {
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [pinnedOnly, setPinnedOnly] = useState(false);
   const [deviceUnread, setDeviceUnread] = useState<DeviceUnreadConversation[]>([]);
+  const [callRequest, setCallRequest] = useState<CallRequest | null>(null);
   const qn = q.trim().toLowerCase();
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
   const pinnedGroups = useMemo(() => new Set(pins.data?.group ?? []), [pins.data?.group]);
@@ -330,9 +338,14 @@ function ChatsPage() {
     navigate({ to: "/chats", search: {} });
   }
 
-  async function call(kind: "video" | "audio", ids: string[], passcode?: string) {
+  function call(kind: "video" | "audio", ids: string[], passcode?: string) {
+    setCallRequest({ kind, ids, ...(passcode === undefined ? {} : { passcode }) });
+  }
+
+  async function startCheckedCall(request: CallRequest) {
     try {
-      const id = await startCall(kind, ids, passcode);
+      const id = await startCall(request.kind, request.ids, request.passcode);
+      setCallRequest(null);
       navigate({ to: "/call/$id", params: { id } });
     } catch (e) {
       toast.error((e as Error).message);
@@ -343,6 +356,13 @@ function ChatsPage() {
     <div
       className={`grid h-full min-h-0 gap-3 ${focusOnly ? "grid-cols-1 grid-rows-[auto_minmax(0,1fr)]" : "grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[260px_1fr]"}`}
     >
+      <CallPreflightDialog
+        request={callRequest}
+        onOpenChange={(open) => {
+          if (!open) setCallRequest(null);
+        }}
+        onStart={startCheckedCall}
+      />
       <div className="col-span-full">
         <LocationPermissionPrompt />
       </div>
@@ -529,6 +549,260 @@ function ChatsPage() {
   );
 }
 
+function CallPreflightDialog({
+  request,
+  onOpenChange,
+  onStart,
+}: {
+  request: CallRequest | null;
+  onOpenChange: (open: boolean) => void;
+  onStart: (request: CallRequest) => Promise<void>;
+}) {
+  const [status, setStatus] = useState<"idle" | "checking" | "ready" | "denied">("idle");
+  const [error, setError] = useState("");
+  const [level, setLevel] = useState(0);
+  const [stream, setStream] = useState<MediaStream | null>(null);
+  const [recorderSupported, setRecorderSupported] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [sampleUrl, setSampleUrl] = useState<string | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const recordingChunks = useRef<Blob[]>([]);
+
+  useEffect(() => {
+    if (!request) {
+      setStatus("idle");
+      setLevel(0);
+      setError("");
+      setStream(null);
+      return;
+    }
+    let cancelled = false;
+    let frame = 0;
+    let context: AudioContext | null = null;
+    let acquired: MediaStream | null = null;
+    setStatus("checking");
+    setError("");
+    setLevel(0);
+    setSampleUrl(null);
+    setRecording(false);
+    recorder.current = null;
+
+    void (async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error(
+            "このブラウザーではマイクを利用できません。対応ブラウザーでお試しください。",
+          );
+        }
+        acquired = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        if (cancelled) {
+          acquired.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        setStream(acquired);
+        setRecorderSupported(typeof MediaRecorder !== "undefined");
+        setStatus("ready");
+        if (typeof window.AudioContext === "undefined") return;
+        try {
+          context = new window.AudioContext();
+          const analyser = context.createAnalyser();
+          analyser.fftSize = 512;
+          context.createMediaStreamSource(acquired).connect(analyser);
+          const samples = new Uint8Array(analyser.fftSize);
+          const measure = () => {
+            if (cancelled) return;
+            analyser.getByteTimeDomainData(samples);
+            let sum = 0;
+            for (const sample of samples) {
+              const centered = (sample - 128) / 128;
+              sum += centered * centered;
+            }
+            setLevel(Math.min(100, Math.round(Math.sqrt(sum / samples.length) * 240)));
+            frame = window.requestAnimationFrame(measure);
+          };
+          frame = window.requestAnimationFrame(measure);
+          await context.resume();
+        } catch {
+          // The permission check and optional recording remain usable without an analyser.
+        }
+      } catch (cause) {
+        if (cancelled) return;
+        setStatus("denied");
+        const name = cause instanceof DOMException ? cause.name : "";
+        setError(
+          name === "NotAllowedError" || name === "PermissionDeniedError"
+            ? "マイクが許可されていません。ブラウザーのサイト設定でマイクを許可してから、もう一度お試しください。"
+            : cause instanceof Error
+              ? cause.message
+              : "マイクを確認できませんでした。接続されているか確認してください。",
+        );
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(frame);
+      if (recorder.current?.state === "recording") {
+        recorder.current.ondataavailable = null;
+        recorder.current.onstop = null;
+        recorder.current.stop();
+      }
+      recorder.current = null;
+      acquired?.getTracks().forEach((track) => track.stop());
+      if (context && context.state !== "closed") void context.close();
+    };
+  }, [request, attempt]);
+
+  useEffect(
+    () => () => {
+      if (sampleUrl) URL.revokeObjectURL(sampleUrl);
+    },
+    [sampleUrl],
+  );
+
+  function beginRecording() {
+    if (!stream || !recorderSupported) return;
+    try {
+      const current = new MediaRecorder(stream);
+      recordingChunks.current = [];
+      current.ondataavailable = (event) => {
+        if (event.data.size) recordingChunks.current.push(event.data);
+      };
+      current.onstop = () => {
+        const blob = new Blob(recordingChunks.current, { type: current.mimeType || "audio/webm" });
+        if (blob.size) setSampleUrl(URL.createObjectURL(blob));
+        setRecording(false);
+      };
+      current.start();
+      recorder.current = current;
+      setSampleUrl(null);
+      setRecording(true);
+    } catch {
+      setRecorderSupported(false);
+    }
+  }
+
+  return (
+    <Dialog open={!!request} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>通話前の音声チェック</DialogTitle>
+          <DialogDescription>
+            マイクの許可と入力を確認します。チェック音声や録音はこの端末内だけで扱い、送信しません。
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">
+          {status === "checking" && (
+            <p role="status" className="text-sm text-muted-foreground">
+              マイクの許可を確認しています…
+            </p>
+          )}
+          {status === "denied" && (
+            <div
+              role="alert"
+              className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm"
+            >
+              {error}
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2 w-full"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                マイクを再確認
+              </Button>
+            </div>
+          )}
+          {status === "ready" && (
+            <>
+              <div className="rounded-xl border p-3">
+                <div className="mb-2 flex items-center gap-2 text-sm font-medium">
+                  <Mic className="h-4 w-4" /> マイク入力レベル
+                </div>
+                <div
+                  role="meter"
+                  aria-label="マイク入力レベル"
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  aria-valuenow={level}
+                  className="h-3 overflow-hidden rounded-full bg-muted"
+                >
+                  <div
+                    className="h-full rounded-full bg-primary transition-[width] duration-100"
+                    style={{ width: `${level}%` }}
+                  />
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {typeof window.AudioContext === "undefined"
+                    ? "マイクは許可されています。音声レベル表示はこのブラウザーで利用できません。"
+                    : level > 2
+                      ? "音声を検出しています。"
+                      : "話すとレベル表示が動きます。マイクに向かって話してみてください。"}
+                </p>
+              </div>
+              {recorderSupported ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => {
+                      if (recording) recorder.current?.stop();
+                      else beginRecording();
+                    }}
+                  >
+                    {recording ? "録音を停止" : "短い録音でテスト"}
+                  </Button>
+                  {sampleUrl && (
+                    <audio
+                      controls
+                      src={sampleUrl}
+                      className="w-full"
+                      aria-label="録音した音声のテスト再生"
+                    />
+                  )}
+                </div>
+              ) : (
+                <p role="status" className="text-xs text-muted-foreground">
+                  このブラウザーは録音テスト（MediaRecorder）に対応していません。マイク入力レベルで確認できます。
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            className="flex-1"
+            onClick={() => onOpenChange(false)}
+          >
+            キャンセル
+          </Button>
+          <Button
+            type="button"
+            className="flex-1"
+            disabled={status !== "ready" || starting || recording || !request}
+            onClick={() => {
+              if (!request) return;
+              setStarting(true);
+              void onStart(request).finally(() => setStarting(false));
+            }}
+          >
+            {starting
+              ? "発信しています…"
+              : request?.kind === "audio"
+                ? "音声通話を開始"
+                : "ビデオ通話を開始"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function GroupDialog({
   friends,
   onStart,
@@ -642,10 +916,20 @@ function Conversation({
   const [find, setFind] = useState("");
   const [friendTyping, setFriendTyping] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
+  const [chatBackground, setChatBackground] = useState("");
   const scrollToLatestAfterLoad = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
+  const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPositionSaved = useRef<string | null>(null);
   const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
+  useEffect(
+    () => () => {
+      if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
     const room = [me.id, friend.id].sort().join("-");
     let hide: ReturnType<typeof setTimeout> | undefined;
@@ -664,6 +948,17 @@ function Conversation({
       setFriendTyping(false);
       typingCh.current = null;
       supabase.removeChannel(ch);
+    };
+  }, [me.id, friend.id]);
+  useEffect(() => {
+    const syncBackground = () =>
+      setChatBackground(getChatBackgroundClass(me.id, "friend", friend.id));
+    syncBackground();
+    window.addEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
+    window.addEventListener("storage", syncBackground);
+    return () => {
+      window.removeEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
+      window.removeEventListener("storage", syncBackground);
     };
   }, [me.id, friend.id]);
   const onType = (v: string) => {
@@ -757,6 +1052,51 @@ function Conversation({
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.receiver_id === me.id && !m.read_at).map((m) => m.id),
       );
+      if (!before) {
+        void loadChatReadPosition("friend", friend.id)
+          .then((position) => {
+            if (!alive || !position?.lastReadMessageId) return;
+            requestAnimationFrame(() => {
+              const anchor = document.getElementById(`msg-${position.lastReadMessageId}`);
+              if (anchor) {
+                lastPositionSaved.current = position.lastReadMessageId;
+                anchor.scrollIntoView({ block: "center", behavior: "auto" });
+                setAtBottom(false);
+                return;
+              }
+              void (async () => {
+                const { data: savedMessage } = await supabase
+                  .from("messages")
+                  .select("*")
+                  .eq("id", position.lastReadMessageId!)
+                  .maybeSingle();
+                if (!alive || !savedMessage) return;
+                const cursor = {
+                  created_at: savedMessage.created_at,
+                  id: savedMessage.id,
+                };
+                const { data: preceding, error: precedingError } = await supabase
+                  .from("messages")
+                  .select("*")
+                  .or(friendHistoryFilter(me.id, friend.id, cursor))
+                  .order("created_at", { ascending: false })
+                  .order("id", { ascending: false })
+                  .limit(MESSAGE_WINDOW - 1);
+                if (!alive || precedingError) return;
+                setMsgs([...(preceding ?? []).reverse(), savedMessage as Msg]);
+                setHasOlder((preceding?.length ?? 0) === MESSAGE_WINDOW - 1);
+                lastPositionSaved.current = position.lastReadMessageId;
+                requestAnimationFrame(() => {
+                  document
+                    .getElementById(`msg-${position.lastReadMessageId}`)
+                    ?.scrollIntoView({ block: "center", behavior: "auto" });
+                  setAtBottom(false);
+                });
+              })().catch(() => {});
+            });
+          })
+          .catch(() => {});
+      }
     });
     return () => {
       alive = false;
@@ -909,8 +1249,7 @@ function Conversation({
     let uploaded = false;
     try {
       const file = await shrinkPhoto(original, {
-        maxDimension: CHAT_PHOTO_MAX_DIMENSION,
-        quality: CHAT_PHOTO_QUALITY,
+        ...getChatPhotoOptions(me.id),
       });
       if (controller.signal.aborted) throw new Error("送信を中止しました");
       const invalid = mediaError(file.type, file.size);
@@ -1019,6 +1358,20 @@ function Conversation({
             <Mail className="h-4 w-4" />
           </Button>
           <PinButton kind="friend" id={friend.id} />
+          <Dialog open={backgroundOpen} onOpenChange={setBackgroundOpen}>
+            <DialogTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label="このトークの背景を変更する">
+                <Paintbrush className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <ChatBackgroundSetting
+                userId={me.id}
+                conversationType="friend"
+                conversationId={friend.id}
+              />
+            </DialogContent>
+          </Dialog>
           <FriendAlbumDialog userId={me.id} friendId={friend.id} friendName={friend.display_name} />
           <Button
             size="icon"
@@ -1101,8 +1454,25 @@ function Conversation({
           onScroll={(e) => {
             const el = e.currentTarget;
             setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+            const bounds = el.getBoundingClientRect();
+            const visible = Array.from(
+              el.querySelectorAll<HTMLElement>("[data-read-position]"),
+            ).filter((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.bottom > bounds.top && rect.top < bounds.bottom;
+            });
+            const messageId = visible.at(-1)?.dataset["readPosition"];
+            if (messageId && messageId !== lastPositionSaved.current) {
+              if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current);
+              positionSaveTimer.current = setTimeout(() => {
+                lastPositionSaved.current = messageId;
+                void saveChatReadPosition("friend", friend.id, messageId).catch(() => {
+                  lastPositionSaved.current = null;
+                });
+              }, 700);
+            }
           }}
-          className="h-full space-y-2 overflow-y-auto bg-muted p-4"
+          className={`h-full space-y-2 overflow-y-auto p-4 ${chatBackground || "bg-muted"}`}
         >
           <div className="flex justify-center gap-2">
             {hasOlder && (
@@ -1143,6 +1513,7 @@ function Conversation({
                 <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
                 <div
                   id={`msg-${m.id}`}
+                  data-read-position={m.id}
                   className={`group flex scroll-mt-4 items-end gap-1 rounded-2xl transition-colors ${isMine ? "justify-end" : "justify-start"}`}
                 >
                   {isMine && !deleted && (
@@ -1331,6 +1702,7 @@ function Conversation({
         </div>
       </details>
       <form
+        data-chat-composer
         ref={formRef}
         onSubmit={send}
         onDragOver={(e) => {
@@ -1384,6 +1756,7 @@ function Conversation({
         >
           <Pencil className="h-4 w-4" />
         </Button>
+        <CalendarEventComposer onShare={(file) => sendMany([file])} />
         <ShareLocationButton disabled={uploading} onShare={(body) => insert({ body })} />
         <TextEditor
           value={text}

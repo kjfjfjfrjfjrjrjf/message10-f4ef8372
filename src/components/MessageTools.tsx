@@ -12,6 +12,8 @@ import {
   Send,
   Copy,
   Mic,
+  Lock,
+  LockOpen,
   Smile,
   History,
 } from "lucide-react";
@@ -33,6 +35,7 @@ import { markReadAndTouchLastSeen, startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { readTime } from "@/lib/chat-date";
 import { isRetiredStickerMessage } from "@/lib/chat-events";
+import { ChatLink } from "@/components/ChatLink";
 
 type Kind = "friend" | "group";
 type Message = {
@@ -108,11 +111,7 @@ export function FormattedText({ body }: { body: string }) {
         skipHtml
         disallowedElements={["img", "input"]}
         components={{
-          a: ({ children, href }) => (
-            <a href={href} target="_blank" rel="noopener noreferrer">
-              {children}
-            </a>
-          ),
+          a: ({ children, href }) => <ChatLink href={href}>{children}</ChatLink>,
         }}
       >
         {displayBody}
@@ -615,7 +614,7 @@ export function CopyMessage({ body }: { body: string }) {
   );
 }
 
-/** Hold-free voice message: tap to start, tap again to send. */
+/** Voice message recorder with a lock, review, discard and explicit send step. */
 export function VoiceRecorder({
   onDone,
   disabled,
@@ -625,16 +624,39 @@ export function VoiceRecorder({
 }) {
   const [rec, setRec] = useState<MediaRecorder | null>(null);
   const [secs, setSecs] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [preview, setPreview] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const discardRef = useRef(false);
   useEffect(() => {
     if (!rec) return;
     const t = setInterval(() => setSecs((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [rec]);
+  useEffect(() => {
+    if (!preview) {
+      setPreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(preview);
+    setPreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [preview]);
+  useEffect(
+    () => () => {
+      if (rec?.state === "recording") {
+        discardRef.current = true;
+        rec.stop();
+      }
+    },
+    [rec],
+  );
   async function start() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const r = new MediaRecorder(stream);
       const chunks: Blob[] = [];
+      discardRef.current = false;
       r.ondataavailable = (e) => {
         if (e.data.size) chunks.push(e.data);
       };
@@ -642,43 +664,111 @@ export function VoiceRecorder({
         stream.getTracks().forEach((t) => t.stop());
         const type = r.mimeType || "audio/webm";
         const ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
-        if (chunks.length) onDone(new File(chunks, `ボイスメッセージ.${ext}`, { type }));
+        if (!discardRef.current && chunks.length) {
+          setPreview(new File(chunks, `ボイスメッセージ.${ext}`, { type }));
+        }
       };
       r.start();
       setSecs(0);
+      setLocked(false);
+      setPreview(null);
       setRec(r);
     } catch {
       toast.error("マイクの使用を許可してください");
     }
   }
-  function stop(send: boolean) {
+  function stop(discard = false) {
     if (!rec) return;
-    if (!send) rec.ondataavailable = null;
-    rec.stop();
+    discardRef.current = discard;
+    if (rec.state === "recording") rec.stop();
     setRec(null);
+    setLocked(false);
+  }
+  function sendPreview() {
+    if (!preview) return;
+    onDone(preview);
+    setPreview(null);
   }
   if (rec)
     return (
-      <div className="flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 text-xs text-destructive">
-        <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" />
-        {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-7 px-2"
-          onClick={() => stop(false)}
-        >
-          取消
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          className="h-7 rounded-full px-2"
-          onClick={() => stop(true)}
-        >
-          送る
-        </Button>
+      <div className="flex shrink-0 flex-wrap items-center gap-1 rounded-2xl bg-destructive/10 px-2 py-1 text-xs text-destructive">
+        <span className="h-2 w-2 animate-pulse rounded-full bg-destructive" aria-hidden="true" />
+        <span role="timer" aria-label="録音時間">
+          {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")}
+        </span>
+        {locked ? (
+          <>
+            <span role="status" className="px-1">
+              録音をロック中
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2"
+              aria-label="録音ロックを解除"
+              onClick={() => setLocked(false)}
+            >
+              <LockOpen className="mr-1 h-3.5 w-3.5" />
+              解除
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2"
+              aria-label="録音をロック"
+              aria-pressed={false}
+              onClick={() => setLocked(true)}
+            >
+              <Lock className="mr-1 h-3.5 w-3.5" />
+              ロック
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2"
+              aria-label="録音を破棄"
+              onClick={() => stop(true)}
+            >
+              取消
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 rounded-full px-2"
+              aria-label="録音を停止してプレビュー"
+              onClick={() => stop()}
+            >
+              停止
+            </Button>
+          </>
+        )}
+      </div>
+    );
+  if (preview && previewUrl)
+    return (
+      <div className="flex min-w-0 shrink-0 flex-col gap-1 rounded-2xl border bg-background p-2">
+        <span className="text-xs font-medium">送信前プレビュー</span>
+        <audio src={previewUrl} controls preload="metadata" aria-label="録音した音声をプレビュー" />
+        <div className="flex justify-end gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            aria-label="録音を破棄"
+            onClick={() => setPreview(null)}
+          >
+            破棄
+          </Button>
+          <Button type="button" size="sm" aria-label="ボイスメッセージを送信" onClick={sendPreview}>
+            送信
+          </Button>
+        </div>
       </div>
     );
   return (

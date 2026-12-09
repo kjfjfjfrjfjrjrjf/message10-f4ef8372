@@ -74,6 +74,49 @@ const SHRINK_TYPES = [
 ];
 export const CHAT_PHOTO_MAX_DIMENSION = 2048;
 export const CHAT_PHOTO_QUALITY = 0.82;
+export type ChatPhotoPreset = "data-saver" | "standard" | "high-quality";
+export const CHAT_PHOTO_PRESETS: ReadonlyArray<{
+  value: ChatPhotoPreset;
+  label: string;
+  maxDimension: number;
+  quality: number;
+}> = [
+  { value: "data-saver", label: "容量優先（1280px）", maxDimension: 1280, quality: 0.68 },
+  { value: "standard", label: "標準（1920px）", maxDimension: 1920, quality: 0.82 },
+  { value: "high-quality", label: "高画質（2560px）", maxDimension: 2560, quality: 0.9 },
+];
+const CHAT_PHOTO_PRESET_PREFIX = "soratalk-chat-photo-preset:";
+
+export function getChatPhotoPreset(userId: string): ChatPhotoPreset {
+  if (typeof window === "undefined") return "high-quality";
+  try {
+    const saved = window.localStorage.getItem(
+      `${CHAT_PHOTO_PRESET_PREFIX}${encodeURIComponent(userId)}`,
+    );
+    return CHAT_PHOTO_PRESETS.some((preset) => preset.value === saved)
+      ? (saved as ChatPhotoPreset)
+      : "high-quality";
+  } catch {
+    return "high-quality";
+  }
+}
+
+export function saveChatPhotoPreset(userId: string, preset: ChatPhotoPreset): void {
+  if (!CHAT_PHOTO_PRESETS.some((option) => option.value === preset)) return;
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${CHAT_PHOTO_PRESET_PREFIX}${encodeURIComponent(userId)}`, preset);
+  } catch {
+    // Preserve the in-memory choice even when browser storage is unavailable.
+  }
+}
+
+export function getChatPhotoOptions(userId: string): { maxDimension: number; quality: number } {
+  const preset = getChatPhotoPreset(userId);
+  const option = CHAT_PHOTO_PRESETS.find((item) => item.value === preset)!;
+  return { maxDimension: option.maxDimension, quality: option.quality };
+}
+
 /**
  * Large photos are resized before upload so storage and downstream image loads stay light.
  * Images the browser cannot decode are sent as-is to preserve the existing upload behavior.
@@ -85,8 +128,8 @@ export async function shrinkPhoto(
   if (!SHRINK_TYPES.includes(file.type.toLowerCase()) || file.size < 1.5 * 1024 * 1024) return file;
   try {
     const bmp = await createImageBitmap(file);
-    const maxDimension = options.maxDimension ?? 2560;
-    const quality = options.quality ?? 0.85;
+    const maxDimension = options.maxDimension ?? CHAT_PHOTO_PRESETS[2]!.maxDimension;
+    const quality = options.quality ?? CHAT_PHOTO_PRESETS[2]!.quality;
     const scale = Math.min(1, maxDimension / Math.max(bmp.width, bmp.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.round(bmp.width * scale);

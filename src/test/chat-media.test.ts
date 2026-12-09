@@ -2,17 +2,37 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   CHAT_PHOTO_MAX_DIMENSION,
   CHAT_PHOTO_QUALITY,
+  getChatPhotoOptions,
+  getChatPhotoPreset,
   mediaError,
   messageWindow,
+  saveChatPhotoPreset,
   shrinkPhoto,
 } from "@/lib/chat-media";
 
 afterEach(() => {
+  localStorage.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe("attachment rules", () => {
+  it("stores photo quality separately per account and defaults to high quality", () => {
+    expect(getChatPhotoPreset("user-a")).toBe("high-quality");
+    expect(getChatPhotoOptions("user-a")).toEqual({ maxDimension: 2560, quality: 0.9 });
+
+    saveChatPhotoPreset("user-a", "data-saver");
+    saveChatPhotoPreset("user-b", "standard");
+
+    expect(getChatPhotoOptions("user-a")).toEqual({ maxDimension: 1280, quality: 0.68 });
+    expect(getChatPhotoOptions("user-b")).toEqual({ maxDimension: 1920, quality: 0.82 });
+  });
+
+  it("ignores unknown photo quality presets", () => {
+    saveChatPhotoPreset("user-a", "invalid" as "standard");
+    expect(getChatPhotoPreset("user-a")).toBe("high-quality");
+  });
+
   it("accepts any file type, photo format and video length up to 5GB", () => {
     expect(mediaError("image/heic", 1073741825)).toBeNull();
     expect(mediaError("video/quicktime", 4 * 1024 ** 3)).toBeNull();

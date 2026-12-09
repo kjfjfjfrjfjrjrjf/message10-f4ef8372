@@ -223,28 +223,88 @@ export type NotifSettings = {
   calls: boolean;
   ringtone: boolean;
   friend_requests: boolean;
+  hide_content: boolean;
+  quiet_hours_enabled: boolean;
+  quiet_hours_start: string;
+  quiet_hours_end: string;
+  quiet_hours_days: number[];
+  quiet_hours_timezone: string;
+  /** False when the account-level columns have not reached the connected database yet. */
+  advanced_settings_available?: boolean;
 };
 export const DEFAULT_NOTIF: NotifSettings = {
   messages: true,
   calls: true,
   ringtone: true,
   friend_requests: true,
+  hide_content: false,
+  quiet_hours_enabled: false,
+  quiet_hours_start: "22:00",
+  quiet_hours_end: "07:00",
+  quiet_hours_days: [0, 1, 2, 3, 4, 5, 6],
+  quiet_hours_timezone: "UTC",
+  advanced_settings_available: true,
 };
 
+function missingAdvancedNotificationColumns(error: { code?: string; message?: string } | null) {
+  if (!error) return false;
+  return (
+    error.code === "42703" ||
+    error.code === "PGRST204" ||
+    error.code === "PGRST200" ||
+    /column .* does not exist|could not find .* column|schema cache/i.test(error.message ?? "")
+  );
+}
+
+function legacyNotificationSettings(row: Partial<NotifSettings> | null): NotifSettings {
+  return {
+    ...DEFAULT_NOTIF,
+    ...row,
+    hide_content: false,
+    quiet_hours_enabled: false,
+    quiet_hours_start: DEFAULT_NOTIF.quiet_hours_start,
+    quiet_hours_end: DEFAULT_NOTIF.quiet_hours_end,
+    quiet_hours_days: DEFAULT_NOTIF.quiet_hours_days,
+    quiet_hours_timezone: DEFAULT_NOTIF.quiet_hours_timezone,
+    advanced_settings_available: false,
+  };
+}
+
 export async function getNotifSettings(userId: string): Promise<NotifSettings> {
-  const { data, error } = await supabase
+  const advanced = await supabase
+    .from("notification_settings")
+    .select(
+      "messages, calls, ringtone, friend_requests, hide_content, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, quiet_hours_days, quiet_hours_timezone",
+    )
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!advanced.error)
+    return { ...DEFAULT_NOTIF, ...advanced.data, advanced_settings_available: true };
+  if (!missingAdvancedNotificationColumns(advanced.error)) throw advanced.error;
+  const legacy = await supabase
     .from("notification_settings")
     .select("messages, calls, ringtone, friend_requests")
     .eq("user_id", userId)
     .maybeSingle();
-  if (error) throw error;
-  return data ?? DEFAULT_NOTIF;
+  if (legacy.error) throw legacy.error;
+  return legacyNotificationSettings(legacy.data);
 }
 
 export async function saveNotifSettings(userId: string, s: NotifSettings) {
-  const { error } = await supabase
+  const { advanced_settings_available: _available, ...values } = s;
+  const advanced = await supabase
     .from("notification_settings")
-    .upsert({ user_id: userId, ...s, updated_at: new Date().toISOString() });
+    .upsert({ user_id: userId, ...values, updated_at: new Date().toISOString() });
+  if (!advanced.error) return;
+  if (!missingAdvancedNotificationColumns(advanced.error)) throw advanced.error;
+  const { error } = await supabase.from("notification_settings").upsert({
+    user_id: userId,
+    messages: s.messages,
+    calls: s.calls,
+    ringtone: s.ringtone,
+    friend_requests: s.friend_requests,
+    updated_at: new Date().toISOString(),
+  });
   if (error) throw error;
 }
 

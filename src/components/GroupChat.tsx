@@ -14,8 +14,7 @@ import {
   type HistoryCursor,
 } from "@/components/MessageTools";
 import {
-  CHAT_PHOTO_MAX_DIMENSION,
-  CHAT_PHOTO_QUALITY,
+  getChatPhotoOptions,
   mediaError,
   videoDuration,
   shrinkPhoto,
@@ -50,6 +49,8 @@ import {
   Copy,
   Share2,
   Mail,
+  CalendarDays,
+  Paintbrush,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { QRCodeSVG } from "qrcode.react";
@@ -117,6 +118,10 @@ import {
   removeQueuedTextMessage,
   subscribeToSendQueue,
 } from "@/lib/message-send-queue";
+import { CalendarEventComposer } from "@/components/CalendarEventComposer";
+import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
+import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
+import { loadChatReadPosition, saveChatReadPosition } from "@/lib/chat-read-positions";
 
 type GMsg = {
   edited_at?: string | null;
@@ -347,6 +352,11 @@ export function GroupConversation({
   const imageEditResolve = useRef<((file: File | null) => void) | null>(null);
   const [imageToEdit, setImageToEdit] = useState<File | null>(null);
   const [editImagesBeforeSend, setEditImagesBeforeSend] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
+  const [chatBackground, setChatBackground] = useState("");
+  const scroller = useRef<HTMLDivElement>(null);
+  const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastPositionSaved = useRef<string | null>(null);
   const readPulse = useRef<ReturnType<typeof startReadPulse> | null>(null);
   useEffect(
     () => () => {
@@ -356,6 +366,23 @@ export function GroupConversation({
     },
     [],
   );
+  useEffect(
+    () => () => {
+      if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const syncBackground = () =>
+      setChatBackground(getChatBackgroundClass(me.id, "group", group.id));
+    syncBackground();
+    window.addEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
+    window.addEventListener("storage", syncBackground);
+    return () => {
+      window.removeEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
+      window.removeEventListener("storage", syncBackground);
+    };
+  }, [me.id, group.id]);
   const end = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -505,6 +532,53 @@ export function GroupConversation({
       if (scrollToLatestAfterLoad.current) {
         scrollToLatestAfterLoad.current = false;
         scrollChatToEndAfterRender(end.current, () => setAtBottom(true));
+      }
+      if (!before) {
+        void loadChatReadPosition("group", group.id)
+          .then((position) => {
+            if (!alive || !position?.lastReadMessageId) return;
+            requestAnimationFrame(() => {
+              const anchor = document.getElementById(`msg-${position.lastReadMessageId}`);
+              if (anchor) {
+                lastPositionSaved.current = position.lastReadMessageId;
+                anchor.scrollIntoView({ block: "center", behavior: "auto" });
+                setAtBottom(false);
+                return;
+              }
+              void (async () => {
+                const { data: savedMessage } = await supabase
+                  .from("group_messages")
+                  .select("*")
+                  .eq("id", position.lastReadMessageId!)
+                  .eq("group_id", group.id)
+                  .maybeSingle();
+                if (!alive || !savedMessage) return;
+                const cursor = {
+                  created_at: savedMessage.created_at,
+                  id: savedMessage.id,
+                };
+                const { data: preceding, error: precedingError } = await supabase
+                  .from("group_messages")
+                  .select("*")
+                  .eq("group_id", group.id)
+                  .or(historyCursorFilter(cursor))
+                  .order("created_at", { ascending: false })
+                  .order("id", { ascending: false })
+                  .limit(MESSAGE_WINDOW - 1);
+                if (!alive || precedingError) return;
+                setMsgs([...(preceding ?? []).reverse(), savedMessage as GMsg]);
+                setHasOlder((preceding?.length ?? 0) === MESSAGE_WINDOW - 1);
+                lastPositionSaved.current = position.lastReadMessageId;
+                requestAnimationFrame(() => {
+                  document
+                    .getElementById(`msg-${position.lastReadMessageId}`)
+                    ?.scrollIntoView({ block: "center", behavior: "auto" });
+                  setAtBottom(false);
+                });
+              })().catch(() => {});
+            });
+          })
+          .catch(() => {});
       }
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.sender_id !== me.id).map((m) => m.id),
@@ -666,8 +740,7 @@ export function GroupConversation({
     let uploaded = false;
     try {
       const file = await shrinkPhoto(original, {
-        maxDimension: CHAT_PHOTO_MAX_DIMENSION,
-        quality: CHAT_PHOTO_QUALITY,
+        ...getChatPhotoOptions(me.id),
       });
       if (controller.signal.aborted) throw new Error("送信を中止しました");
       const invalid = mediaError(file.type, file.size);
@@ -822,6 +895,20 @@ export function GroupConversation({
             <Mail className="h-4 w-4" />
           </Button>
           <PinButton kind="group" id={group.id} />
+          <Dialog open={backgroundOpen} onOpenChange={setBackgroundOpen}>
+            <DialogTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label="このグループの背景を変更する">
+                <Paintbrush className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <ChatBackgroundSetting
+                userId={me.id}
+                conversationType="group"
+                conversationId={group.id}
+              />
+            </DialogContent>
+          </Dialog>
           <Button
             size="icon"
             variant="ghost"
@@ -867,6 +954,22 @@ export function GroupConversation({
               ])
             }
           />
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button size="icon" variant="ghost" aria-label="予定を共有する">
+                <CalendarDays className="h-4 w-4" />
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>予定を共有</DialogTitle>
+                <DialogDescription>
+                  カレンダーアプリに追加できる予定ファイルを送信します。
+                </DialogDescription>
+              </DialogHeader>
+              <CalendarEventComposer onShare={(file) => sendMany([file])} />
+            </DialogContent>
+          </Dialog>
           <GroupWeeklySummary groupId={group.id} groupName={group.name} />
           <GroupBoardDialog groupId={group.id} groupName={group.name} userId={me.id} />
           <GroupRosterDialog
@@ -915,11 +1018,29 @@ export function GroupConversation({
       )}
       <div className="relative min-h-0 flex-1">
         <div
+          ref={scroller}
           onScroll={(e) => {
             const el = e.currentTarget;
             setAtBottom(el.scrollHeight - el.scrollTop - el.clientHeight < 120);
+            const bounds = el.getBoundingClientRect();
+            const visible = Array.from(
+              el.querySelectorAll<HTMLElement>("[data-read-position]"),
+            ).filter((node) => {
+              const rect = node.getBoundingClientRect();
+              return rect.bottom > bounds.top && rect.top < bounds.bottom;
+            });
+            const messageId = visible.at(-1)?.dataset["readPosition"];
+            if (messageId && messageId !== lastPositionSaved.current) {
+              if (positionSaveTimer.current) clearTimeout(positionSaveTimer.current);
+              positionSaveTimer.current = setTimeout(() => {
+                lastPositionSaved.current = messageId;
+                void saveChatReadPosition("group", group.id, messageId).catch(() => {
+                  lastPositionSaved.current = null;
+                });
+              }, 700);
+            }
           }}
-          className="h-full space-y-2 overflow-y-auto bg-muted p-4"
+          className={`h-full space-y-2 overflow-y-auto p-4 ${chatBackground || "bg-muted"}`}
         >
           <div className="flex justify-center gap-2">
             {hasOlder && (
@@ -961,6 +1082,7 @@ export function GroupConversation({
                 <ChatDateSeparator current={m.created_at} previous={shown[index - 1]?.created_at} />
                 <div
                   id={`msg-${m.id}`}
+                  data-read-position={m.id}
                   className={`group flex scroll-mt-4 items-end gap-1.5 rounded-2xl transition-colors ${isMine ? "justify-end" : "justify-start"}`}
                 >
                   {!isMine && (
@@ -1151,6 +1273,7 @@ export function GroupConversation({
         </div>
       </details>
       <form
+        data-chat-composer
         ref={formRef}
         onSubmit={send}
         onDragOver={(e) => {
@@ -1428,8 +1551,8 @@ function GroupInfoDialog({
   const [picked, setPicked] = useState<string[]>([]);
   const isAdmin = group.created_by === me.id;
   const pending = useQuery({
-    queryKey: ["group-invites-pending", group.id],
-    enabled: open,
+    queryKey: ["group-invites-pending", group.id, me.id],
+    enabled: open && isAdmin,
     queryFn: () => getGroupPendingInvites(group.id),
   });
   const joinRequests = useQuery({
@@ -1644,7 +1767,7 @@ function GroupInfoDialog({
             })}
           </ul>
         </div>
-        {!!pending.data?.length && (
+        {isAdmin && !!pending.data?.length && (
           <div>
             <h3 className="mb-1 text-sm font-bold">招待中（返事待ち）</h3>
             <ul className="max-h-40 space-y-1 overflow-y-auto">
@@ -1663,16 +1786,14 @@ function GroupInfoDialog({
                     {inv.invitee_name}
                     <span className="ml-1 text-xs text-muted-foreground">招待中</span>
                   </span>
-                  {inv.inviter_id === me.id && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      aria-label={`${inv.invitee_name}さんの招待を取り消す`}
-                      onClick={() => cancelInvite(inv.invite_id)}
-                    >
-                      <X className="h-4 w-4" />
-                    </Button>
-                  )}
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`${inv.invitee_name}さんの招待を取り消す`}
+                    onClick={() => cancelInvite(inv.invite_id)}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -1709,18 +1830,20 @@ function GroupInfoDialog({
             </ul>
           </div>
         )}
-        <div>
-          <h3 className="mb-1 text-sm font-bold">フレンドを招待</h3>
-          <p className="mb-2 text-xs text-muted-foreground">
-            招待された人は、アプリを開いたときに「参加しますか？」と表示されます。
-          </p>
-          <FriendPicker friends={addable} picked={picked} setPicked={setPicked} />
-          {addable.length > 0 && (
-            <Button className="mt-2 w-full" disabled={!picked.length} onClick={add}>
-              {picked.length}人を招待
-            </Button>
-          )}
-        </div>
+        {isAdmin && (
+          <div>
+            <h3 className="mb-1 text-sm font-bold">フレンドを招待</h3>
+            <p className="mb-2 text-xs text-muted-foreground">
+              招待された人は、アプリを開いたときに「参加しますか？」と表示されます。
+            </p>
+            <FriendPicker friends={addable} picked={picked} setPicked={setPicked} />
+            {addable.length > 0 && (
+              <Button className="mt-2 w-full" disabled={!picked.length} onClick={add}>
+                {picked.length}人を招待
+              </Button>
+            )}
+          </div>
+        )}
         <Button variant="ghost" className="text-destructive" onClick={leave}>
           <LogOut className="h-4 w-4" />
           グループから退出

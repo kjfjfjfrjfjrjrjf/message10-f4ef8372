@@ -1,6 +1,7 @@
 import { buildPushHTTPRequest } from "@pushforge/builder";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { displayMentionText, mentionedUserIds } from "@/lib/group-mentions";
+import { isQuietHoursNow, type QuietHours } from "@/lib/quiet-hours";
 
 export type PushCategory = "messages" | "calls" | "friend_requests";
 export type PushPayload = { title: string; body: string; url: string; tag: string; badge?: number };
@@ -31,6 +32,20 @@ export async function sendPushToUser(opts: {
     .maybeSingle();
   if (settingsError) return 0;
   if (settings && settings[opts.category] === false) return 0;
+  if (
+    settings?.quiet_hours_enabled &&
+    isQuietHoursNow(
+      {
+        enabled: true,
+        start: settings.quiet_hours_start,
+        end: settings.quiet_hours_end,
+        days: settings.quiet_hours_days as number[],
+      } satisfies QuietHours,
+      new Date(),
+      settings.quiet_hours_timezone,
+    )
+  )
+    return 0;
   if (opts.fromUserId) {
     const { data: mute, error: muteError } = await supabaseAdmin
       .from("friend_mutes")
@@ -74,7 +89,9 @@ export async function sendPushToUser(opts: {
           subscription: { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
           message: {
             payload: {
-              ...opts.payload,
+              ...(opts.category === "messages" && settings?.hide_content
+                ? { ...opts.payload, title: "新しいメッセージ", body: "メッセージが届きました" }
+                : opts.payload),
               ...(badge ? { badge } : {}),
               silent: settings?.ringtone === false,
             },

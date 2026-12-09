@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_NOTIF,
   getFriends,
+  getGroups,
   getMutes,
   getNotifSettings,
   saveNotifSettings,
@@ -26,15 +27,18 @@ import { UserAvatar } from "@/components/UserAvatar";
 import {
   DEFAULT_QUIET_HOURS,
   getQuietHours,
+  isValidTimeZone,
   saveQuietHours,
   type QuietHours,
 } from "@/lib/quiet-hours";
+import { getChatSound, saveChatSound, type ChatSound } from "@/lib/sound";
 
 const ROWS: { key: keyof NotifSettings; label: string }[] = [
   { key: "messages", label: "新しいメッセージ" },
   { key: "calls", label: "通話・会議の着信" },
   { key: "ringtone", label: "着信音・通知音" },
   { key: "friend_requests", label: "フレンド申請" },
+  { key: "hide_content", label: "通知内容を隠す" },
 ];
 
 const PUSH_HELP: Record<PushState, string> = {
@@ -74,6 +78,8 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
   const open = true;
   const [push, setPush] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [, setSoundRevision] = useState(0);
+  const [timeZoneDraft, setTimeZoneDraft] = useState("");
   const [quiet, setQuiet] = useState<QuietHours>(() => getQuietHours(userId));
   const settings = useQuery({
     queryKey: ["notif-settings", userId],
@@ -85,6 +91,11 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
     queryFn: () => getFriends(userId),
     enabled: open,
   });
+  const groups = useQuery({
+    queryKey: ["groups", userId],
+    queryFn: () => getGroups(userId),
+    enabled: open,
+  });
 
   useEffect(() => {
     if (open)
@@ -94,6 +105,9 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
   }, [open]);
 
   useEffect(() => setQuiet(getQuietHours(userId)), [userId]);
+  useEffect(() => {
+    if (settings.data?.quiet_hours_timezone) setTimeZoneDraft(settings.data.quiet_hours_timezone);
+  }, [settings.data?.quiet_hours_timezone]);
 
   function updateQuiet(next: QuietHours) {
     setQuiet(next);
@@ -109,6 +123,20 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
       toast.error("保存できませんでした");
       qc.invalidateQueries({ queryKey: ["notif-settings"] });
     }
+  }
+  async function saveAccountQuiet(patch: Partial<NotifSettings>) {
+    const next = { ...(settings.data ?? DEFAULT_NOTIF), ...patch };
+    qc.setQueryData(["notif-settings", userId], next);
+    try {
+      await saveNotifSettings(userId, next);
+    } catch {
+      toast.error("アカウント通知設定を保存できませんでした");
+      qc.invalidateQueries({ queryKey: ["notif-settings", userId] });
+    }
+  }
+  function changeChatSound(conversationKey: string, sound: ChatSound) {
+    saveChatSound(userId, conversationKey, sound);
+    setSoundRevision((revision) => revision + 1);
   }
   async function togglePush(v: boolean) {
     setBusy(true);
@@ -150,9 +178,17 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         <h3 className="text-sm font-bold">通知の種類</h3>
         {ROWS.map((r) => (
           <label key={r.key} className="flex items-center justify-between gap-3">
-            <span>{r.label}</span>
+            <span>
+              {r.label}
+              {r.key === "hide_content" && (
+                <span className="block text-xs text-muted-foreground">
+                  個人・グループの通知本文と相手名を一般的な文言にします。
+                </span>
+              )}
+            </span>
             <Switch
-              checked={s[r.key]}
+              checked={Boolean(s[r.key])}
+              disabled={r.key === "hide_content" && s.advanced_settings_available === false}
               onCheckedChange={(v) => toggle(r.key, v)}
               aria-label={r.label}
             />
@@ -170,7 +206,7 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
           />
         </label>
         <p className="text-xs text-muted-foreground">
-          この端末の画面内通知と通知音を指定時間だけ停止します。
+          この端末だけの画面内通知と通知音を指定時間だけ停止します（従来の端末内設定）。
         </p>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-xs text-muted-foreground">
@@ -232,6 +268,98 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
           </button>
         )}
       </section>
+      <section className="space-y-3 rounded-2xl bg-muted p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="font-bold">アカウントのおやすみ時間</h3>
+          <Switch
+            checked={s.quiet_hours_enabled}
+            disabled={s.advanced_settings_available === false}
+            onCheckedChange={(enabled) => void saveAccountQuiet({ quiet_hours_enabled: enabled })}
+            aria-label="アカウントのおやすみ時間を有効にする"
+          />
+        </div>
+        <p className="text-xs text-muted-foreground">
+          プッシュ通知とアプリ内通知を停止します。曜日・時刻は指定したIANAタイムゾーンで判定します。
+        </p>
+        {s.advanced_settings_available === false && (
+          <p role="status" className="text-xs text-amber-700">
+            データベースの追加マイグレーション適用後に利用できます。端末内のおやすみ時間は引き続き利用できます。
+          </p>
+        )}
+        <div className="grid grid-cols-2 gap-2">
+          {(["quiet_hours_start", "quiet_hours_end"] as const).map((key) => (
+            <label key={key} className="text-xs text-muted-foreground">
+              {key === "quiet_hours_start" ? "開始" : "終了"}
+              <input
+                type="time"
+                value={s[key]}
+                disabled={!s.quiet_hours_enabled || s.advanced_settings_available === false}
+                onChange={(event) => void saveAccountQuiet({ [key]: event.target.value })}
+                className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-sm text-foreground"
+              />
+            </label>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [0, "日"],
+            [1, "月"],
+            [2, "火"],
+            [3, "水"],
+            [4, "木"],
+            [5, "金"],
+            [6, "土"],
+          ].map(([day, label]) => (
+            <label key={day} className="flex items-center gap-1 text-xs">
+              <input
+                type="checkbox"
+                checked={s.quiet_hours_days.includes(day as number)}
+                disabled={!s.quiet_hours_enabled || s.advanced_settings_available === false}
+                onChange={(event) => {
+                  const days = event.target.checked
+                    ? [...s.quiet_hours_days, day as number].sort()
+                    : s.quiet_hours_days.filter((current) => current !== day);
+                  void saveAccountQuiet({ quiet_hours_days: days });
+                }}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+        <label className="block text-xs text-muted-foreground">
+          IANAタイムゾーン
+          <input
+            type="text"
+            value={timeZoneDraft || s.quiet_hours_timezone}
+            disabled={s.advanced_settings_available === false}
+            onChange={(event) => setTimeZoneDraft(event.target.value)}
+            onBlur={() => {
+              if (!isValidTimeZone(timeZoneDraft)) {
+                toast.error("有効なIANAタイムゾーンを入力してください（例: Asia/Tokyo）");
+                setTimeZoneDraft(s.quiet_hours_timezone);
+              } else {
+                void saveAccountQuiet({ quiet_hours_timezone: timeZoneDraft });
+              }
+            }}
+            placeholder="Asia/Tokyo"
+            className="mt-1 w-full rounded-md border bg-background px-2 py-1 text-sm text-foreground"
+            aria-label="おやすみ時間のIANAタイムゾーン"
+          />
+        </label>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={s.advanced_settings_available === false}
+          onClick={() => {
+            const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            if (isValidTimeZone(timeZone))
+              void saveAccountQuiet({ quiet_hours_timezone: timeZone });
+          }}
+        >
+          この端末のタイムゾーンを使う
+        </Button>
+      </section>
       <section className="space-y-2">
         <h3 className="text-sm font-bold">フレンドごとの通知</h3>
         {friends.data?.length === 0 && (
@@ -246,11 +374,48 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
               className="h-8 w-8 text-sm"
             />
             <span className="mr-auto">{f.display_name}</span>
+            <select
+              value={getChatSound(userId, `friend:${f.id}`)}
+              onChange={(event) =>
+                changeChatSound(`friend:${f.id}`, event.target.value as ChatSound)
+              }
+              aria-label={`${f.display_name}さんの通知音`}
+              className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+            >
+              <option value="default">標準音</option>
+              <option value="bright">明るい音</option>
+              <option value="soft">控えめな音</option>
+              <option value="off">鳴らさない</option>
+            </select>
             <Switch
               checked={!muted.has(f.id)}
               onCheckedChange={(v) => toggleFriend(f.id, v)}
               aria-label={`${f.display_name}さんの通知`}
             />
+          </label>
+        ))}
+      </section>
+      <section className="space-y-2">
+        <h3 className="text-sm font-bold">グループごとの通知音</h3>
+        {groups.data?.length === 0 && (
+          <p className="text-sm text-muted-foreground">参加中のグループがありません</p>
+        )}
+        {groups.data?.map((group) => (
+          <label key={group.id} className="flex items-center justify-between gap-3">
+            <span className="mr-auto truncate">{group.name}</span>
+            <select
+              value={getChatSound(userId, `group:${group.id}`)}
+              onChange={(event) =>
+                changeChatSound(`group:${group.id}`, event.target.value as ChatSound)
+              }
+              aria-label={`${group.name}の通知音`}
+              className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+            >
+              <option value="default">標準音</option>
+              <option value="bright">明るい音</option>
+              <option value="soft">控えめな音</option>
+              <option value="off">鳴らさない</option>
+            </select>
           </label>
         ))}
       </section>

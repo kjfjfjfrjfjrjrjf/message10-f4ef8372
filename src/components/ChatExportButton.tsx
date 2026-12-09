@@ -93,8 +93,8 @@ export function ChatExportButton({
       type="button"
       size="icon"
       variant="ghost"
-      aria-label={`${conversationName}のトークをテキストで書き出す`}
-      title="トークをテキストで書き出す"
+      aria-label={`${conversationName}のトークをCSVで書き出す`}
+      title="トークをCSVで書き出す"
       disabled={busy}
       onClick={() => void downloadHistory()}
     >

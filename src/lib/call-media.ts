@@ -1,6 +1,6 @@
 export type CallMediaKind = "audio" | "video";
 
-/** Prefer HD capture for large call tiles; ideal constraints let weaker devices adapt. */
+/** Prefer HD capture for large call tiles; ideal constraints let devices use their best available quality. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
@@ -40,4 +40,74 @@ export async function requestCallMedia(
       cameraUnavailable: true,
     };
   }
+}
+
+export type CallNetworkStats = {
+  roundTripTimeMs: number | null;
+  packetLossPercent: number | null;
+  quality: "good" | "fair" | "weak" | "unknown";
+};
+
+/** Extract only metrics exposed by browser RTCStatsReport; missing stats remain unknown. */
+export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetworkStats {
+  let roundTripTimeMs: number | null = null;
+  let received = 0;
+  let lost = 0;
+  let hasInboundCounters = false;
+  let fallbackSent = 0;
+  let fallbackLost = 0;
+  let hasRemoteInboundCounters = false;
+
+  for (const report of reports) {
+    report.forEach((raw) => {
+      const stat = raw as RTCStats & Record<string, unknown>;
+      if (
+        stat.type === "candidate-pair" &&
+        (stat["selected"] === true ||
+          (stat["nominated"] === true && stat["state"] === "succeeded")) &&
+        typeof stat["currentRoundTripTime"] === "number"
+      ) {
+        const value = Math.round((stat["currentRoundTripTime"] as number) * 1000);
+        roundTripTimeMs = roundTripTimeMs === null ? value : Math.max(roundTripTimeMs, value);
+      }
+      if (stat.type === "inbound-rtp") {
+        if (typeof stat["packetsReceived"] === "number") {
+          received += stat["packetsReceived"] as number;
+          hasInboundCounters = true;
+        }
+        if (typeof stat["packetsLost"] === "number") {
+          lost += Math.max(0, stat["packetsLost"] as number);
+          hasInboundCounters = true;
+        }
+      } else if (stat.type === "remote-inbound-rtp") {
+        if (typeof stat["packetsSent"] === "number") {
+          fallbackSent += stat["packetsSent"] as number;
+          hasRemoteInboundCounters = true;
+        }
+        if (typeof stat["packetsLost"] === "number") {
+          fallbackLost += Math.max(0, stat["packetsLost"] as number);
+          hasRemoteInboundCounters = true;
+        }
+        if (roundTripTimeMs === null && typeof stat["roundTripTime"] === "number") {
+          roundTripTimeMs = Math.round((stat["roundTripTime"] as number) * 1000);
+        }
+      }
+    });
+  }
+
+  const packetTotal = hasInboundCounters ? received + lost : fallbackSent + fallbackLost;
+  const packetLossPercent =
+    packetTotal > 0
+      ? Math.round(((hasInboundCounters ? lost : fallbackLost) / packetTotal) * 1000) / 10
+      : null;
+  const quality =
+    roundTripTimeMs === null && packetLossPercent === null
+      ? "unknown"
+      : (roundTripTimeMs ?? 0) > 300 || (packetLossPercent ?? 0) >= 3
+        ? "weak"
+        : (roundTripTimeMs ?? 0) > 150 || (packetLossPercent ?? 0) >= 1
+          ? "fair"
+          : "good";
+
+  return { roundTripTimeMs, packetLossPercent, quality };
 }

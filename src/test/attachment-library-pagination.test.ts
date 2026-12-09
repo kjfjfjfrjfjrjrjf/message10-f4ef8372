@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isAfterMessageCursor, mergeNewestFirstPage } from "@/components/AttachmentLibrary";
+import {
+  attachmentConversationLabel,
+  filterAttachmentsByGroup,
+  isAfterMessageCursor,
+  mergeNewestFirstPage,
+} from "@/components/AttachmentLibrary";
 
 type Row = {
   id: string;
@@ -54,6 +59,29 @@ describe("attachment-library global pagination", () => {
     expect([...firstPage.rows, ...secondPage.rows].map((row) => row.id)).toEqual(
       [...friendRows, ...groupRows].map((row) => row.id),
     );
+  });
+
+  it("filters the current page to a selected group while preserving the all-conversations view", () => {
+    const items = [
+      { id: "friend-1", source: "friend" as const, conversationId: "friend-1" },
+      { id: "group-a-1", source: "group" as const, conversationId: "group-a" },
+      { id: "group-b-1", source: "group" as const, conversationId: "group-b" },
+      { id: "group-a-2", source: "group" as const, conversationId: "group-a" },
+    ];
+
+    expect(filterAttachmentsByGroup(items, null)).toEqual(items);
+    expect(filterAttachmentsByGroup(items, "group-a").map((item) => item.id)).toEqual([
+      "group-a-1",
+      "group-a-2",
+    ]);
+    expect(filterAttachmentsByGroup(items, "missing-group")).toEqual([]);
+  });
+
+  it("labels individual and group conversations with their types and names", () => {
+    expect(attachmentConversationLabel("friend", "花子さんとの会話")).toBe(
+      "個人・花子さんとの会話",
+    );
+    expect(attachmentConversationLabel("group", "開発チーム")).toBe("グループ・開発チーム");
   });
 
   it("applies the same global boundary to shared-link messages", () => {

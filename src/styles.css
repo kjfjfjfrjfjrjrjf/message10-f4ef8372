@@ -184,3 +184,11 @@
 @utility shadow-soft {
   box-shadow: var(--shadow-soft);
 }
+
+html[data-easy-mode="true"] {
+  font-size: 112.5%;
+}
+
+html[data-easy-mode="true"] body {
+  line-height: 1.55;
+}

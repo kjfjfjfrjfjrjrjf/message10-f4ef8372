@@ -670,8 +670,14 @@ export type Database = {
         Row: {
           calls: boolean;
           friend_requests: boolean;
+          hide_content: boolean;
           messages: boolean;
           ringtone: boolean;
+          quiet_hours_days: number[];
+          quiet_hours_enabled: boolean;
+          quiet_hours_end: string;
+          quiet_hours_start: string;
+          quiet_hours_timezone: string;
           updated_at: string;
           user_id: string;
         };
@@ -679,16 +685,28 @@ export type Database = {
         Insert: {
           calls?: boolean;
           friend_requests?: boolean;
+          hide_content?: boolean;
           messages?: boolean;
           ringtone?: boolean;
+          quiet_hours_days?: number[];
+          quiet_hours_enabled?: boolean;
+          quiet_hours_end?: string;
+          quiet_hours_start?: string;
+          quiet_hours_timezone?: string;
           updated_at?: string;
           user_id: string;
         };
         Update: {
           calls?: boolean;
           friend_requests?: boolean;
+          hide_content?: boolean;
           messages?: boolean;
           ringtone?: boolean;
+          quiet_hours_days?: number[];
+          quiet_hours_enabled?: boolean;
+          quiet_hours_end?: string;
+          quiet_hours_start?: string;
+          quiet_hours_timezone?: string;
           updated_at?: string;
           user_id?: string;
         };

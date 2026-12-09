@@ -21,7 +21,7 @@ function message(overrides: Partial<ChatExportMessage> = {}): ChatExportMessage 
 }
 
 describe("exportChatHistory", () => {
-  it("formats time, participant, body, and attachment filename as plain text", () => {
+  it("formats timestamps, participants, body, and attachment filename as CSV", () => {
     const result = exportChatHistory(
       [
         message({
@@ -34,17 +34,26 @@ describe("exportChatHistory", () => {
     );
 
     expect(result).toBe(
-      "[2026-12-07 03:04:05 UTC] アリス: こんにちは\n  次の行\n  添付ファイル: 旅行写真.jpg\n",
+      '日時,送信者,本文,添付ファイル\r\n2026-12-07 03:04:05 UTC,アリス,"こんにちは\n次の行",旅行写真.jpg\r\n',
     );
     expect(result).not.toContain("private-storage");
     expect(result).not.toContain("image/jpeg");
   });
 
+  it("quotes commas, line breaks, and quotes using CSV escaping", () => {
+    const result = exportChatHistory([message({ body: '前,中\n「引用」"終わり' })], participantMap);
+
+    expect(result).toContain('"前,中\n「引用」""終わり"');
+    expect(result.split("\r\n")).toHaveLength(3);
+  });
+
   it("accepts a record of names and does not reveal an unknown sender ID", () => {
     const result = exportChatHistory([message()], { alice: " アリス\nさん " });
-    expect(result).toContain("] アリス さん: こんにちは");
+    expect(result).toContain("アリス さん,こんにちは,");
     expect(result).not.toContain("unknown-id");
-    expect(exportChatHistory([message({ sender_id: "unknown-id" })], {})).toContain("] メンバー:");
+    expect(exportChatHistory([message({ sender_id: "unknown-id" })], {})).toContain(
+      ",メンバー,こんにちは,",
+    );
   });
 
   it("suppresses note/system payloads and exports album details without internal IDs", () => {
@@ -72,8 +81,7 @@ describe("exportChatHistory", () => {
       participantMap,
     );
 
-    expect(result).toContain("アリス: アルバム：旅行\n  海辺の写真");
-    expect(result).toContain("添付ファイル: beach.png");
+    expect(result).toContain('アリス,"アルバム：旅行\n海辺の写真",beach.png');
     expect(result).not.toContain("noteId");
     expect(result).not.toContain("secret note");
     expect(result).not.toContain("albumId");
@@ -91,8 +99,8 @@ describe("exportChatHistory", () => {
       ],
       participantMap,
     );
-    expect(result).toContain("位置情報を共有しました");
-    expect(result).toContain("スタンプ機能は終了しました");
+    expect(result).toContain("アリス,位置情報を共有しました,");
+    expect(result).toContain("アリス,スタンプ機能は終了しました,");
     expect(result).not.toContain("35.681236");
     expect(result).not.toContain("139.767125");
   });
@@ -120,7 +128,8 @@ describe("exportChatHistory", () => {
     expect(result).not.toContain("消された秘密");
     expect(result).not.toContain("取り消された本文");
     expect(result).not.toContain("secret");
-    expect(result).not.toContain("添付ファイル");
+    expect(result).not.toContain("private");
+    expect(result).toContain(",メッセージは削除されました,\r\n");
   });
 
   it("neutralizes control characters, bidirectional overrides, and lone surrogates", () => {
@@ -128,7 +137,7 @@ describe("exportChatHistory", () => {
       [message({ body: "行1\r\n\u001B[31m赤\u202Etxt\u202C\u0000\uD800" })],
       { alice: "アリス\u202E\n別人" },
     );
-    expect(result).toContain("アリス 別人: 行1\n  [31m赤txt\uFFFD");
+    expect(result).toContain('アリス 別人,"行1\n[31m赤txt\uFFFD"');
     expect(result).not.toContain("\u001B");
     expect(result).not.toContain("\u202E");
     expect(result).not.toContain("\u0000");
@@ -138,37 +147,49 @@ describe("exportChatHistory", () => {
   it("uses an explicit fallback for invalid timestamps and leaves the input untouched", () => {
     const rows = [message({ created_at: "not a date" })];
     const before = structuredClone(rows);
-    expect(exportChatHistory(rows, participantMap)).toContain("[日時不明]");
+    expect(exportChatHistory(rows, participantMap)).toContain("日時不明,アリス,こんにちは,");
     expect(rows).toEqual(before);
   });
 });
 
 describe("sanitizeChatExportFilename", () => {
+  const date = new Date("2026-12-09T12:00:00Z");
+
   it("removes path traversal, forbidden characters, controls, and extra extensions", () => {
-    const result = sanitizeChatExportFilename("../private\\chat:name?.csv\n");
-    expect(result).toMatch(/\.txt$/);
+    const result = sanitizeChatExportFilename("../private\\chat:name?.csv\n", date);
+    expect(result).toMatch(/-2026-12-09\.csv$/);
     expect(result).not.toMatch(/[\\/:?*\r\n]/);
     expect(result).not.toContain("..");
+    expect(result).toContain("private_chat_name_");
   });
 
   it("provides safe fallback names and protects Windows device names", () => {
-    expect(sanitizeChatExportFilename("... ")).toBe("chat-history.txt");
-    expect(sanitizeChatExportFilename("CON.txt")).toBe("_CON.txt");
-    expect(sanitizeChatExportFilename("report.TXT")).toBe("report.txt");
+    expect(sanitizeChatExportFilename("... ", date)).toBe("chat-history-2026-12-09.csv");
+    expect(sanitizeChatExportFilename("CON.csv", date)).toBe("_CON-2026-12-09.csv");
+    expect(sanitizeChatExportFilename("report.CSV", date)).toBe("report-2026-12-09.csv");
   });
 
   it("limits long names without splitting Unicode code points", () => {
-    const result = sanitizeChatExportFilename(`${"😀".repeat(150)}.txt`);
-    expect(Array.from(result.slice(0, -4))).toHaveLength(120);
-    expect(result.endsWith(".txt")).toBe(true);
+    const result = sanitizeChatExportFilename(`${"😀".repeat(150)}.csv`, date);
+    expect(Array.from(result.slice(0, result.lastIndexOf("-2026-12-09.csv")))).toHaveLength(120);
+    expect(result.endsWith("-2026-12-09.csv")).toBe(true);
   });
 });
 
 describe("createChatExportBlob", () => {
-  it("creates a browser-saveable UTF-8 plain-text Blob", async () => {
+  it("creates a browser-saveable UTF-8 CSV Blob with a BOM", async () => {
     const blob = createChatExportBlob([message()], participantMap);
-    expect(blob.type).toBe("text/plain;charset=utf-8");
-    const text = exportChatHistory([message()], participantMap);
-    expect(blob.size).toBe(new TextEncoder().encode(text).length);
+    expect(blob.type).toBe("text/csv;charset=utf-8");
+    const bytes = await new Promise<Uint8Array>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(blob);
+    });
+    expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    expect(new TextDecoder().decode(bytes.slice(3))).toBe(
+      exportChatHistory([message()], participantMap),
+    );
+    expect(blob.size).toBe(bytes.length);
   });
 });

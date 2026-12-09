@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { getCallMediaConstraints, requestCallMedia } from "@/lib/call-media";
+import {
+  getCallMediaConstraints,
+  requestCallMedia,
+  summarizeCallNetworkStats,
+} from "@/lib/call-media";
+
+const report = (stats: Record<string, unknown>[]): RTCStatsReport =>
+  new Map(stats.map((stat, index) => [String(index), stat])) as unknown as RTCStatsReport;
 
 describe("getCallMediaConstraints", () => {
-  it("prefers HD video capture for large call tiles", () => {
+  it("prefers 1080p video capture for large call tiles", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
       video: {
@@ -38,5 +45,42 @@ describe("getCallMediaConstraints", () => {
 
     await expect(requestCallMedia("audio", getUserMedia)).rejects.toThrow("microphone unavailable");
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("summarizeCallNetworkStats", () => {
+  it("reports RTT and packet loss from available WebRTC stats", () => {
+    expect(
+      summarizeCallNetworkStats([
+        report([
+          {
+            type: "candidate-pair",
+            selected: true,
+            currentRoundTripTime: 0.42,
+          },
+          { type: "inbound-rtp", packetsReceived: 970, packetsLost: 30 },
+        ]),
+      ]),
+    ).toEqual({ roundTripTimeMs: 420, packetLossPercent: 3, quality: "weak" });
+  });
+
+  it("uses remote inbound counters when inbound packet counters are unavailable", () => {
+    expect(
+      summarizeCallNetworkStats([
+        report([
+          { type: "remote-inbound-rtp", packetsSent: 99, packetsLost: 1, roundTripTime: 0.2 },
+        ]),
+      ]),
+    ).toEqual({ roundTripTimeMs: 200, packetLossPercent: 1, quality: "fair" });
+  });
+
+  it("keeps unavailable metrics unknown rather than inventing values", () => {
+    expect(summarizeCallNetworkStats([report([{ type: "codec", mimeType: "video/VP8" }])])).toEqual(
+      {
+        roundTripTimeMs: null,
+        packetLossPercent: null,
+        quality: "unknown",
+      },
+    );
   });
 });

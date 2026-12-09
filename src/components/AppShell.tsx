@@ -17,6 +17,7 @@ import {
   chatState,
   PENDING_CODE_KEY,
   DEFAULT_NOTIF,
+  type NotifSettings,
 } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
 import { setOnline, watchOnline } from "@/lib/presence";
@@ -27,8 +28,9 @@ import { UpdateNotice } from "@/components/UpdateNotice";
 import { AppUpdateWatcher } from "@/components/AppUpdateWatcher";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { AuthSessionMonitor } from "@/components/AuthSessionMonitor";
-import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
-import { addNotificationHistory } from "@/lib/notification-history";
+import { FirstRunGuide } from "@/components/FirstRunGuide";
+import { chime, playChatSound, unlockAudioOnFirstGesture } from "@/lib/sound";
+import { addNotificationHistory, clearNotificationHistory } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import {
@@ -42,6 +44,7 @@ import {
   subscribeToDeviceUnread,
   type DeviceUnreadConversation,
 } from "@/lib/device-unread";
+import { useUiPreferences } from "@/lib/ui-preferences";
 
 function ring(): () => void {
   try {
@@ -79,6 +82,22 @@ function ring(): () => void {
 /** While the app stays open in front, the last-online time is refreshed this often. */
 const LAST_SEEN_BEAT_MS = 5 * 60 * 1000;
 
+function isNotificationQuiet(userId: string, settings: NotifSettings) {
+  return (
+    isQuietHoursNow(getQuietHours(userId)) ||
+    isQuietHoursNow(
+      {
+        enabled: settings.quiet_hours_enabled,
+        start: settings.quiet_hours_start,
+        end: settings.quiet_hours_end,
+        days: settings.quiet_hours_days,
+      },
+      new Date(),
+      settings.quiet_hours_timezone,
+    )
+  );
+}
+
 export function clearPendingFriendCodeAfterSuccess(
   code: string,
   failed: boolean,
@@ -93,6 +112,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { userId } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { language, easyMode } = useUiPreferences();
+  const english = language === "en";
   const [chatFocusActive, setChatFocusActiveState] = useState(false);
   const [chatConversationActive, setChatConversationActiveState] = useState(false);
   useEffect(() => {
@@ -107,6 +128,58 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener(CHAT_CONVERSATION_EVENT, sync);
     return () => window.removeEventListener(CHAT_CONVERSATION_EVENT, sync);
   }, []);
+  useEffect(() => {
+    document.documentElement.lang = language;
+    if (easyMode) document.documentElement.dataset["easyMode"] = "true";
+    else delete document.documentElement.dataset["easyMode"];
+  }, [language, easyMode]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const editable = !!target?.closest("input, textarea, select, [contenteditable='true']");
+      const inDialog = !!target?.closest("[role='dialog']");
+      const destinations: Record<
+        string,
+        "/friends" | "/chats" | "/online" | "/attachments" | "/settings"
+      > = {
+        "1": "/friends",
+        "2": "/chats",
+        "3": "/online",
+        "4": "/attachments",
+        "5": "/settings",
+      };
+      if (event.altKey && !event.ctrlKey && !event.metaKey && !editable && !inDialog) {
+        const destination = destinations[event.key];
+        if (destination) {
+          event.preventDefault();
+          void navigate({ to: destination });
+          return;
+        }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "f") {
+        const search = document.querySelector<HTMLButtonElement>(
+          'button[aria-label="トーク内を検索"]',
+        );
+        if (search) {
+          event.preventDefault();
+          search.click();
+          return;
+        }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+        const form =
+          target?.closest<HTMLFormElement>("form[data-chat-composer]") ??
+          document.querySelector<HTMLFormElement>("form[data-chat-composer]");
+        if (form) {
+          event.preventDefault();
+          form.requestSubmit();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
   const settingsQuery = useQuery({
     queryKey: ["notif-settings", userId],
     queryFn: () => getNotifSettings(userId),
@@ -149,6 +222,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   prefs.current = notificationPrefs;
 
   useEffect(() => {
+    if (!settingsQuery.isSuccess) return;
+    const marker = `soratalk:notification-history-private:${encodeURIComponent(userId)}`;
+    try {
+      if (settingsQuery.data.hide_content) {
+        if (localStorage.getItem(marker) !== "1") clearNotificationHistory(userId);
+        localStorage.setItem(marker, "1");
+      } else localStorage.removeItem(marker);
+    } catch {
+      // Notification history is still written with generic text for every new message.
+    }
+  }, [settingsQuery.data?.hide_content, settingsQuery.isSuccess, userId]);
+
+  useEffect(() => {
     unlockAudioOnFirstGesture();
     const code = localStorage.getItem(PENDING_CODE_KEY);
     if (code) {
@@ -179,6 +265,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       .on(
         "postgres_changes",
         {
+          event: "*",
+          schema: "public",
+          table: "notification_settings",
+          filter: `user_id=eq.${userId}`,
+        },
+        () => refresh.invalidate(["notif-settings", userId]),
+      )
+      .on(
+        "postgres_changes",
+        {
           event: "INSERT",
           schema: "public",
           table: "call_invites",
@@ -200,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             !settingsReady ||
             !mutesReady ||
             !st.calls ||
-            isQuietHoursNow(getQuietHours(userId)) ||
+            isNotificationQuiet(userId, st) ||
             muted.has(call.host_id)
           )
             return;
@@ -285,7 +381,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           r.receiver_id === userId &&
           prefs.current.settingsReady &&
           prefs.current.s.friend_requests &&
-          !isQuietHoursNow(getQuietHours(userId))
+          !isNotificationQuiet(userId, prefs.current.s)
         ) {
           if (prefs.current.s.ringtone) chime();
           addNotificationHistory(userId, {
@@ -317,7 +413,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             !settingsReady ||
             !mutesReady ||
             !st.messages ||
-            isQuietHoursNow(getQuietHours(userId)) ||
+            isNotificationQuiet(userId, st) ||
             muted.has(m.sender_id) ||
             chatState.openFriendId === m.sender_id
           )
@@ -336,20 +432,24 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
+          const hidden = st.hide_content;
           addNotificationHistory(userId, {
             id: `message:${m.id}`,
             kind: "message",
-            title: who?.display_name ?? "フレンド",
-            body: preview,
+            title: hidden ? "新しいメッセージ" : (who?.display_name ?? "フレンド"),
+            body: hidden ? "メッセージが届きました" : preview,
             url: `/chats?with=${m.sender_id}`,
           });
-          if (st.ringtone) chime();
-          toast(`${who?.display_name ?? "フレンド"}: ${preview}`, {
-            action: {
-              label: "開く",
-              onClick: () => navigate({ to: "/chats", search: { with: m.sender_id } }),
+          if (st.ringtone) playChatSound(userId, `friend:${m.sender_id}`);
+          toast(
+            hidden ? "メッセージが届きました" : `${who?.display_name ?? "フレンド"}: ${preview}`,
+            {
+              action: {
+                label: "開く",
+                onClick: () => navigate({ to: "/chats", search: { with: m.sender_id } }),
+              },
             },
-          });
+          );
         },
       )
       .on(
@@ -376,7 +476,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           refresh.invalidate(["group-unread"]);
           if (
             !st.messages ||
-            isQuietHoursNow(getQuietHours(userId)) ||
+            isNotificationQuiet(userId, st) ||
             g?.muted ||
             muted.has(m.sender_id) ||
             chatState.openGroupId === m.group_id
@@ -396,20 +496,28 @@ export function AppShell({ children }: { children: ReactNode }) {
               : m.file_type?.startsWith("video/")
                 ? "動画"
                 : "ファイル";
+          const hidden = st.hide_content;
           addNotificationHistory(userId, {
             id: `group-message:${m.id}`,
             kind: "group_message",
-            title: `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}`,
-            body: preview,
+            title: hidden
+              ? "新しいメッセージ"
+              : `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}`,
+            body: hidden ? "メッセージが届きました" : preview,
             url: `/chats?group=${m.group_id}`,
           });
-          if (st.ringtone) chime();
-          toast(`${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}: ${preview}`, {
-            action: {
-              label: "開く",
-              onClick: () => navigate({ to: "/chats", search: { group: m.group_id } }),
+          if (st.ringtone) playChatSound(userId, `group:${m.group_id}`);
+          toast(
+            hidden
+              ? "メッセージが届きました"
+              : `${g?.name ?? "グループ"}｜${who?.display_name ?? "メンバー"}: ${preview}`,
+            {
+              action: {
+                label: "開く",
+                onClick: () => navigate({ to: "/chats", search: { group: m.group_id } }),
+              },
             },
-          });
+          );
         },
       )
       .on(
@@ -642,6 +750,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     >
       <AppUpdateWatcher />
       <AuthSessionMonitor />
+      <FirstRunGuide userId={userId} />
       <header
         className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
@@ -665,7 +774,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <nav
-        aria-label="メインメニュー"
+        aria-label={english ? "Main menu" : "メインメニュー"}
         className={`z-20 shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-xl">
@@ -674,26 +783,26 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Users className="h-6 w-6" />
               {dot(pending, `未対応の申請 ${pending}件`)}
             </span>
-            友だち
+            {english ? "Friends" : "友だち"}
           </Link>
           <Link to="/chats" search={{}} className={tab} activeProps={active}>
             <span className="relative">
               <MessageCircle className="h-6 w-6" />
               {dot(unreadTotal, `未読 ${unreadTotal}件`)}
             </span>
-            トーク
+            {english ? "Chats" : "トーク"}
           </Link>
           <Link to="/online" className={tab} activeProps={active}>
             <Radio className="h-6 w-6" />
-            オンライン
+            {english ? "Online" : "オンライン"}
           </Link>
           <Link to="/attachments" className={tab} activeProps={active}>
             <Paperclip className="h-6 w-6" />
-            添付
+            {english ? "Files" : "添付"}
           </Link>
           <Link to="/settings" className={tab} activeProps={active}>
             <Settings className="h-6 w-6" />
-            設定
+            {english ? "Settings" : "設定"}
           </Link>
         </div>
       </nav>

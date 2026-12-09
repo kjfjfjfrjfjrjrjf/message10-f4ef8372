@@ -156,6 +156,46 @@ describe("push preference read failures", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("sends generic message text when the recipient hides notification content", async () => {
+    queryResults["notification_settings"] = {
+      data: { hide_content: true, ringtone: true, messages: true },
+      error: null,
+    };
+    await push.sendPushToUser({
+      ...options,
+      category: "messages",
+      payload: {
+        title: "特定の友人・グループ名",
+        body: "秘密のメッセージ本文",
+        url: "/chats?with=private-user",
+        tag: "chat-private-user",
+      },
+    });
+
+    const payload = mocks.buildPushHTTPRequest.mock.calls[0]?.[0]?.message?.payload;
+    expect(payload).toMatchObject({ title: "新しいメッセージ", body: "メッセージが届きました" });
+    expect(JSON.stringify(payload)).not.toContain("秘密のメッセージ本文");
+    expect(JSON.stringify(payload)).not.toContain("特定の友人・グループ名");
+  });
+
+  it("suppresses push messages for an enabled all-day account quiet interval", async () => {
+    queryResults["notification_settings"] = {
+      data: {
+        quiet_hours_enabled: true,
+        quiet_hours_start: "00:00",
+        quiet_hours_end: "00:00",
+        quiet_hours_days: [0, 1, 2, 3, 4, 5, 6],
+        quiet_hours_timezone: "Asia/Tokyo",
+      },
+      error: null,
+    };
+
+    expect(await push.sendPushToUser({ ...options, category: "messages" })).toBe(0);
+    expect(mocks.from.mock.calls.map(([table]) => table)).toEqual(["notification_settings"]);
+    expect(mocks.buildPushHTTPRequest).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("preserves event keys written by the old global-dedupe implementation", async () => {
     insertedKeys.add(options.dedupeKey);
 

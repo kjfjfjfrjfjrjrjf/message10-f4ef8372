@@ -23,6 +23,7 @@ const UNKNOWN_SENDER = "メンバー";
 const BIDI_AND_FORMAT_CONTROLS = /[\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
+const CSV_HEADER = ["日時", "送信者", "本文", "添付ファイル"];
 
 /** Replace unpaired UTF-16 surrogates so the resulting text is valid Unicode/UTF-8. */
 function makeWellFormed(value: string): string {
@@ -89,15 +90,20 @@ function isDeletedOrRevoked(message: ChatExportMessage): boolean {
   );
 }
 
+/** Escape one field according to RFC 4180 CSV quoting rules. */
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
 /**
- * Render a transcript without database/storage identifiers or private event payloads.
+ * Render a CSV transcript without database/storage identifiers or private event payloads.
  * Messages must already be in the desired chronological order; the input is not mutated.
  */
 export function exportChatHistory(
   messages: readonly ChatExportMessage[],
   participants: ChatExportParticipants,
 ): string {
-  const rows: string[] = [];
+  const rows: string[][] = [CSV_HEADER];
 
   for (const message of messages) {
     const rawBody = typeof message.body === "string" ? message.body : "";
@@ -129,21 +135,24 @@ export function exportChatHistory(
       body = cleanText(rawBody).trim();
     }
 
-    const lines = [
-      `[${timestamp(message.created_at)}] ${participantName(message.sender_id, participants)}: ${body.replace(/\n/g, "\n  ")}`,
-    ];
-    if (
+    // Keep the established attachment behavior: export only the display filename when
+    // an image path exists, never a private storage path or a generated storage URL.
+    const attachment =
       !deleted &&
       message.image_path &&
       typeof message.file_name === "string" &&
       message.file_name.trim()
-    ) {
-      lines.push(`  添付ファイル: ${cleanAttachmentFilename(message.file_name)}`);
-    }
-    rows.push(lines.join("\n"));
+        ? cleanAttachmentFilename(message.file_name)
+        : "";
+    rows.push([
+      timestamp(message.created_at),
+      participantName(message.sender_id, participants),
+      body,
+      attachment,
+    ]);
   }
 
-  return rows.length ? `${rows.join("\n\n")}\n` : "";
+  return `${rows.map((row) => row.map(csvField).join(",")).join("\r\n")}\r\n`;
 }
 
 function cleanAttachmentFilename(value: string): string {
@@ -153,8 +162,8 @@ function cleanAttachmentFilename(value: string): string {
     .trim();
 }
 
-/** Return a filesystem-safe .txt download name, stripping paths and control characters. */
-export function sanitizeChatExportFilename(value: string): string {
+/** Return a filesystem-safe .csv download name with an ISO calendar date. */
+export function sanitizeChatExportFilename(value: string, date: Date = new Date()): string {
   const normalized = cleanText(typeof value === "string" ? value : "")
     .replace(/[<>:"/\\|?*]/g, "_")
     .replace(/[\r\n\t]+/g, " ")
@@ -162,21 +171,28 @@ export function sanitizeChatExportFilename(value: string): string {
     .replace(/^\.+/, "")
     .replace(/[. ]+$/, "");
   let stem = normalized
-    .replace(/\.txt$/i, "")
+    .replace(/\.(?:csv|txt)$/i, "")
     .trim()
     .replace(/[. ]+$/, "");
   stem = Array.from(stem).slice(0, 120).join("");
   if (!stem || stem === "." || stem === "..") stem = "chat-history";
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem)) stem = `_${stem}`;
-  return `${stem}.txt`;
+
+  const validDate = Number.isFinite(date.getTime()) ? date : new Date();
+  const datePart = [
+    String(validDate.getFullYear()).padStart(4, "0"),
+    String(validDate.getMonth() + 1).padStart(2, "0"),
+    String(validDate.getDate()).padStart(2, "0"),
+  ].join("-");
+  return `${stem}-${datePart}.csv`;
 }
 
-/** A text/plain UTF-8 Blob suitable for an application-provided browser download link. */
+/** A UTF-8 CSV Blob with BOM for spreadsheet applications. */
 export function createChatExportBlob(
   messages: readonly ChatExportMessage[],
   participants: ChatExportParticipants,
 ): Blob {
-  return new Blob([exportChatHistory(messages, participants)], {
-    type: "text/plain;charset=utf-8",
+  return new Blob(["\uFEFF", exportChatHistory(messages, participants)], {
+    type: "text/csv;charset=utf-8",
   });
 }
