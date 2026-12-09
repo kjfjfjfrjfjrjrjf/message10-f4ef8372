@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const realtime = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn() }));
+const realtime = vi.hoisted(() => ({ channel: vi.fn(), removeChannel: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: realtime }));
 
-import { READ_PULSE_MS, startReadPulse, type ReadPulse } from "@/lib/read-receipts";
+import {
+  markReadAndTouchLastSeen,
+  READ_PULSE_MS,
+  startReadPulse,
+  type ReadPulse,
+} from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { QueryClient } from "@tanstack/react-query";
 
@@ -60,6 +65,38 @@ afterEach(() => {
 });
 
 describe("event-driven durable read receipts", () => {
+  it.each([
+    ["friend", "mark_read", { friend: "friend-id" }],
+    ["group", "mark_group_read", { g: "group-id" }],
+  ] as const)("touches last activity after a successful %s read", async (kind, readRpc, args) => {
+    realtime.rpc.mockResolvedValue({ error: null });
+
+    await markReadAndTouchLastSeen(kind, kind === "friend" ? "friend-id" : "group-id");
+
+    expect(realtime.rpc.mock.calls).toEqual([[readRpc, args], ["touch_last_seen"]]);
+  });
+
+  it("does not touch activity when marking read fails", async () => {
+    const readError = new Error("read failed");
+    realtime.rpc.mockResolvedValue({ error: readError });
+
+    await expect(markReadAndTouchLastSeen("friend", "friend-id")).rejects.toBe(readError);
+
+    expect(realtime.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries the activity update when touch_last_seen fails", async () => {
+    const activityError = new Error("activity update failed");
+    realtime.rpc
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: activityError });
+
+    await expect(markReadAndTouchLastSeen("group", "group-id")).rejects.toBe(activityError);
+
+    expect(realtime.rpc).toHaveBeenNthCalledWith(1, "mark_group_read", { g: "group-id" });
+    expect(realtime.rpc).toHaveBeenNthCalledWith(2, "touch_last_seen");
+  });
+
   it("performs only the initial DB sync during 60 idle seconds, with at most one heartbeat/second", async () => {
     const { markRead } = start();
     status("SUBSCRIBED");

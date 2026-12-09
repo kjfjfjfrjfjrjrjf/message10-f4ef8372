@@ -23,6 +23,23 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.41",
+    date: "2026-12-09",
+    title: "既読後に最終ログインが更新されない問題を修正しました",
+    items: [
+      "個別・グループ会話を開いて既読にしたとき、既読状態に変化がなくても最終活動時刻を更新します。",
+      "既存の最終活動時刻RPCの書き込み抑制を利用し、DBマイグレーションは追加していません。",
+    ],
+    details: [
+      {
+        text: "既読RPCが新しい既読行を変更した場合に限って活動時刻を更新するため、すでに既読の会話を開き直すと最終ログインが更新されないことがありました。個別・グループ双方で既読成功後に既存のtouch_last_seenを呼び、再試行可能なエラー処理を行います。",
+        category: "不具合修正",
+        usage: "個別またはグループの会話を開いてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.39",
     date: "2026-12-09",
     title: "サイトを閉じたときの通知登録を修正しました",

@@ -29,7 +29,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { MESSAGE_WINDOW } from "@/lib/chat-media";
-import { startReadPulse } from "@/lib/read-receipts";
+import { markReadAndTouchLastSeen, startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { readTime } from "@/lib/chat-date";
 import { isRetiredStickerMessage } from "@/lib/chat-events";
@@ -400,11 +400,7 @@ export function MessageThread({
       channelName: `read-thread-${kind}-${targetId}`,
       event: "read-pulse",
       markRead: async () => {
-        const { error } =
-          kind === "friend"
-            ? await supabase.rpc("mark_read", { friend: targetId })
-            : await supabase.rpc("mark_group_read", { g: targetId });
-        if (error) throw error;
+        await markReadAndTouchLastSeen(kind, targetId);
         refresh.invalidate(["friends", "last-sign-in"]);
         if (kind === "group") refresh.invalidate(["groups"]);
         refresh.invalidate([kind === "friend" ? "unread" : "group-unread"]);

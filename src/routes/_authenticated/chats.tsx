@@ -82,7 +82,7 @@ import {
   subscribeToDeviceUnread,
   type DeviceUnreadConversation,
 } from "@/lib/device-unread";
-import { startReadPulse } from "@/lib/read-receipts";
+import { markReadAndTouchLastSeen, startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
@@ -706,8 +706,7 @@ function Conversation({
     chatState.openFriendId = friend.id;
     const refresh = createQueryRefresh(qc);
     const markRead = async () => {
-      const { error } = await supabase.rpc("mark_read", { friend: friend.id });
-      if (error) throw error;
+      await markReadAndTouchLastSeen("friend", friend.id);
       refresh.invalidate(["unread"]);
       refresh.invalidate(["friends", "last-sign-in"]);
     };

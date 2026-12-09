@@ -8,6 +8,24 @@ const READ_CHANGE_PULSE_MS = 100;
 const MAX_SEEN_MESSAGES = 2048;
 const MAX_PEERS = 128;
 
+/** Update activity even when the read RPC finds no new receipt rows to change. */
+export async function markReadAndTouchLastSeen(
+  kind: "friend" | "group",
+  targetId: string,
+): Promise<void> {
+  const { error: readError } =
+    kind === "friend"
+      ? await supabase.rpc("mark_read", { friend: targetId })
+      : await supabase.rpc("mark_group_read", { g: targetId });
+  if (readError) throw readError;
+
+  // The SQL read functions only update user_activity when a receipt row changes.
+  // touch_last_seen applies its existing write throttle, so reopening an already-read
+  // conversation still refreshes activity without adding a migration or a DB write burst.
+  const { error: activityError } = await supabase.rpc("touch_last_seen");
+  if (activityError) throw activityError;
+}
+
 type ReadPulseOptions = {
   channelName: string;
   event: string;

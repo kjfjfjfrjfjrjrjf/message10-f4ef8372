@@ -86,7 +86,7 @@ import { ChatDateSeparator } from "@/components/ChatDateSeparator";
 import { PinButton, ReactionChips, ReactionPicker } from "@/components/ChatExtras";
 import { useReactions } from "@/lib/chat-extras";
 import { markDeviceUnread } from "@/lib/device-unread";
-import { startReadPulse } from "@/lib/read-receipts";
+import { markReadAndTouchLastSeen, startReadPulse } from "@/lib/read-receipts";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
@@ -451,8 +451,7 @@ export function GroupConversation({
     chatState.openGroupId = group.id;
     const refresh = createQueryRefresh(qc);
     const markRead = async () => {
-      const { error } = await supabase.rpc("mark_group_read", { g: group.id });
-      if (error) throw error;
+      await markReadAndTouchLastSeen("group", group.id);
       // Unread counts reuse this cache, including the DB-owned last_read_at.
       refresh.invalidate(["groups"]);
       refresh.invalidate(["group-unread"]);
