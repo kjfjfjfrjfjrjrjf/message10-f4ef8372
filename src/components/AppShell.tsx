@@ -18,7 +18,6 @@ import {
   PENDING_CODE_KEY,
   DEFAULT_NOTIF,
 } from "@/lib/data";
-import { refreshPushSubscription } from "@/lib/push-client";
 import { notifyEvent } from "@/lib/notify.functions";
 import { setOnline, watchOnline } from "@/lib/presence";
 import { setUnreadBadge } from "@/lib/app-badge";
@@ -150,7 +149,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   prefs.current = notificationPrefs;
 
   useEffect(() => {
-    refreshPushSubscription();
     unlockAudioOnFirstGesture();
     const code = localStorage.getItem(PENDING_CODE_KEY);
     if (code) {

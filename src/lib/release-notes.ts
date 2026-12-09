@@ -23,6 +23,31 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.39",
+    date: "2026-12-09",
+    title: "サイトを閉じたときの通知登録を修正しました",
+    items: [
+      "通知購読の保存に失敗した場合、オンと誤表示せず、スイッチから再試行できるようにしました。",
+      "ログイン後や通知設定を開いたとき、端末に残っている購読をサーバーへ同期します。",
+      "Web Push用の秘密鍵をサーバー側に設定する項目を環境変数テンプレートへ追加しました。",
+    ],
+    details: [
+      {
+        text: "ブラウザーのPush購読を保存するRPCがエラーを返した場合に成功扱いしていた問題を修正しました。既存購読の同期が失敗した場合も通知設定にエラーを表示し、ユーザーが再試行できます。",
+        category: "不具合修正",
+        usage:
+          "通知設定を開き、エラーが表示された場合はネットワークを確認してスイッチをオンにしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "Push送信にはVAPID_PRIVATE_JWKのサーバー側設定が必要です。秘密鍵はブラウザーへ公開せず、既存のVAPID公開鍵と対になる値を設定してください。データベース構造は変更していません。",
+        category: "性能・安全性",
+        usage: "サービス管理画面のサーバーSecretsに秘密鍵を設定してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.37",
     date: "2026-12-09",
     title: "通知・通話・添付・アカウントの不具合を修正しました",

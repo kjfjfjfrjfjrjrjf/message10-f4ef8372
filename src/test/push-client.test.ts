@@ -1,0 +1,100 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
+
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: { rpc: mocks.rpc },
+}));
+
+const endpoint = "https://push.test/subscription";
+let subscription: PushSubscription;
+let pushManager: {
+  getSubscription: ReturnType<typeof vi.fn>;
+  subscribe: ReturnType<typeof vi.fn>;
+};
+let registration: { pushManager: typeof pushManager };
+let notification: {
+  permission: NotificationPermission;
+  requestPermission: ReturnType<typeof vi.fn>;
+};
+let pushClient: typeof import("@/lib/push-client");
+
+describe("browser push subscription persistence", () => {
+  beforeEach(async () => {
+    vi.resetModules();
+    vi.clearAllMocks();
+
+    subscription = {
+      endpoint,
+      toJSON: () => ({ endpoint, keys: { p256dh: "public-key", auth: "auth-secret" } }),
+      unsubscribe: vi.fn(),
+    } as unknown as PushSubscription;
+    pushManager = {
+      getSubscription: vi.fn().mockResolvedValue(subscription),
+      subscribe: vi.fn().mockResolvedValue(subscription),
+    };
+    registration = { pushManager };
+    const serviceWorker = {
+      getRegistration: vi.fn().mockResolvedValue(registration),
+      register: vi.fn().mockResolvedValue(registration),
+      ready: Promise.resolve(registration),
+    };
+    notification = {
+      permission: "granted",
+      requestPermission: vi.fn().mockResolvedValue("granted"),
+    };
+
+    vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0", serviceWorker });
+    vi.stubGlobal("Notification", notification);
+    vi.stubGlobal("PushManager", class PushManager {});
+    mocks.rpc.mockResolvedValue({ data: null, error: null });
+    pushClient = await import("@/lib/push-client");
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("reports on only after an existing browser subscription is saved on the server", async () => {
+    await expect(pushClient.getPushState()).resolves.toBe("on");
+    expect(mocks.rpc).toHaveBeenCalledWith("save_push_subscription", {
+      _endpoint: endpoint,
+      _p256dh: "public-key",
+      _auth: "auth-secret",
+    });
+  });
+
+  it("does not claim push is on when subscription synchronization fails", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "database unavailable" } });
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(pushClient.getPushState()).resolves.toBe("sync-error");
+    expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("rejects enabling when the server does not save the subscription", async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: "database unavailable" } });
+
+    await expect(pushClient.enablePush()).rejects.toThrow("database unavailable");
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+  });
+
+  it("creates and persists a browser subscription when enabling for the first time", async () => {
+    pushManager.getSubscription.mockResolvedValueOnce(null);
+
+    await expect(pushClient.enablePush()).resolves.toBe("on");
+    expect(notification.requestPermission).toHaveBeenCalledOnce();
+    expect(pushManager.subscribe).toHaveBeenCalledWith(
+      expect.objectContaining({ userVisibleOnly: true }),
+    );
+    expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("does not try to synchronize when browser permission is not granted", async () => {
+    notification.permission = "default";
+
+    await expect(pushClient.getPushState()).resolves.toBe("off");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});

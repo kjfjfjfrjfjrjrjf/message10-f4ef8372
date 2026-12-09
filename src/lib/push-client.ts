@@ -3,7 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 export const VAPID_PUBLIC_KEY =
   "BL1BlxdPXR-NOj15DCdGlu9CuGRAhMFD1YBaAUND6ZMIpOqkVzEW6SHzilB4VM64gmqyUBUQIdByPTPWQ13NroU";
 
-export type PushState = "unsupported" | "ios-install" | "denied" | "off" | "on";
+export type PushState = "unsupported" | "ios-install" | "denied" | "off" | "on" | "sync-error";
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -34,28 +34,28 @@ export async function getPushState(): Promise<PushState> {
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration("/push-sw.js");
   const sub = await reg?.pushManager.getSubscription();
-  return sub && Notification.permission === "granted" ? "on" : "off";
-}
-
-/** Keeps this device's subscription saved on the server (call after sign-in). */
-export async function refreshPushSubscription() {
+  if (!sub || Notification.permission !== "granted") return "off";
   try {
-    if ((await getPushState()) !== "on") return;
-    const reg = await navigator.serviceWorker.getRegistration("/push-sw.js");
-    const sub = await reg?.pushManager.getSubscription();
-    if (sub) await save(sub);
-  } catch {
-    /* ignore */
+    await save(sub);
+    return "on";
+  } catch (error) {
+    console.error("push subscription sync failed", error);
+    return "sync-error";
   }
 }
 
 async function save(sub: PushSubscription) {
   const j = sub.toJSON();
-  await supabase.rpc("save_push_subscription", {
-    _endpoint: j.endpoint!,
-    _p256dh: j.keys!["p256dh"]!,
-    _auth: j.keys!["auth"]!,
+  const endpoint = j.endpoint;
+  const p256dh = j.keys?.["p256dh"];
+  const auth = j.keys?.["auth"];
+  if (!endpoint || !p256dh || !auth) throw new Error("Incomplete push subscription");
+  const { error } = await supabase.rpc("save_push_subscription", {
+    _endpoint: endpoint,
+    _p256dh: p256dh,
+    _auth: auth,
   });
+  if (error) throw new Error(error.message);
 }
 
 export async function enablePush(): Promise<PushState> {
