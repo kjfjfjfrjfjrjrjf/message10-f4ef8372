@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useResumeSession } from "@/hooks/use-resume-session";
+import { authEmailErrorMessage, isAuthEmailRateLimited } from "@/lib/auth-email";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -48,6 +49,14 @@ function AuthPage() {
   const [code, setCode] = useState("");
   const [forgot, setForgot] = useState(false);
   const [resetSent, setResetSent] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => setResendCooldown((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   async function sendReset(e: React.FormEvent) {
     e.preventDefault();
@@ -57,7 +66,7 @@ function AuthPage() {
     });
     setBusy(false);
     if (error) {
-      toast.error("送れませんでした。少し待ってからお試しください");
+      toast.error(authEmailErrorMessage(error.status, error.message));
       return;
     }
     setResetSent(true);
@@ -81,11 +90,34 @@ function AuthPage() {
     });
     setBusy(false);
     if (error) {
-      toast.error(error.message);
+      toast.error(
+        isAuthEmailRateLimited(error.status, error.message)
+          ? authEmailErrorMessage(error.status, error.message)
+          : error.message,
+      );
       return;
     }
     setVerifying(true);
-    toast.success("確認メールを送りました");
+    toast.success("確認メールの送信を依頼しました");
+  }
+
+  async function resendSignupEmail() {
+    if (resending || resendCooldown > 0) return;
+    setResending(true);
+    try {
+      const { error } = await supabase.auth.resend({ type: "signup", email });
+      if (error) {
+        if (isAuthEmailRateLimited(error.status, error.message)) setResendCooldown(60);
+        toast.error(authEmailErrorMessage(error.status, error.message));
+        return;
+      }
+      setResendCooldown(60);
+      toast.success("再送を依頼しました。届くまで数分かかる場合があります");
+    } catch {
+      toast.error("再送できませんでした。通信を確認してからお試しください");
+    } finally {
+      setResending(false);
+    }
   }
 
   async function signIn(e: React.FormEvent) {
@@ -95,9 +127,8 @@ function AuthPage() {
     setBusy(false);
     if (error) {
       if (error.message.toLowerCase().includes("confirm")) {
-        await supabase.auth.resend({ type: "signup", email });
         setVerifying(true);
-        toast("メール確認がまだです。確認メールを再送しました");
+        toast("確認メールの配信を待つか、届かない場合は確認画面から再送してください");
         return;
       }
       toast.error("メールアドレスかパスワードが違います");
@@ -170,7 +201,7 @@ function AuthPage() {
             {resetSent ? (
               <p className="text-center text-sm text-muted-foreground">
                 {email}{" "}
-                にパスワード再設定のメールを送りました。メールのリンクを開いて、新しいパスワードを設定してください。
+                にパスワード再設定メールの送信を依頼しました。届くまで数分かかる場合があります。迷惑メールも確認し、メール内のリンクを開いてください。
               </p>
             ) : (
               <form onSubmit={sendReset} className="space-y-4">
@@ -205,7 +236,8 @@ function AuthPage() {
           <div className="space-y-4 text-center">
             <h1 className="text-lg font-bold">メールを確認してください</h1>
             <p className="text-sm text-muted-foreground">
-              {email} に届いた確認コードを入力するか、メール内のリンクを開いてください。
+              {email}{" "}
+              に届いた確認コードを入力するか、メール内のリンクを開いてください。届くまで数分かかる場合があります。迷惑メールもご確認ください。
             </p>
             <div className="flex justify-center">
               <InputOTP maxLength={8} value={code} onChange={setCode}>
@@ -226,11 +258,14 @@ function AuthPage() {
             <Button
               variant="ghost"
               className="w-full"
-              onClick={() =>
-                supabase.auth.resend({ type: "signup", email }).then(() => toast("再送しました"))
-              }
+              disabled={resending || resendCooldown > 0}
+              onClick={resendSignupEmail}
             >
-              コードを再送
+              {resending
+                ? "再送中…"
+                : resendCooldown > 0
+                  ? `あと${resendCooldown}秒後に再送できます`
+                  : "コードを再送"}
             </Button>
           </div>
         ) : (

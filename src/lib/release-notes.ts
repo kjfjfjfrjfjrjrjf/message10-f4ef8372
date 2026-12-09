@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.5",
+    date: "2026-12-10",
+    title: "確認メールの再送と遅延時の案内を改善しました",
+    items: [
+      "未確認のままログインを試すたびにメールを自動再送しないようにし、送信集中を防ぎます。",
+      "再送結果や送信制限を正しく表示し、再送後は60秒間の待ち時間を設けました。",
+      "メールが届くまで時間がかかる場合や迷惑メールの確認方法を案内します。",
+    ],
+  },
+  {
     version: "3.4.4",
     date: "2026-12-10",
     title: "スマートフォンで入力中のダイアログ表示を修正しました",
