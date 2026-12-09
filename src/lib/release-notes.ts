@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.4",
+    date: "2026-12-10",
+    title: "スマートフォンで入力中のダイアログ表示を修正しました",
+    items: [
+      "iPhoneなどでキーボードを開いたとき、ダイアログを見えている画面内に移動します。",
+      "入力欄やボタンが画面に収まらない場合も、ダイアログ内をスクロールして操作できます。",
+    ],
+  },
+  {
     version: "3.4.3",
     date: "2026-12-10",
     title: "フレンドIDの入力と貼り付けを修正しました",

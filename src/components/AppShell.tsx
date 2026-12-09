@@ -641,6 +641,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       if (!open) baseline = Math.max(baseline, h);
       root.style.setProperty("--app-h", `${h}px`);
       root.style.setProperty("--app-top", `${top}px`);
+      root.style.setProperty("--app-visible-center-y", `${top + h / 2}px`);
       if (open) root.dataset["keyboard"] = "open";
       else delete root.dataset["keyboard"];
       if (open) window.scrollTo(0, 0);
@@ -674,6 +675,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       document.removeEventListener("focusout", schedule);
       root.style.removeProperty("--app-h");
       root.style.removeProperty("--app-top");
+      root.style.removeProperty("--app-visible-center-y");
       delete root.dataset["keyboard"];
     };
   }, []);
