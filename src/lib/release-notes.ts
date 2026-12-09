@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.2",
+    date: "2026-12-10",
+    title: "トーク背景を100種類から選べるようにしました",
+    items: [
+      "背景を100種類に増やし、選ぶと個人・グループのトークへすぐ反映します。",
+      "背景の検索、端末内への保存、同じ会話を開いているタブ間の同期を改善しました。",
+    ],
+  },
+  {
     version: "3.4.1",
     date: "2026-12-10",
     title: "チャット画面を見やすくしました",

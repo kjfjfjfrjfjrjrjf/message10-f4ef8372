@@ -1,10 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
+import { useChatBackground } from "@/hooks/use-chat-background";
 import {
+  CHAT_BACKGROUNDS,
   CHAT_BACKGROUND_CHANGE_EVENT,
+  CHAT_BACKGROUND_OPTIONS,
   getChatBackground,
-  getChatBackgroundClass,
+  getChatBackgroundStyle,
   getChatBackgroundStorageKey,
   setChatBackground,
 } from "@/lib/chat-backgrounds";
@@ -15,9 +18,44 @@ const conversation = {
   conversationId: "alice:123",
 };
 
+function BackgroundPreview() {
+  const background = useChatBackground(
+    conversation.userId,
+    conversation.conversationType,
+    conversation.conversationId,
+  );
+  return (
+    <div
+      data-testid="background-preview"
+      data-background={background}
+      style={getChatBackgroundStyle(background)}
+    />
+  );
+}
+
 describe("per-conversation chat backgrounds", () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
+
+  it("offers exactly 100 individually styled presets plus the default", () => {
+    expect(CHAT_BACKGROUND_OPTIONS).toHaveLength(100);
+    expect(new Set(CHAT_BACKGROUND_OPTIONS.map((option) => option.value)).size).toBe(100);
+    expect(new Set(CHAT_BACKGROUND_OPTIONS.map((option) => option.label)).size).toBe(100);
+    expect(CHAT_BACKGROUNDS).toHaveLength(101);
+    expect(
+      CHAT_BACKGROUND_OPTIONS.every(
+        (option) => getChatBackgroundStyle(option.value).backgroundImage,
+      ),
+    ).toBe(true);
+    expect(
+      new Set(
+        CHAT_BACKGROUND_OPTIONS.map((option) => {
+          const style = getChatBackgroundStyle(option.value);
+          return `${style.backgroundImage}|${style.backgroundSize}`;
+        }),
+      ).size,
+    ).toBe(100);
+  });
 
   it("stores backgrounds separately by user, conversation type, and conversation ID", () => {
     expect(getChatBackground("user-a", "direct", "alice:123")).toBe("default");
@@ -40,41 +78,52 @@ describe("per-conversation chat backgrounds", () => {
     expect(getChatBackground("user-a", "direct", "alice:123")).toBe("night");
     setChatBackground("user-a", "direct", "alice:123", "default");
     expect(getChatBackground("user-a", "direct", "alice:123")).toBe("default");
+    expect(getChatBackgroundStyle("default")).toEqual({});
   });
 
-  it("returns the static CSS class token for the stored choice", () => {
-    expect(getChatBackgroundClass("user-a", "direct", "alice:123")).toBe("");
+  it("makes the selected theme visible in the actual background style", () => {
     setChatBackground("user-a", "direct", "alice:123", "sky");
-    expect(getChatBackgroundClass("user-a", "direct", "alice:123")).toContain("from-sky-50");
+    const style = getChatBackgroundStyle(getChatBackground("user-a", "direct", "alice:123"));
+    expect(style.backgroundColor).toBe("var(--muted)");
+    expect(style.backgroundImage).toContain("linear-gradient");
+    expect(style.backgroundImage).not.toBe(getChatBackgroundStyle("forest").backgroundImage);
   });
 
-  it("does not throw when browser storage is unavailable", () => {
+  it("updates the chat preview immediately when a preset is selected", () => {
+    render(
+      <>
+        <ChatBackgroundSetting {...conversation} />
+        <BackgroundPreview />
+      </>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "森 01" }));
+
+    expect(screen.getByTestId("background-preview")).toHaveAttribute("data-background", "forest");
+    expect(screen.getByRole("button", { name: "森 01" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("keeps the current tab responsive when storage is unavailable", () => {
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
       throw new Error("storage disabled");
     });
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("storage disabled");
     });
+    render(
+      <>
+        <ChatBackgroundSetting {...conversation} />
+        <BackgroundPreview />
+      </>,
+    );
 
-    expect(getChatBackground("user-a", "direct", "alice:123")).toBe("default");
-    expect(() => setChatBackground("user-a", "direct", "alice:123", "forest")).not.toThrow();
+    fireEvent.click(screen.getByRole("button", { name: "森 01" }));
+
+    expect(screen.getByRole("button", { name: "森 01" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("background-preview")).toHaveAttribute("data-background", "forest");
   });
 
-  it("keeps the selection usable in the current tab when storage is unavailable", () => {
-    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-      throw new Error("storage disabled");
-    });
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("storage disabled");
-    });
-    render(<ChatBackgroundSetting {...conversation} />);
-
-    fireEvent.change(screen.getByRole("combobox"), { target: { value: "forest" } });
-
-    expect(screen.getByRole("combobox")).toHaveValue("forest");
-  });
-
-  it("updates settings in the same tab through the background event", () => {
+  it("updates other open settings in the same tab", () => {
     render(
       <>
         <ChatBackgroundSetting {...conversation} />
@@ -82,28 +131,29 @@ describe("per-conversation chat backgrounds", () => {
       </>,
     );
 
-    const selects = screen.getAllByRole("combobox");
-    fireEvent.change(selects[0]!, { target: { value: "sakura" } });
+    const sakuraButtons = screen.getAllByRole("button", { name: "桜 01" });
+    fireEvent.click(sakuraButtons[0]!);
 
-    expect(selects[0]).toHaveValue("sakura");
-    expect(selects[1]).toHaveValue("sakura");
+    expect(sakuraButtons[0]).toHaveAttribute("aria-pressed", "true");
+    expect(sakuraButtons[1]).toHaveAttribute("aria-pressed", "true");
     expect(getChatBackground("user-a", "direct", "alice:123")).toBe("sakura");
-    expect(
-      screen.getAllByText(
-        "背景はこの端末にだけ保存されます。相手や他の端末の表示には影響しません。",
-      ),
-    ).toHaveLength(2);
   });
 
   it("updates from another tab's storage event", () => {
-    render(<ChatBackgroundSetting {...conversation} />);
+    render(
+      <>
+        <ChatBackgroundSetting {...conversation} />
+        <BackgroundPreview />
+      </>,
+    );
     const key = getChatBackgroundStorageKey("user-a", "direct", "alice:123");
     localStorage.setItem(key, "night");
     act(() => {
       window.dispatchEvent(new StorageEvent("storage", { key, newValue: "night" }));
     });
 
-    expect(screen.getByRole("combobox")).toHaveValue("night");
+    expect(screen.getByRole("button", { name: "夜 01" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("background-preview")).toHaveAttribute("data-background", "night");
   });
 
   it("announces its key to same-tab event listeners", () => {

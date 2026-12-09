@@ -1,33 +1,53 @@
+import type { CSSProperties } from "react";
+
 export const CHAT_BACKGROUND_CHANGE_EVENT = "soratalk:chat-background-change";
-
-export const CHAT_BACKGROUNDS = ["default", "sky", "forest", "sakura", "night"] as const;
-
-export type ChatBackground = (typeof CHAT_BACKGROUNDS)[number];
 export type ChatBackgroundConversationType = string;
+export type ChatBackground = string;
 
-export const CHAT_BACKGROUND_OPTIONS: ReadonlyArray<{
-  value: ChatBackground;
+const PALETTES = [
+  { id: "sky", label: "空", hue: 202 },
+  { id: "forest", label: "森", hue: 143 },
+  { id: "sakura", label: "桜", hue: 342 },
+  { id: "night", label: "夜", hue: 258 },
+  { id: "ocean", label: "海", hue: 222 },
+  { id: "lavender", label: "藤", hue: 278 },
+  { id: "coral", label: "珊瑚", hue: 12 },
+  { id: "sand", label: "砂浜", hue: 38 },
+  { id: "lemon", label: "柑橘", hue: 63 },
+  { id: "mint", label: "ミント", hue: 169 },
+] as const;
+
+type ChatBackgroundOption = {
+  value: string;
   label: string;
-}> = [
-  { value: "default", label: "既定" },
-  { value: "sky", label: "空色" },
-  { value: "forest", label: "森" },
-  { value: "sakura", label: "薄桜" },
-  { value: "night", label: "夜" },
+  family: string;
+  index: number;
+  hue: number;
+  saturation: number;
+};
+
+/** Exactly 100 saved presets. The first four IDs preserve earlier user selections. */
+export const CHAT_BACKGROUND_OPTIONS: ReadonlyArray<ChatBackgroundOption> = PALETTES.flatMap(
+  (palette, familyIndex) =>
+    Array.from({ length: 10 }, (_, variant) => {
+      const index = familyIndex * 10 + variant;
+      return {
+        value: variant === 0 ? palette.id : `${palette.id}-${String(variant + 1).padStart(2, "0")}`,
+        label: `${palette.label} ${String(variant + 1).padStart(2, "0")}`,
+        family: palette.label,
+        index,
+        hue: (palette.hue + (variant - 4) * 3 + 360) % 360,
+        saturation: 48 + ((familyIndex + variant) % 6) * 6,
+      };
+    }),
+);
+
+export const CHAT_BACKGROUNDS: ReadonlyArray<string> = [
+  "default",
+  ...CHAT_BACKGROUND_OPTIONS.map((option) => option.value),
 ];
 
 const CHAT_BACKGROUND_PREFIX = "soratalk-chat-background:";
-
-const BACKGROUND_CLASSES: Record<ChatBackground, string> = {
-  default: "",
-  sky: "bg-gradient-to-br from-sky-50 via-background to-cyan-50 dark:from-sky-950/20 dark:via-background dark:to-cyan-950/20",
-  forest:
-    "bg-gradient-to-br from-emerald-50 via-background to-green-50 dark:from-emerald-950/20 dark:via-background dark:to-green-950/20",
-  sakura:
-    "bg-gradient-to-br from-rose-50 via-background to-pink-50 dark:from-rose-950/20 dark:via-background dark:to-pink-950/20",
-  night:
-    "bg-gradient-to-br from-slate-100 via-background to-indigo-50 dark:from-slate-900/60 dark:via-background dark:to-indigo-950/30",
-};
 
 function chatBackgroundKey(
   userId: string,
@@ -37,8 +57,11 @@ function chatBackgroundKey(
   return `${CHAT_BACKGROUND_PREFIX}${encodeURIComponent(userId)}:${encodeURIComponent(conversationType)}:${encodeURIComponent(conversationId)}`;
 }
 
-function isChatBackground(value: string | null): value is ChatBackground {
-  return value !== null && (CHAT_BACKGROUNDS as readonly string[]).includes(value);
+export function isChatBackground(value: unknown): value is ChatBackground {
+  return (
+    value === "default" ||
+    (typeof value === "string" && CHAT_BACKGROUND_OPTIONS.some((option) => option.value === value))
+  );
 }
 
 /** Returns the saved background token, or the default when storage is unavailable. */
@@ -65,7 +88,7 @@ export function setChatBackground(
   conversationId: string,
   background: ChatBackground,
 ): void {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || !isChatBackground(background)) return;
 
   const key = chatBackgroundKey(userId, conversationType, conversationId);
   try {
@@ -84,13 +107,40 @@ export function setChatBackground(
   }
 }
 
-/** Returns the CSS classes for a conversation's saved background. */
-export function getChatBackgroundClass(
-  userId: string,
-  conversationType: ChatBackgroundConversationType,
-  conversationId: string,
-): string {
-  return BACKGROUND_CLASSES[getChatBackground(userId, conversationType, conversationId)];
+/** Creates a vivid but translucent background that stays readable in light and dark themes. */
+export function getChatBackgroundStyle(background: ChatBackground): CSSProperties {
+  const option = CHAT_BACKGROUND_OPTIONS.find((candidate) => candidate.value === background);
+  if (!option) return {};
+
+  const { index, hue, saturation } = option;
+  const secondHue = (hue + 22 + ((index * 13) % 37)) % 360;
+  const angle = (index * 37 + 24) % 360;
+  const opacity = 0.18 + (index % 4) * 0.035;
+  const wash = `linear-gradient(${angle}deg, hsla(${hue}, ${saturation}%, 68%, ${opacity}), hsla(${secondHue}, ${saturation}%, 62%, ${opacity + 0.04}))`;
+  let texture: string;
+  let backgroundSize = "auto";
+
+  switch (index % 4) {
+    case 0:
+      texture = `radial-gradient(ellipse at 16% 14%, hsla(${hue}, ${saturation}%, 58%, 0.3), transparent 58%)`;
+      break;
+    case 1:
+      texture = `radial-gradient(ellipse at 84% 86%, hsla(${secondHue}, ${saturation}%, 58%, 0.3), transparent 58%)`;
+      break;
+    case 2:
+      texture = `repeating-linear-gradient(${angle + 42}deg, hsla(${hue}, ${saturation}%, 48%, 0.1) 0 1px, transparent 1px 22px)`;
+      break;
+    default:
+      texture = `radial-gradient(circle, hsla(${hue}, ${saturation}%, 48%, 0.17) 1px, transparent 1.6px)`;
+      backgroundSize = "20px 20px, auto";
+      break;
+  }
+
+  return {
+    backgroundColor: "var(--muted)",
+    backgroundImage: `${texture}, ${wash}`,
+    backgroundSize,
+  };
 }
 
 /** Builds the storage key used to filter background updates for a conversation. */

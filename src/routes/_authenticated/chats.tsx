@@ -94,7 +94,8 @@ import { ChatHistorySearch } from "@/components/ChatHistorySearch";
 import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import { ChatExportButton } from "@/components/ChatExportButton";
 import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
-import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
+import { getChatBackgroundStyle } from "@/lib/chat-backgrounds";
+import { useChatBackground } from "@/hooks/use-chat-background";
 import { FriendAlbumDialog } from "@/components/FriendAlbumDialog";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { QuickReplies } from "@/components/QuickReplies";
@@ -916,7 +917,7 @@ function Conversation({
   const [friendTyping, setFriendTyping] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
-  const [chatBackground, setChatBackground] = useState("");
+  const chatBackground = useChatBackground(me.id, "friend", friend.id);
   const scrollToLatestAfterLoad = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -947,17 +948,6 @@ function Conversation({
       setFriendTyping(false);
       typingCh.current = null;
       supabase.removeChannel(ch);
-    };
-  }, [me.id, friend.id]);
-  useEffect(() => {
-    const syncBackground = () =>
-      setChatBackground(getChatBackgroundClass(me.id, "friend", friend.id));
-    syncBackground();
-    window.addEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
-    window.addEventListener("storage", syncBackground);
-    return () => {
-      window.removeEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
-      window.removeEventListener("storage", syncBackground);
     };
   }, [me.id, friend.id]);
   const onType = (v: string) => {
@@ -1471,7 +1461,9 @@ function Conversation({
               }, 700);
             }
           }}
-          className={`h-full space-y-2 overflow-y-auto p-4 ${chatBackground || "bg-muted"}`}
+          className="h-full space-y-2 overflow-y-auto bg-muted p-4"
+          data-chat-background={chatBackground}
+          style={getChatBackgroundStyle(chatBackground)}
         >
           <div className="flex justify-center gap-2">
             {hasOlder && (

@@ -118,7 +118,8 @@ import {
   subscribeToSendQueue,
 } from "@/lib/message-send-queue";
 import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
-import { CHAT_BACKGROUND_CHANGE_EVENT, getChatBackgroundClass } from "@/lib/chat-backgrounds";
+import { getChatBackgroundStyle } from "@/lib/chat-backgrounds";
+import { useChatBackground } from "@/hooks/use-chat-background";
 import { loadChatReadPosition, saveChatReadPosition } from "@/lib/chat-read-positions";
 
 type GMsg = {
@@ -351,7 +352,7 @@ export function GroupConversation({
   const [imageToEdit, setImageToEdit] = useState<File | null>(null);
   const [editImagesBeforeSend, setEditImagesBeforeSend] = useState(false);
   const [backgroundOpen, setBackgroundOpen] = useState(false);
-  const [chatBackground, setChatBackground] = useState("");
+  const chatBackground = useChatBackground(me.id, "group", group.id);
   const scroller = useRef<HTMLDivElement>(null);
   const positionSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPositionSaved = useRef<string | null>(null);
@@ -370,17 +371,6 @@ export function GroupConversation({
     },
     [],
   );
-  useEffect(() => {
-    const syncBackground = () =>
-      setChatBackground(getChatBackgroundClass(me.id, "group", group.id));
-    syncBackground();
-    window.addEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
-    window.addEventListener("storage", syncBackground);
-    return () => {
-      window.removeEventListener(CHAT_BACKGROUND_CHANGE_EVENT, syncBackground);
-      window.removeEventListener("storage", syncBackground);
-    };
-  }, [me.id, group.id]);
   const end = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -1021,7 +1011,9 @@ export function GroupConversation({
               }, 700);
             }
           }}
-          className={`h-full space-y-2 overflow-y-auto p-4 ${chatBackground || "bg-muted"}`}
+          className="h-full space-y-2 overflow-y-auto bg-muted p-4"
+          data-chat-background={chatBackground}
+          style={getChatBackgroundStyle(chatBackground)}
         >
           <div className="flex justify-center gap-2">
             {hasOlder && (
