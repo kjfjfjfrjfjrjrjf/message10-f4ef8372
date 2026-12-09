@@ -23,6 +23,23 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.19",
+    date: "2026-12-09",
+    title: "位置情報メッセージを見やすくしました",
+    items: [
+      "位置情報カードに「共有された場所」と表示し、地図を開く操作を分かりやすくしました。",
+      "座標に緯度・経度のラベルを付け、位置の誤差を別に表示します。",
+    ],
+    details: [
+      {
+        text: "位置情報メッセージの見出し、地図で見る案内、座標ラベル、誤差表示を整理しました。",
+        category: "改善",
+        usage: "トーク内の位置情報カードを押すと、地図で共有地点を確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.18",
     date: "2026-12-09",
     title: "SFU通話への切替基盤を追加しました",

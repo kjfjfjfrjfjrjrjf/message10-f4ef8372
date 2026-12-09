@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MapPin } from "lucide-react";
+import { ExternalLink, MapPin } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { decodeSharedLocation, encodeSharedLocation, type SharedLocation } from "@/lib/chat-events";
@@ -69,25 +69,33 @@ export function ShareLocationButton({
 export function LocationCard({ location }: { location: SharedLocation }) {
   const lat = location.latitude.toFixed(5);
   const lon = location.longitude.toFixed(5);
+  const accuracy = Math.round(location.accuracyMeters);
   const url = `https://www.google.com/maps?q=${encodeURIComponent(`${location.latitude},${location.longitude}`)}`;
   return (
     <a
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="my-1 flex min-w-52 items-center gap-3 rounded-xl border bg-background/70 p-3 text-left hover:bg-background"
-      aria-label={`共有された位置情報、緯度 ${lat}、経度 ${lon}。地図を開く`}
+      className="my-1 flex w-full max-w-xs items-center gap-3 rounded-xl border border-primary/20 bg-background p-3 text-left text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      aria-label={`共有された場所。位置の誤差は約${accuracy}メートルです。地図で見る。緯度${lat}度、経度${lon}度`}
     >
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
         <MapPin className="h-5 w-5" />
       </span>
-      <span className="min-w-0">
-        <span className="block font-semibold">位置情報</span>
-        <span className="block text-xs text-muted-foreground">
-          {lat}, {lon}
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center justify-between gap-2">
+          <span className="block text-sm font-semibold">共有された場所</span>
+          <ExternalLink className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
         </span>
-        <span className="block text-xs text-muted-foreground">
-          精度 約{Math.round(location.accuracyMeters)}m・地図を開く
+        <span className="mt-0.5 block text-xs text-muted-foreground">地図を開いて位置を確認</span>
+        <span className="mt-2 block text-xs text-muted-foreground">
+          緯度 {lat}° ・ 経度 {lon}°
+        </span>
+        <span className="mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <span className="text-xs text-muted-foreground">位置の誤差：約{accuracy}m</span>
+          <span className="text-xs font-semibold text-primary underline underline-offset-2">
+            地図で見る
+          </span>
         </span>
       </span>
     </a>
