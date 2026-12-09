@@ -40,3 +40,4 @@ coverage
 # Version manager temporary/lock files
 .version-build.lock
 *.version-tmp
+.pnpm-store/
