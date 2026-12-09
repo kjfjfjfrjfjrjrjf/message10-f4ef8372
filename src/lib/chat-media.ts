@@ -72,6 +72,8 @@ const SHRINK_TYPES = [
   "image/heif",
   "image/bmp",
 ];
+export const CHAT_PHOTO_MAX_DIMENSION = 2048;
+export const CHAT_PHOTO_QUALITY = 0.82;
 /**
  * Large photos are resized before upload so storage and downstream image loads stay light.
  * Images the browser cannot decode are sent as-is to preserve the existing upload behavior.

@@ -6,15 +6,15 @@ import { useResumeSession } from "@/hooks/use-resume-session";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "そらトーク｜10桁コードでつながるメッセージ＆通話" },
+      { title: "そらトーク｜15桁コードでつながるメッセージ＆通話" },
       {
         name: "description",
-        content: "自分だけの10桁コードでフレンド申請。メッセージ、音声通話、ビデオ会議がひとつに。",
+        content: "自分だけの15桁コードでフレンド申請。メッセージ、音声通話、ビデオ会議がひとつに。",
       },
       { property: "og:title", content: "そらトーク" },
       {
         property: "og:description",
-        content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ",
+        content: "15桁コードでフレンドとつながるメッセージ＆通話アプリ",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -35,7 +35,7 @@ function Index() {
       </div>
     );
   const items = [
-    { icon: KeyRound, t: "10桁の専用コード", d: "コードを教え合うだけでフレンド申請" },
+    { icon: KeyRound, t: "15桁の専用コード", d: "コードを教え合うだけでフレンド申請" },
     { icon: MessageCircle, t: "リアルタイムチャット", d: "フレンドとすぐにメッセージ" },
     { icon: Video, t: "通話・ビデオ会議", d: "1対1も、みんなでも" },
   ];

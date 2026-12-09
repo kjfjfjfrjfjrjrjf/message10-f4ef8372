@@ -25,4 +25,10 @@ describe("pending friend invitation code", () => {
     clearPendingFriendCodeAfterSuccess("0123456789", false);
     expect(localStorage.getItem(PENDING_CODE_KEY)).toBe("9876543210");
   });
+
+  it("clears a successful 15-digit invite after login", () => {
+    localStorage.setItem(PENDING_CODE_KEY, "123456789012345");
+    clearPendingFriendCodeAfterSuccess("123456789012345", false);
+    expect(localStorage.getItem(PENDING_CODE_KEY)).toBeNull();
+  });
 });

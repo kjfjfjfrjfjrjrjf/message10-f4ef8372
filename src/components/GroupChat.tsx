@@ -14,6 +14,8 @@ import {
   type HistoryCursor,
 } from "@/components/MessageTools";
 import {
+  CHAT_PHOTO_MAX_DIMENSION,
+  CHAT_PHOTO_QUALITY,
   mediaError,
   videoDuration,
   shrinkPhoto,
@@ -102,7 +104,11 @@ import {
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { GroupBoardDialog } from "@/components/GroupBoardDialog";
 import { decodeAlbumMetadata, decodeNoteEvent } from "@/lib/group-board";
-import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
+import {
+  decodeSharedLocation,
+  isRetiredStickerMessage,
+  visibleMessagesForUser,
+} from "@/lib/chat-events";
 import { GroupWeeklySummary, GroupWeeklyBanner } from "@/components/GroupWeeklySummary";
 import { ChatDisplayToggle, ChatToolbarHelp } from "@/components/ChatToolbarHelp";
 import {
@@ -332,6 +338,7 @@ export function GroupConversation({
   const flushingQueue = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState<"preparing" | "uploading">("preparing");
   const [before, setBefore] = useState<HistoryCursor | null>(null);
   const [hasOlder, setHasOlder] = useState(false);
   const abortUpload = useRef<AbortController | null>(null);
@@ -373,7 +380,7 @@ export function GroupConversation({
     return subscribeToSendQueue(update);
   }, [group.id, me.id]);
   const fq = find.trim().toLowerCase();
-  const chatMessages = msgs.filter(
+  const chatMessages = visibleMessagesForUser(msgs, me.id).filter(
     (message) => !decodeNoteEvent(message.body) && !decodeAlbumMetadata(message.body),
   );
   const shown = fq
@@ -652,17 +659,22 @@ export function GroupConversation({
     uploadingRef.current = true;
     setUploading(true);
     setProgress(0);
+    setUploadStage("preparing");
     const controller = new AbortController();
     abortUpload.current = controller;
     const path = `g/${group.id}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
-      const file = await shrinkPhoto(original);
+      const file = await shrinkPhoto(original, {
+        maxDimension: CHAT_PHOTO_MAX_DIMENSION,
+        quality: CHAT_PHOTO_QUALITY,
+      });
       if (controller.signal.aborted) throw new Error("送信を中止しました");
       const invalid = mediaError(file.type, file.size);
       if (invalid) throw new Error(invalid);
       // Do not delay upload start while probing video metadata.
       const durationPromise = videoDuration(file);
+      setUploadStage("uploading");
       await uploadChatFile(file, path, setProgress, controller.signal);
       uploaded = true;
       if (controller.signal.aborted) throw new Error("送信を中止しました");
@@ -1097,7 +1109,15 @@ export function GroupConversation({
       </div>
       {uploading && (
         <div role="status" className="flex items-center gap-2 border-t px-3 py-1 text-xs">
-          <progress value={progress} max={100} className="min-w-0 flex-1" />
+          <span className="mr-auto">
+            {uploadStage === "preparing" ? "ファイルを準備中…" : "送信中"}
+          </span>
+          <progress
+            aria-label="ファイル送信進捗"
+            value={progress}
+            max={100}
+            className="min-w-0 flex-1"
+          />
           <span>{progress}%</span>
           <Button variant="ghost" size="sm" onClick={() => abortUpload.current?.abort()}>
             中止

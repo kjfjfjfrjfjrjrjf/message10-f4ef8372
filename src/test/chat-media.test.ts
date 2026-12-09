@@ -1,5 +1,16 @@
-import { describe, expect, it } from "vitest";
-import { mediaError, messageWindow } from "@/lib/chat-media";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  CHAT_PHOTO_MAX_DIMENSION,
+  CHAT_PHOTO_QUALITY,
+  mediaError,
+  messageWindow,
+  shrinkPhoto,
+} from "@/lib/chat-media";
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("attachment rules", () => {
   it("accepts any file type, photo format and video length up to 5GB", () => {
@@ -10,5 +21,35 @@ describe("attachment rules", () => {
   });
   it("rejects any byte over the 5GB storage ceiling", () => {
     expect(mediaError("application/pdf", 5368709121)).not.toBeNull();
+  });
+
+  it("compresses oversized chat photos to the fast-transfer display target", async () => {
+    const bitmap = { width: 4000, height: 3000, close: vi.fn() } as ImageBitmap;
+    const drawImage = vi.fn();
+    let outputQuality: number | undefined;
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
+      (callback, _type, quality) => {
+        outputQuality = quality;
+        callback(new Blob([new Uint8Array([1])], { type: "image/jpeg" }));
+      },
+    );
+
+    const original = new File([new Uint8Array(2 * 1024 * 1024)], "large.png", {
+      type: "image/png",
+    });
+    const optimized = await shrinkPhoto(original, {
+      maxDimension: CHAT_PHOTO_MAX_DIMENSION,
+      quality: CHAT_PHOTO_QUALITY,
+    });
+
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 2048, 1536);
+    expect(outputQuality).toBe(0.82);
+    expect(optimized.name).toBe("large.jpg");
+    expect(optimized.size).toBeLessThan(original.size);
+    expect(bitmap.close).toHaveBeenCalledOnce();
   });
 });

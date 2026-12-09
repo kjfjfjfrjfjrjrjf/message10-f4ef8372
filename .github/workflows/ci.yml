@@ -100,6 +100,8 @@ jobs:
 
       - name: Build once and persist only version.json
         shell: bash
+        env:
+          PIN_RELEASE_VERSION: ${{ contains(github.event.head_commit.message, '[pin-version]') }}
         run: |
           set -euo pipefail
 
@@ -117,13 +119,21 @@ jobs:
 
           # Do not build an outdated main commit.
           assert_main_unchanged
-          pnpm build
+          if [[ "$PIN_RELEASE_VERSION" == "true" ]]; then
+            pnpm build:check
+          else
+            pnpm build
+          fi
           test -d .output/public
           test -d .output/server
 
           # Recheck after the full build, before creating a durable version commit.
           assert_main_unchanged
           if git diff --quiet -- version.json; then
+            if [[ "$PIN_RELEASE_VERSION" == "true" ]]; then
+              echo "Explicit release version kept as-is."
+              exit 0
+            fi
             echo "::error::The normal build did not update version.json. Refusing an empty version commit."
             exit 1
           fi

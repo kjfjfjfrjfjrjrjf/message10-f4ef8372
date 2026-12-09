@@ -5,6 +5,7 @@ import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PENDING_CODE_KEY } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
+import { isFriendCode } from "@/lib/friend-add";
 
 export const Route = createFileRoute("/add/$code")({
   head: () => ({
@@ -26,8 +27,8 @@ function AddFriendPage() {
   const [msg, setMsg] = useState("フレンド申請を送っています…");
 
   useEffect(() => {
-    const clean = code.replace(/\D/g, "");
-    if (clean.length !== 10) {
+    const clean = code.normalize("NFKC").replace(/\D/g, "");
+    if (!isFriendCode(clean)) {
       setMsg("QRコードが正しくありません");
       return;
     }

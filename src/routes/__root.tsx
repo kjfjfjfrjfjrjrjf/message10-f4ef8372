@@ -92,11 +92,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "theme-color", content: "#0ea5e9" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { title: "そらトーク" },
-      { name: "description", content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ" },
+      { name: "description", content: "15桁コードでフレンドとつながるメッセージ＆通話アプリ" },
       { property: "og:title", content: "そらトーク" },
       {
         property: "og:description",
-        content: "10桁コードでフレンドとつながるメッセージ＆通話アプリ",
+        content: "15桁コードでフレンドとつながるメッセージ＆通話アプリ",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

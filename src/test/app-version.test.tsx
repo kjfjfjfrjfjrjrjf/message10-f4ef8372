@@ -38,4 +38,35 @@ describe("App version display", () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: /v2\.2\.22｜/ })).not.toBeInTheDocument();
   });
+
+  it("toggles the latest and historical release details open and closed", () => {
+    render(<UpdateNotice />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: new RegExp(`最新の更新情報 v${LATEST_RELEASE_VERSION}`),
+      }),
+    );
+
+    const detailButtons = screen.getAllByRole("button", { name: "詳しく見る" });
+    const latestButton = detailButtons[0]!;
+    const latestDetailsId = latestButton.getAttribute("aria-controls")!;
+    expect(latestButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(latestDetailsId)).not.toBeNull();
+    fireEvent.click(latestButton);
+    expect(latestButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(latestDetailsId)).toBeVisible();
+
+    fireEvent.click(screen.getByRole("button", { name: "詳細を閉じる" }));
+    expect(latestButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(latestDetailsId)).not.toBeVisible();
+
+    const historyButton = screen.getAllByRole("button", { name: "詳しく見る" })[1]!;
+    const historyDetailsId = historyButton.getAttribute("aria-controls")!;
+    fireEvent.click(historyButton);
+    expect(historyButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById(historyDetailsId)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "詳細を閉じる" }));
+    expect(historyButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById(historyDetailsId)).not.toBeVisible();
+  });
 });

@@ -3,6 +3,7 @@ import {
   decodeSharedLocation,
   encodeSharedLocation,
   isRetiredStickerMessage,
+  visibleMessagesForUser,
 } from "@/lib/chat-events";
 
 describe("shared location event encoding", () => {
@@ -41,5 +42,24 @@ describe("retired sticker message detection", () => {
     expect(isRetiredStickerMessage("通常のメッセージ")).toBe(false);
     expect(isRetiredStickerMessage("[[soratalk-sticker:]]")).toBe(false);
     expect(isRetiredStickerMessage(null)).toBe(false);
+  });
+});
+
+describe("deleted message visibility", () => {
+  it("hides a deleted message from other viewers but keeps the sender's tombstone", () => {
+    const messages = [
+      { id: "live", sender_id: "friend", deleted_at: null },
+      { id: "deleted-by-me", sender_id: "me", deleted_at: "2026-12-09T00:00:00Z" },
+      { id: "deleted-by-friend", sender_id: "friend", deleted_at: "2026-12-09T00:01:00Z" },
+    ];
+
+    expect(visibleMessagesForUser(messages, "me").map((message) => message.id)).toEqual([
+      "live",
+      "deleted-by-me",
+    ]);
+    expect(visibleMessagesForUser(messages, "friend").map((message) => message.id)).toEqual([
+      "live",
+      "deleted-by-friend",
+    ]);
   });
 });

@@ -37,7 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
 import { FriendQrScanner } from "@/components/FriendQrScanner";
-import { parseFriendCodeFromQr } from "@/lib/friend-add";
+import { isFriendCode, parseFriendCodeFromQr } from "@/lib/friend-add";
 import { shrinkPhoto, uploadStorageFile } from "@/lib/chat-media";
 import {
   DropdownMenu,
@@ -61,7 +61,9 @@ export const Route = createFileRoute("/_authenticated/friends")({
 });
 
 function fmt(c: string) {
-  return `${c.slice(0, 3)}-${c.slice(3, 6)}-${c.slice(6)}`;
+  return c.length === 15
+    ? `${c.slice(0, 5)}-${c.slice(5, 10)}-${c.slice(10)}`
+    : `${c.slice(0, 3)}-${c.slice(3, 6)}-${c.slice(6)}`;
 }
 
 function FriendsPage() {
@@ -127,7 +129,7 @@ function FriendsPage() {
   async function send(e: React.FormEvent) {
     e.preventDefault();
     const clean = code.normalize("NFKC").replace(/\D/g, ""); // NFKC: full-width digits from a Japanese keyboard count too
-    if (clean.length !== 10) {
+    if (!isFriendCode(clean)) {
       // A non-friend-code number may be the one that opens the admin screen; the server knows it and the screen still checks the admin role.
       const match = clean
         ? await checkCode({ data: { code: clean } })
@@ -139,7 +141,7 @@ function FriendsPage() {
         navigate({ to: "/admin" });
         return;
       }
-      toast.error("10桁の数字を入力してください");
+      toast.error("フレンドIDは15桁です。以前の10桁IDも使えます");
       return;
     }
     const { data, error } = await supabase.rpc("send_friend_request", { code: clean });
@@ -430,10 +432,10 @@ function FriendsPage() {
           <div className="flex gap-2">
             <Input
               inputMode="numeric"
-              placeholder="10桁のID（例: 0123456789）"
+              placeholder="15桁のID（例: 12345-67890-12345）"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              maxLength={13}
+              maxLength={17}
               className="font-mono"
             />
             <Button>
@@ -451,7 +453,7 @@ function FriendsPage() {
             QRコードを読み取る
           </Button>
           <p className="text-xs text-muted-foreground">
-            相手の10桁フレンドIDを入力するか、相手のQRコードをカメラで読み取ってください。
+            相手の15桁フレンドIDを入力するか、相手のQRコードを読み取ってください。以前の10桁IDも使えます。
           </p>
         </form>
         <FriendQrScanner

@@ -340,14 +340,25 @@ export function UpdateNotice() {
                 type="button"
                 variant="outline"
                 className="mt-3 w-full justify-between rounded-xl"
-                onClick={() => setSelectedVersion(latest.version)}
+                aria-expanded={selectedVersion === latest.version}
+                aria-controls={`release-details-${latest.version}`}
+                onClick={() =>
+                  setSelectedVersion((current) =>
+                    current === latest.version ? null : latest.version,
+                  )
+                }
               >
-                詳しく見る
+                {selectedVersion === latest.version ? "詳細を閉じる" : "詳しく見る"}
                 <CheckCircle2 className="h-4 w-4" />
               </Button>
-              {selectedVersion === latest.version && (
-                <ReleaseDetailList release={latest} selectedCategories={selectedCategories} />
-              )}
+              <div
+                id={`release-details-${latest.version}`}
+                hidden={selectedVersion !== latest.version}
+              >
+                {selectedVersion === latest.version && (
+                  <ReleaseDetailList release={latest} selectedCategories={selectedCategories} />
+                )}
+              </div>
             </article>
           )}
 
@@ -373,13 +384,24 @@ export function UpdateNotice() {
                   type="button"
                   variant="link"
                   className="h-auto px-0 text-xs font-bold text-primary"
-                  onClick={() => setSelectedVersion(release.version)}
+                  aria-expanded={selectedVersion === release.version}
+                  aria-controls={`release-details-${release.version}`}
+                  onClick={() =>
+                    setSelectedVersion((current) =>
+                      current === release.version ? null : release.version,
+                    )
+                  }
                 >
-                  詳しく見る
+                  {selectedVersion === release.version ? "詳細を閉じる" : "詳しく見る"}
                 </Button>
-                {selectedVersion === release.version && (
-                  <ReleaseDetailList release={release} selectedCategories={selectedCategories} />
-                )}
+                <div
+                  id={`release-details-${release.version}`}
+                  hidden={selectedVersion !== release.version}
+                >
+                  {selectedVersion === release.version && (
+                    <ReleaseDetailList release={release} selectedCategories={selectedCategories} />
+                  )}
+                </div>
               </article>
             ))}
             {!filteredHistory.length && (

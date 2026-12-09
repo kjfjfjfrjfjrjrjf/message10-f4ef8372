@@ -6,12 +6,20 @@ describe("parseFriendCodeFromQr", () => {
     expect(parseFriendCodeFromQr("0123456789")).toBe("0123456789");
   });
 
+  it("accepts a plain 15-digit friend ID", () => {
+    expect(parseFriendCodeFromQr("123456789012345")).toBe("123456789012345");
+  });
+
   it("normalizes full-width digits and the displayed separators", () => {
     expect(parseFriendCodeFromQr("０１２-３４５-６７８９")).toBe("0123456789");
+    expect(parseFriendCodeFromQr("１２３４５-６７８９０-１２３４５")).toBe("123456789012345");
   });
 
   it("extracts only the ID from an /add invitation URL", () => {
     expect(parseFriendCodeFromQr("https://example.test/add/0123456789")).toBe("0123456789");
+    expect(parseFriendCodeFromQr("https://example.test/add/123456789012345")).toBe(
+      "123456789012345",
+    );
   });
 
   it("rejects unrelated URLs and malformed IDs", () => {

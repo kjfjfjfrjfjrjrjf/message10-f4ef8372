@@ -23,6 +23,44 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.4.0",
+    date: "2026-12-09",
+    title: "フレンドIDを15桁にし、チャットを改善しました",
+    items: [
+      "フレンドIDを15桁に変更し、これまでの10桁の招待リンクも引き続き使えます。",
+      "写真を送る前に容量を抑え、ファイルの準備中と送信中を表示します。",
+      "削除したメッセージは、送信者本人以外の画面に表示しません。",
+      "更新の詳細は、もう一度押すと閉じるようになりました。",
+    ],
+    details: [
+      {
+        text: "フレンドIDを15桁にし、以前の10桁IDや招待リンクも使えるようにしました。QRコードと招待リンクにも対応します。",
+        category: "新機能",
+        usage: "友だち画面で新しいIDを確認し、コピーまたはQRコードで共有してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "写真は送信前に表示に適した大きさと画質へ整え、転送するデータ量を減らします。準備中と送信中の状態も表示します。",
+        category: "改善",
+        usage: "写真やファイルをトークへ添付してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "削除したメッセージは送信者の画面にだけ残り、相手側の会話からは表示されません。",
+        category: "不具合修正",
+        usage: "追加操作は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "更新のお知らせの詳細ボタンを再度押すと、開いた詳細を閉じます。",
+        category: "改善",
+        usage: "詳細を閉じるときは、同じボタンをもう一度押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.41",
     date: "2026-12-09",
     title: "既読後に最終ログインが更新されない問題を修正しました",

@@ -44,7 +44,9 @@ function ChangeCodeForm({ current }: { current: string | null }) {
     e.preventDefault();
     const code = entryCodeSchema.safeParse(newCode.normalize("NFKC").trim());
     if (!code.success) {
-      toast.error("新しい番号は4〜12桁の数字にしてください（10桁は使えません）");
+      toast.error(
+        "新しい番号は4〜12桁の数字にしてください（旧フレンドIDと重なる10桁は使えません）",
+      );
       return;
     }
     if (!changePassword) {
@@ -86,7 +88,7 @@ function ChangeCodeForm({ current }: { current: string | null }) {
         </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
-        番号は4〜12桁の数字です。10桁はフレンドのコードと同じ長さなので使えません。
+        番号は4〜12桁の数字です。旧フレンドIDと重なる10桁は使えません。
       </p>
       <Button type="submit" className="mt-3" disabled={save.isPending}>
         {save.isPending ? "変更中…" : "番号を変更する"}

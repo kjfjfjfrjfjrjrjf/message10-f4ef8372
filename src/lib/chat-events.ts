@@ -7,6 +7,13 @@ export function isRetiredStickerMessage(body: unknown): boolean {
   return typeof body === "string" && RETIRED_STICKER_TOKEN.test(body);
 }
 
+/** Keep a deleted-message tombstone visible only to the sender who deleted it. */
+export function visibleMessagesForUser<
+  T extends { sender_id: string; deleted_at?: string | null | undefined },
+>(messages: readonly T[], viewerId: string): T[] {
+  return messages.filter((message) => !message.deleted_at || message.sender_id === viewerId);
+}
+
 export type SharedLocation = {
   latitude: number;
   longitude: number;
