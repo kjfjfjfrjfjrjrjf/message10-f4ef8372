@@ -23,6 +23,24 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.29",
+    date: "2026-12-09",
+    title: "アプリの更新を自動で反映するようにしました",
+    items: [
+      "開いたアプリが新しい版を定期確認し、ユーザーの手動リロードなしで更新します。",
+      "入力中・ダイアログ表示中・通話中は待機し、操作の妨げを抑えます。",
+      "チャットの表示設定やService Workerの通知機能は変更していません。",
+    ],
+    details: [
+      {
+        text: "版数をキャッシュなしで定期確認し、最新版を読み込みます。入力欄の編集中、ダイアログ表示中、通話中は適用を後回しにします。",
+        category: "改善",
+        usage: "追加操作は不要です。画面が表示されており、操作が落ち着いた時点で自動反映されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.27",
     date: "2026-12-09",
     title: "チャットを縦に広げ、下書きと履歴表示を修正しました",

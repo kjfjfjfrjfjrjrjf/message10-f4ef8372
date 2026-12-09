@@ -20,6 +20,7 @@ import { Route as AuthenticatedFriendsRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedOnlineRouteImport } from './routes/_authenticated/online'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AddCodeRouteImport } from './routes/add.$code'
+import { Route as ApiVersionRouteImport } from './routes/api/version'
 import { Route as AuthenticatedCallIdRouteImport } from './routes/_authenticated/call.$id'
 
 const IndexRoute = IndexRouteImport.update({
@@ -77,6 +78,11 @@ const AddCodeRoute = AddCodeRouteImport.update({
   path: '/add/$code',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiVersionRoute = ApiVersionRouteImport.update({
+  id: '/api/version',
+  path: '/api/version',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedCallIdRoute = AuthenticatedCallIdRouteImport.update({
   id: '/call/$id',
   path: '/call/$id',
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/online': typeof AuthenticatedOnlineRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
+  '/api/version': typeof ApiVersionRoute
   '/call/$id': typeof AuthenticatedCallIdRoute
 }
 export interface FileRoutesByTo {
@@ -107,6 +114,7 @@ export interface FileRoutesByTo {
   '/online': typeof AuthenticatedOnlineRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
+  '/api/version': typeof ApiVersionRoute
   '/call/$id': typeof AuthenticatedCallIdRoute
 }
 export interface FileRoutesById {
@@ -122,6 +130,7 @@ export interface FileRoutesById {
   '/_authenticated/online': typeof AuthenticatedOnlineRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/add/$code': typeof AddCodeRoute
+  '/api/version': typeof ApiVersionRoute
   '/_authenticated/call/$id': typeof AuthenticatedCallIdRoute
 }
 export interface FileRouteTypes {
@@ -137,6 +146,7 @@ export interface FileRouteTypes {
     | '/online'
     | '/settings'
     | '/add/$code'
+    | '/api/version'
     | '/call/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/online'
     | '/settings'
     | '/add/$code'
+    | '/api/version'
     | '/call/$id'
   id:
     | '__root__'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/_authenticated/online'
     | '/_authenticated/settings'
     | '/add/$code'
+    | '/api/version'
     | '/_authenticated/call/$id'
   fileRoutesById: FileRoutesById
 }
@@ -173,6 +185,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   AddCodeRoute: typeof AddCodeRoute
+  ApiVersionRoute: typeof ApiVersionRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -254,6 +267,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AddCodeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/version': {
+      id: '/api/version'
+      path: '/api/version'
+      fullPath: '/api/version'
+      preLoaderRoute: typeof ApiVersionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/call/$id': {
       id: '/_authenticated/call/$id'
       path: '/call/$id'
@@ -293,6 +313,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   AddCodeRoute: AddCodeRoute,
+  ApiVersionRoute: ApiVersionRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

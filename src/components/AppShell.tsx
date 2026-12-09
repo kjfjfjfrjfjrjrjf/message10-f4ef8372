@@ -25,6 +25,7 @@ import { setUnreadBadge } from "@/lib/app-badge";
 import { NotificationPrompt } from "@/components/NotificationPrompt";
 import { GroupInvitePrompt } from "@/components/GroupInvitePrompt";
 import { UpdateNotice } from "@/components/UpdateNotice";
+import { AppUpdateWatcher } from "@/components/AppUpdateWatcher";
 import { NetworkStatus } from "@/components/NetworkStatus";
 import { AuthSessionMonitor } from "@/components/AuthSessionMonitor";
 import { chime, unlockAudioOnFirstGesture } from "@/lib/sound";
@@ -609,6 +610,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       className="fixed inset-x-0 flex flex-col overflow-hidden bg-sky"
       style={{ height: "var(--app-h, 100dvh)", top: "var(--app-top, 0px)" }}
     >
+      <AppUpdateWatcher />
       <AuthSessionMonitor />
       <header
         className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
