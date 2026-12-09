@@ -26,6 +26,8 @@ import { GroupReadReceipts, type ReadReceipt } from "@/components/GroupReadRecei
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useChatDraft } from "@/hooks/use-chat-draft";
+import { scrollChatToEndAfterRender } from "@/lib/chat-scroll";
 import {
   Search,
   X,
@@ -324,8 +326,8 @@ export function GroupConversation({
 }) {
   const qc = useQueryClient();
   const [msgs, setMsgs] = useState<GMsg[]>([]);
-  const [text, setText] = useState("");
   const draftKey = `soratalk-draft-${me.id}-group-${group.id}`;
+  const [text, setText] = useChatDraft(draftKey);
   const [queuedCount, setQueuedCount] = useState(0);
   const flushingQueue = useRef(false);
   const [uploading, setUploading] = useState(false);
@@ -366,13 +368,6 @@ export function GroupConversation({
   const [findOpen, setFindOpen] = useState(false);
   const [find, setFind] = useState("");
   useEffect(() => {
-    setText(localStorage.getItem(draftKey) ?? "");
-  }, [draftKey]);
-  useEffect(() => {
-    if (text) localStorage.setItem(draftKey, text);
-    else localStorage.removeItem(draftKey);
-  }, [text, draftKey]);
-  useEffect(() => {
     const update = () => setQueuedCount(getQueuedTextMessages(me.id, undefined, group.id).length);
     update();
     return subscribeToSendQueue(update);
@@ -390,6 +385,7 @@ export function GroupConversation({
     : chatMessages;
   const [typers, setTypers] = useState<Record<string, string>>({});
   const [atBottom, setAtBottom] = useState(true);
+  const scrollToLatestAfterLoad = useRef(false);
   const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
   useEffect(() => {
@@ -494,11 +490,16 @@ export function GroupConversation({
     history.then(({ data, error }) => {
       if (!alive) return;
       if (error) {
+        scrollToLatestAfterLoad.current = false;
         toast.error("メッセージを取得できませんでした");
         return;
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
       setMsgs((prev) => reconcileHistoryPage(prev, (data ?? []).reverse(), !before));
+      if (scrollToLatestAfterLoad.current) {
+        scrollToLatestAfterLoad.current = false;
+        scrollChatToEndAfterRender(end.current, () => setAtBottom(true));
+      }
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.sender_id !== me.id).map((m) => m.id),
       );
@@ -922,7 +923,14 @@ export function GroupConversation({
               </Button>
             )}
             {before && (
-              <Button variant="secondary" size="sm" onClick={() => setBefore(null)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  scrollToLatestAfterLoad.current = true;
+                  setBefore(null);
+                }}
+              >
                 最新に戻る
               </Button>
             )}

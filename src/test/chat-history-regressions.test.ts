@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  friendHistoryFilter,
   historyCursorFilter,
   reconcileHistoryPage,
   type HistoryCursor,
@@ -58,6 +59,17 @@ describe("chat history loading regressions", () => {
     const descendingPage = [...tiedRows].sort((a, b) => b.localeCompare(a));
     expect(descendingPage.slice(0, 2)).toEqual([tiedRows[2], tiedRows[1]]);
     expect(tiedRows.filter((id) => id < cursor.id)).toEqual([tiedRows[0]]);
+  });
+
+  it("combines the friend conversation and older-page cursor in one filter", () => {
+    const cursor: HistoryCursor = { created_at: sentAt, id: "message-id" };
+
+    expect(friendHistoryFilter("me", "friend")).toBe(
+      "and(sender_id.eq.me,receiver_id.eq.friend),and(sender_id.eq.friend,receiver_id.eq.me)",
+    );
+    expect(friendHistoryFilter("me", "friend", cursor)).toBe(
+      `and(or(and(sender_id.eq.me,receiver_id.eq.friend),and(sender_id.eq.friend,receiver_id.eq.me)),or(${historyCursorFilter(cursor)}))`,
+    );
   });
 });
 

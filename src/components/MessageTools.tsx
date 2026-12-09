@@ -52,6 +52,16 @@ export function historyCursorFilter(cursor: HistoryCursor): string {
   return `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.lt.${cursor.id})`;
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
+export function friendHistoryFilter(
+  userId: string,
+  friendId: string,
+  cursor?: HistoryCursor | null,
+): string {
+  const conversation = `and(sender_id.eq.${userId},receiver_id.eq.${friendId}),and(sender_id.eq.${friendId},receiver_id.eq.${userId})`;
+  return cursor ? `and(or(${conversation}),or(${historyCursorFilter(cursor)}))` : conversation;
+}
+
 /** Merge a fetched page with realtime state, preferring already-observed versions of duplicate IDs. */
 // eslint-disable-next-line react-refresh/only-export-components
 export function reconcileHistoryPage<T extends { id: string; created_at: string }>(

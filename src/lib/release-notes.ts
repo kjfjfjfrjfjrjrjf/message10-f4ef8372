@@ -23,6 +23,30 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.27",
+    date: "2026-12-09",
+    title: "チャットを縦に広げ、下書きと履歴表示を修正しました",
+    items: [
+      "会話中は下部メニューを隠し、メッセージ欄をさらに広くしました。",
+      "保存した下書きが会話を開いたときに消える問題を修正しました。",
+      "最新ページへ戻ったときに末尾へ移動し、個別トークの履歴取得条件を保つようにしました。",
+    ],
+    details: [
+      {
+        text: "個別・グループ会話中は下部メニューを隠し、メッセージ表示に使える縦幅を増やします。",
+        category: "改善",
+        usage: "トーク上部の「戻る」から一覧へ戻れます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "会話ごとに保存した未送信の下書きを開いたときに復元し、最新ページへ戻る操作後は末尾を表示します。",
+        category: "不具合修正",
+        usage: "追加操作は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.25",
     date: "2026-12-09",
     title: "チャットの縦幅を広げ、Escで表示を戻せるようにしました",

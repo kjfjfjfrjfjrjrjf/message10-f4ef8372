@@ -634,7 +634,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       <nav
         aria-label="メインメニュー"
-        className={`z-20 shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur kb:hidden ${chatFocusActive ? "hidden" : ""}`}
+        className={`z-20 shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-xl">
           <Link to="/friends" className={tab} activeProps={active}>

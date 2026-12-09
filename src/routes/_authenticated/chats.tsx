@@ -7,7 +7,7 @@ import {
   TextEditor,
   EditMessage,
   MessageThread,
-  historyCursorFilter,
+  friendHistoryFilter,
   reconcileHistoryPage,
   type HistoryCursor,
 } from "@/components/MessageTools";
@@ -105,6 +105,8 @@ import {
 import { MessageForwarder } from "@/components/MessageForwarder";
 import { decodeAlbumMetadata } from "@/lib/group-board";
 import { decodeSharedLocation, isRetiredStickerMessage } from "@/lib/chat-events";
+import { useChatDraft } from "@/hooks/use-chat-draft";
+import { scrollChatToEndAfterRender } from "@/lib/chat-scroll";
 import {
   enqueueTextMessage,
   getQueuedTextMessages,
@@ -552,8 +554,9 @@ function Conversation({
   onCall: (k: "video" | "audio") => void;
 }) {
   const qc = useQueryClient();
+  const draftKey = `soratalk-draft-${me.id}-${friend.id}`;
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const [text, setText] = useState("");
+  const [text, setText] = useChatDraft(draftKey);
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [before, setBefore] = useState<HistoryCursor | null>(null);
@@ -577,6 +580,7 @@ function Conversation({
   const [find, setFind] = useState("");
   const [friendTyping, setFriendTyping] = useState(false);
   const [atBottom, setAtBottom] = useState(true);
+  const scrollToLatestAfterLoad = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const typingCh = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const lastTypingSent = useRef(0);
@@ -616,14 +620,6 @@ function Conversation({
           (m.body.toLowerCase().includes(fq) || (m.file_name ?? "").toLowerCase().includes(fq)),
       )
     : msgs;
-  const draftKey = `soratalk-draft-${me.id}-${friend.id}`;
-  useEffect(() => {
-    setText(localStorage.getItem(draftKey) ?? "");
-  }, [draftKey]);
-  useEffect(() => {
-    if (text) localStorage.setItem(draftKey, text);
-    else localStorage.removeItem(draftKey);
-  }, [text, draftKey]);
   const end = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -675,25 +671,27 @@ function Conversation({
   }, [me.id, friend.id, qc]);
 
   useEffect(() => {
-    let history = supabase
+    const history = supabase
       .from("messages")
       .select("*")
-      .or(
-        `and(sender_id.eq.${me.id},receiver_id.eq.${friend.id}),and(sender_id.eq.${friend.id},receiver_id.eq.${me.id})`,
-      )
+      .or(friendHistoryFilter(me.id, friend.id, before))
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(MESSAGE_WINDOW);
-    if (before) history = history.or(historyCursorFilter(before));
     let alive = true;
     history.then(({ data, error }) => {
       if (!alive) return;
       if (error) {
+        scrollToLatestAfterLoad.current = false;
         toast.error("メッセージを取得できませんでした");
         return;
       }
       setHasOlder(data?.length === MESSAGE_WINDOW);
       setMsgs((prev) => reconcileHistoryPage(prev, (data ?? []).reverse(), !before));
+      if (scrollToLatestAfterLoad.current) {
+        scrollToLatestAfterLoad.current = false;
+        scrollChatToEndAfterRender(end.current, () => setAtBottom(true));
+      }
       readPulse.current?.notifyDataChange(
         (data ?? []).filter((m) => m.receiver_id === me.id && !m.read_at).map((m) => m.id),
       );
@@ -1052,7 +1050,14 @@ function Conversation({
               </Button>
             )}
             {before && (
-              <Button variant="secondary" size="sm" onClick={() => setBefore(null)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  scrollToLatestAfterLoad.current = true;
+                  setBefore(null);
+                }}
+              >
                 最新に戻る
               </Button>
             )}
