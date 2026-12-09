@@ -23,6 +23,24 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.33",
+    date: "2026-12-09",
+    title: "再読み込み後の表示を速くしました",
+    items: [
+      "ログイン済みの再読み込みで、認証サーバーの応答を待ってから画面を開く処理をなくしました。",
+      "ログイン情報がない場合は、引き続きログイン画面へ案内します。",
+      "データへのアクセスは引き続きDBの認証・権限確認に従います。",
+    ],
+    details: [
+      {
+        text: "認証済みページの入口では端末に保存されたセッションを確認し、ネットワーク越しのユーザー照会を待たずに画面を表示します。データ取得はDBの認証とRLSで保護されます。",
+        category: "不具合修正",
+        usage: "ログイン済みの状態でページを再読み込みしてください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.32",
     date: "2026-12-09",
     title: "自動更新を速め、戻るボタンを大きくしました",

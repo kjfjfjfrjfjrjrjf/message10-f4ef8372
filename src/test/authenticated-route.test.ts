@@ -21,18 +21,18 @@ beforeEach(() => {
 });
 
 describe("Authenticated route session recovery", () => {
-  it("uses the persisted session when getUser fails transiently", async () => {
-    mocks.getUser.mockResolvedValue({ data: { user: null }, error: { message: "network error" } });
+  it("uses the persisted session without waiting for a network user lookup", async () => {
     mocks.getSession.mockResolvedValue({ data: { session: { user: { id: "persisted-user" } } } });
 
     await expect(beforeLoad()).resolves.toEqual({ userId: "persisted-user" });
     expect(mocks.getSession).toHaveBeenCalledOnce();
+    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 
-  it("redirects when there is no verified user or persisted session", async () => {
-    mocks.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  it("redirects when there is no persisted session", async () => {
+    mocks.getSession.mockResolvedValue({ data: { session: null } });
 
     await expect(beforeLoad()).rejects.toMatchObject({ type: "redirect", to: "/auth" });
-    expect(mocks.getSession).not.toHaveBeenCalled();
+    expect(mocks.getUser).not.toHaveBeenCalled();
   });
 });
