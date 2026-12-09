@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { createQueryRefresh } from "@/lib/query-refresh";
+import { createQueryRefresh, UNREAD_REFRESH_MIN_INTERVAL_MS } from "@/lib/query-refresh";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -24,7 +24,9 @@ describe("bounded realtime query refresh bursts", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["unread"] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["group-unread"] });
     refresh.invalidate(["unread"]);
-    await vi.advanceTimersByTimeAsync(100);
+    await vi.advanceTimersByTimeAsync(UNREAD_REFRESH_MIN_INTERVAL_MS - 1);
+    expect(invalidate).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
     expect(invalidate).toHaveBeenCalledTimes(3);
     expect(client.getDefaultOptions().queries?.staleTime).toBeUndefined();
     refresh.dispose();
@@ -43,6 +45,24 @@ describe("bounded realtime query refresh bursts", () => {
     expect(invalidate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(10);
     expect(invalidate).toHaveBeenCalledTimes(1);
+    refresh.dispose();
+    client.clear();
+  });
+
+  it("bounds sustained unread recounts while retaining one trailing refresh", async () => {
+    const client = new QueryClient();
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    const refresh = createQueryRefresh(client);
+    refresh.invalidate(["group-unread"]);
+    await vi.advanceTimersByTimeAsync(100);
+    for (let i = 0; i < 60; i++) {
+      refresh.invalidate(["group-unread"]);
+      await vi.advanceTimersByTimeAsync(100);
+    }
+    expect(invalidate).toHaveBeenCalledTimes(7);
+    refresh.invalidate(["group-unread"]);
+    await vi.advanceTimersByTimeAsync(UNREAD_REFRESH_MIN_INTERVAL_MS);
+    expect(invalidate).toHaveBeenCalledTimes(8);
     refresh.dispose();
     client.clear();
   });

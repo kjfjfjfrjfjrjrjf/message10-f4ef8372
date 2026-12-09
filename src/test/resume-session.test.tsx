@@ -13,6 +13,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 describe("Resume saved login", () => {
+  it("stops showing the resume check when add-account mode is selected mid-request", async () => {
+    let resolveSession!: (value: { data: { session: { user: { id: string } } | null } }) => void;
+    mocks.getSession.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSession = resolve;
+      }),
+    );
+    const { result, rerender } = renderHook(({ skip }) => useResumeSession(skip), {
+      initialProps: { skip: false },
+    });
+    await waitFor(() => expect(result.current).toBe(true));
+    rerender({ skip: true });
+    expect(result.current).toBe(false);
+    resolveSession({ data: { session: { user: { id: "saved-user" } } } });
+    await waitFor(() => expect(mocks.getSession).toHaveBeenCalledOnce());
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
   it("opens chats when a saved session exists", async () => {
     mocks.getSession.mockResolvedValue({ data: { session: { user: { id: "test-user" } } } });
     renderHook(() => useResumeSession());

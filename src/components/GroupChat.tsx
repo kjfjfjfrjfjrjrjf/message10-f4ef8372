@@ -477,7 +477,6 @@ export function GroupConversation({
   }, [group.id, me.id, qc]);
 
   useEffect(() => {
-    const refresh = createQueryRefresh(qc);
     let history = supabase
       .from("group_messages")
       .select("*")
@@ -499,10 +498,14 @@ export function GroupConversation({
         (data ?? []).filter((m) => m.sender_id !== me.id).map((m) => m.id),
       );
     });
-    const upsert = (m: GMsg) =>
-      setMsgs((prev) =>
-        before && !prev.some((x) => x.id === m.id) ? prev : messageWindow(prev, m),
-      );
+    return () => {
+      alive = false;
+    };
+  }, [group.id, me.id, before]);
+
+  useEffect(() => {
+    const refresh = createQueryRefresh(qc);
+    const upsert = (m: GMsg) => setMsgs((prev) => messageWindow(prev, m));
     const ch = supabase
       .channel(`group-${group.id}-${Math.random().toString(36).slice(2)}`)
       .on(
@@ -547,11 +550,10 @@ export function GroupConversation({
       )
       .subscribe();
     return () => {
-      alive = false;
       refresh.dispose();
       supabase.removeChannel(ch);
     };
-  }, [group.id, me.id, qc, before]);
+  }, [group.id, me.id, qc]);
 
   const lastMsg = msgs[msgs.length - 1];
   useEffect(() => {

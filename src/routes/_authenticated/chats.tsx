@@ -637,10 +637,13 @@ function Conversation({
         (data ?? []).filter((m) => m.receiver_id === me.id && !m.read_at).map((m) => m.id),
       );
     });
-    const upsert = (m: Msg) =>
-      setMsgs((prev) =>
-        before && !prev.some((x) => x.id === m.id) ? prev : messageWindow(prev, m),
-      );
+    return () => {
+      alive = false;
+    };
+  }, [me.id, friend.id, before]);
+
+  useEffect(() => {
+    const upsert = (m: Msg) => setMsgs((prev) => messageWindow(prev, m));
     const mine = (m: Msg) =>
       (m.sender_id === friend.id && m.receiver_id === me.id) ||
       (m.sender_id === me.id && m.receiver_id === friend.id);
@@ -680,10 +683,9 @@ function Conversation({
       )
       .subscribe();
     return () => {
-      alive = false;
       supabase.removeChannel(ch);
     };
-  }, [me.id, friend.id, qc, before]);
+  }, [me.id, friend.id]);
 
   const lastMsg = msgs[msgs.length - 1];
   useEffect(() => {

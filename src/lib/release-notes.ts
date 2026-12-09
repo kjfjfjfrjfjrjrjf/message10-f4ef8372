@@ -23,6 +23,39 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.21",
+    date: "2026-12-09",
+    title: "未読更新とログイン切替を安定化しました",
+    items: [
+      "メッセージが続けて届いても、未読件数の全体再集計を1秒以内に1回へ抑えます。",
+      "ログアウト・ログイン・アカウント切替時に、前の利用者の画面キャッシュを破棄します。",
+      "ログイン復帰の確認中にアカウント追加へ切り替えても、読み込み表示が残らないようにしました。",
+      "ビデオ通話は1080p優先と大画面・全画面表示を維持し、LiveKit設定済み環境ではSFU中継を利用します。",
+    ],
+    details: [
+      {
+        text: "未読件数の再集計は最初のイベントをすぐ反映し、連続イベントをまとめて最大1秒に1回とします。通知・メッセージ自体は引き続きRealtimeで受信します。",
+        category: "性能・安全性",
+        usage: "追加操作は不要です。新しいデータベース変更はありません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "認証状態が変わるとユーザー別クエリキャッシュを消去し、トークン更新だけではキャッシュを消去しません。ログイン復帰チェックも画面切替時に解除します。",
+        category: "不具合修正",
+        usage: "保存済みログインやアカウント切替を通常どおりご利用ください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "通話映像の高画質優先・タイルの全画面表示は維持します。LiveKitのサーバー設定がある環境ではSFUを使い、未設定時は従来の直結方式になります。直結方式は参加者が増えるほど端末の送信負荷が増えるため、多人数での負荷軽減には既存LiveKit接続の設定が必要です。",
+        category: "改善",
+        usage:
+          "映像タイル右上のボタンで大画面表示に切り替えられます。SFUのURL・API情報はサーバー側環境変数に設定してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+    ],
+  },
+  {
     version: "2.3.20",
     date: "2026-12-08",
     title: "通話・予約メッセージ・グループ参加の安全性を強化しました",
