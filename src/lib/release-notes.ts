@@ -23,6 +23,30 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "2.3.32",
+    date: "2026-12-09",
+    title: "自動更新を速め、戻るボタンを大きくしました",
+    items: [
+      "新しい版の確認を5秒ごとに行います。",
+      "更新をすぐ適用できなかった場合も、最大30秒後に再試行します。",
+      "個別・グループトークの「戻る」ボタンを押しやすくしました。",
+    ],
+    details: [
+      {
+        text: "表示中のアプリは5秒ごとに最新版を確認し、再読み込みが保留された場合も再試行を予約します。入力中・通話中・ダイアログ表示中は操作を妨げないよう待機します。",
+        category: "不具合修正",
+        usage: "追加操作は不要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "個別トークとグループトークの戻るボタンを大きくし、タップしやすくしました。",
+        category: "改善",
+        usage: "トーク上部左側の「戻る」を押してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "2.3.31",
     date: "2026-12-09",
     title: "未読トーク絞り込みと音声通話の復旧を追加しました",

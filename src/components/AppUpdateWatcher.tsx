@@ -3,7 +3,7 @@ import { APP_VERSION } from "@/lib/app-version";
 import {
   APP_UPDATE_CHECK_INTERVAL_MS,
   APP_UPDATE_IDLE_DELAY_MS,
-  APP_UPDATE_RELOAD_RETRY_WINDOW_MS,
+  getAppUpdateRetryDelay,
   isNewerAppVersion,
 } from "@/lib/app-update";
 
@@ -59,11 +59,11 @@ export function AppUpdateWatcher() {
         try {
           const rawState = sessionStorage.getItem(RELOAD_STATE_KEY);
           const previous = rawState ? (JSON.parse(rawState) as ReloadState) : null;
-          if (
-            previous?.version === pendingVersion &&
-            Date.now() - previous.at < APP_UPDATE_RELOAD_RETRY_WINDOW_MS
-          )
+          const retryDelay = getAppUpdateRetryDelay(previous, pendingVersion, Date.now());
+          if (retryDelay > 0) {
+            reloadTimer = window.setTimeout(() => scheduleReload(), retryDelay);
             return;
+          }
           sessionStorage.setItem(
             RELOAD_STATE_KEY,
             JSON.stringify({ version: pendingVersion, at: Date.now() } satisfies ReloadState),

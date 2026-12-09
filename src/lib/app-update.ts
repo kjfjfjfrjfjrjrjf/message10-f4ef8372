@@ -1,6 +1,15 @@
-export const APP_UPDATE_CHECK_INTERVAL_MS = 60_000;
+export const APP_UPDATE_CHECK_INTERVAL_MS = 5_000;
 export const APP_UPDATE_IDLE_DELAY_MS = 10_000;
-export const APP_UPDATE_RELOAD_RETRY_WINDOW_MS = 120_000;
+export const APP_UPDATE_RELOAD_RETRY_WINDOW_MS = 30_000;
+
+export function getAppUpdateRetryDelay(
+  previous: { version: string; at: number } | null | undefined,
+  pendingVersion: string,
+  now: number,
+): number {
+  if (previous?.version !== pendingVersion) return 0;
+  return Math.max(0, APP_UPDATE_RELOAD_RETRY_WINDOW_MS - (now - previous.at));
+}
 
 function parseVersion(version: string): number[] | null {
   if (!/^\d+\.\d+\.\d+$/.test(version)) return null;
