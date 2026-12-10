@@ -8,6 +8,7 @@ import {
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
+  CALL_VIDEO_SIMULCAST_LAYERS,
   setCallAudioOutput,
   MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
@@ -121,6 +122,10 @@ describe("call track subscriptions", () => {
   it("caps camera and screen-share bandwidth to reduce congestion over long routes", () => {
     expect(CALL_VIDEO_MAX_BITRATE).toBe(5_000_000);
     expect(CALL_SCREEN_SHARE_MAX_BITRATE).toBe(4_000_000);
+    expect(CALL_VIDEO_SIMULCAST_LAYERS.map(({ width, height }) => [width, height])).toEqual([
+      [640, 360],
+      [1280, 720],
+    ]);
   });
 
   it("does not resend an unchanged subscription request", () => {

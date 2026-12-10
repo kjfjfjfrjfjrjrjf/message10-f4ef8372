@@ -25,6 +25,7 @@ import {
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
+  CALL_VIDEO_SIMULCAST_LAYERS,
   CALL_CAMERA_DEGRADATION_PREFERENCE,
   CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
   getNextCameraDevice,
@@ -358,6 +359,7 @@ function CallPage() {
           maxBitrate: CALL_VIDEO_MAX_BITRATE,
           maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,
         },
+        videoSimulcastLayers: CALL_VIDEO_SIMULCAST_LAYERS,
         screenShareEncoding: {
           maxBitrate: CALL_SCREEN_SHARE_MAX_BITRATE,
           maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,

@@ -1,3 +1,5 @@
+import { VideoPresets } from "livekit-client";
+
 export type CallMediaKind = "audio" | "video";
 
 export const CALL_VIDEO_RESOLUTION = {
@@ -8,6 +10,7 @@ export const CALL_VIDEO_RESOLUTION = {
 
 export const CALL_VIDEO_MAX_BITRATE = 5_000_000;
 export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
+export const CALL_VIDEO_SIMULCAST_LAYERS = [VideoPresets.h360, VideoPresets.h720];
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 

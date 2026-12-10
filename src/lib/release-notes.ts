@@ -80,6 +80,24 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.57",
+    date: "2026-12-10",
+    title: "遠距離通話の映像レイヤーを最適化",
+    items: [
+      "2K映像を維持しながら720p・360pの代替レイヤーを追加し、回線混雑時に映像が詰まりにくくします。",
+    ],
+    details: [
+      {
+        text: "通話映像に720p・360pの代替レイヤーを用意し、LiveKit SFUが受信側の表示サイズや回線状況に応じて選択しやすくします。良好な回線では最大2K映像を維持します。",
+        category: "性能・安全性",
+        usage:
+          "通話中に自動で適用されます。距離や回線経路による遅延そのものをなくす設定ではありません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.55",
     date: "2026-12-10",
     title: "音声文字起こし機能を削除",
