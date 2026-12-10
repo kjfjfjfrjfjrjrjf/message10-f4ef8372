@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.19",
+    date: "2026-12-10",
+    title: "通話通知を重複させないようにしました",
+    items: [
+      "画面表示中の通話は、Push通知ではなく着信画面の通知を一回だけ鳴らします。",
+      "バックグラウンドでも通話通知の振動は一回だけに統一しました。",
+      "音声通話とビデオ通話の着信が二重に通知されないようにしました。",
+    ],
+  },
+  {
     version: "3.4.17",
     date: "2026-12-10",
     title: "警告と再利用時の不具合をなくしました",

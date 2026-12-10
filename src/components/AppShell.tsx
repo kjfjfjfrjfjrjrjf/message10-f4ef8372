@@ -68,27 +68,22 @@ function ring(): () => void {
   try {
     const ctx = new AudioContext();
     let stopped = false;
-    const beep = () => {
-      if (stopped) return;
-      [0, 0.35].forEach((d) => {
-        const o = ctx.createOscillator();
-        const g = ctx.createGain();
-        o.frequency.value = 880;
-        g.gain.setValueAtTime(0.15, ctx.currentTime + d);
-        g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + d + 0.3);
-        o.connect(g).connect(ctx.destination);
-        o.start(ctx.currentTime + d);
-        o.stop(ctx.currentTime + d + 0.3);
-      });
-    };
-    beep();
-    const t = setInterval(beep, 2000);
-    const auto = setTimeout(() => stop(), 30000);
+    [0, 0.35].forEach((d) => {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.frequency.value = 880;
+      g.gain.setValueAtTime(0.15, ctx.currentTime + d);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + d + 0.3);
+      o.connect(g).connect(ctx.destination);
+      o.start(ctx.currentTime + d);
+      o.stop(ctx.currentTime + d + 0.3);
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(300);
+    }
     const stop = () => {
       if (stopped) return;
       stopped = true;
-      clearInterval(t);
-      clearTimeout(auto);
       ctx.close().catch(() => {});
     };
     return stop;
@@ -331,6 +326,11 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!("serviceWorker" in navigator)) return;
     const onMessage = (event: MessageEvent) => {
       if (event.data?.type !== "soratalk:push") return;
+      const tag = event.data.payload?.tag;
+      if (typeof tag === "string" && tag.startsWith("call-")) {
+        event.ports[0]?.postMessage({ handled: true });
+        return;
+      }
       const payload = parseForegroundMessagePush(event.data.payload);
       const handled = payload ? handleForegroundPush.current(payload) : false;
       event.ports[0]?.postMessage({ handled });

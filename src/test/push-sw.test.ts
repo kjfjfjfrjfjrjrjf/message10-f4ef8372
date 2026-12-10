@@ -49,6 +49,24 @@ async function dispatchMessagePush(handlers: Map<string, (event: never) => void>
   await pending;
 }
 
+async function dispatchCallPush(handlers: Map<string, (event: never) => void>) {
+  let pending: Promise<void> | undefined;
+  handlers.get("push")?.({
+    data: {
+      json: () => ({
+        title: "フレンドさんからビデオ通話",
+        body: "タップして参加",
+        url: "/call/call-id",
+        tag: "call-call-id",
+      }),
+    },
+    waitUntil: (promise: Promise<void>) => {
+      pending = promise;
+    },
+  } as never);
+  await pending;
+}
+
 describe("push service worker foreground handoff", () => {
   it("suppresses a system notification only when a visible app confirms handling", async () => {
     const client = {
@@ -77,5 +95,40 @@ describe("push service worker foreground handoff", () => {
     await dispatchMessagePush(worker.handlers);
 
     expect(worker.showNotification).toHaveBeenCalledOnce();
+  });
+
+  it("hands call pushes to the visible app and does not show a duplicate system notification", async () => {
+    const client = {
+      focused: true,
+      visibilityState: "visible",
+      postMessage: vi.fn((_message, ports: MessagePort[]) =>
+        ports[0]?.postMessage({ handled: true }),
+      ),
+    };
+    const worker = createWorker(client);
+
+    await dispatchCallPush(worker.handlers);
+
+    expect(client.postMessage).toHaveBeenCalledOnce();
+    expect(worker.showNotification).not.toHaveBeenCalled();
+  });
+
+  it("vibrates a background call notification only once", async () => {
+    const client = {
+      focused: false,
+      visibilityState: "hidden",
+      postMessage: vi.fn(),
+    };
+    const worker = createWorker(client);
+
+    await dispatchCallPush(worker.handlers);
+
+    expect(worker.showNotification).toHaveBeenCalledWith(
+      "フレンドさんからビデオ通話",
+      expect.objectContaining({
+        renotify: false,
+        vibrate: [300],
+      }),
+    );
   });
 });

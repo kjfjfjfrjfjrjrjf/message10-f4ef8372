@@ -52,16 +52,22 @@ self.addEventListener("push", (event) => {
             if (await askForegroundClient(client, data)) return;
           }
         } else if (visible.length) return;
+      } else {
+        const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+        const visible = wins.filter((c) => c.focused && c.visibilityState === "visible");
+        for (const client of visible) {
+          if (await askForegroundClient(client, data)) return;
+        }
       }
       await self.registration.showNotification(title, {
         body: data.body || "",
         icon: "/icon-512.png",
         badge: "/icon-512.png",
         tag: data.tag || undefined,
-        renotify: !!data.tag,
+        renotify: !isCall && !!data.tag,
         silent: !!data.silent,
         requireInteraction: typeof data.tag === "string" && data.tag.startsWith("call-"),
-        vibrate: isCall ? [300, 150, 300, 150, 300] : [80, 60, 80],
+        vibrate: isCall ? [300] : [80, 60, 80],
         data: { url: data.url || "/chats" },
       });
     })(),
