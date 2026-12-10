@@ -1,13 +1,13 @@
 export type CallMediaKind = "audio" | "video";
 
 export const CALL_VIDEO_RESOLUTION = {
-  width: 7680,
-  height: 4320,
+  width: 2560,
+  height: 1440,
   frameRate: 30,
 } as const;
 
-export const CALL_VIDEO_MAX_BITRATE = 25_000_000;
-export const CALL_SCREEN_SHARE_MAX_BITRATE = 15_000_000;
+export const CALL_VIDEO_MAX_BITRATE = 5_000_000;
+export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
@@ -31,7 +31,7 @@ export function getNextCameraDevice<T extends { deviceId: string }>(
   return devices[(activeIndex + 1 + devices.length) % devices.length] ?? null;
 }
 
-/** Request 8K30 where supported; browser and device constraints remain best-effort. */
+/** Request 1440p30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
@@ -58,7 +58,7 @@ export function getCameraSwitchConstraints(deviceId: string): MediaStreamConstra
   };
 }
 
-/** Prefer 8K30 display capture where the browser and display support it. */
+/** Prefer 1440p30 display capture where the browser and display support it. */
 export function getScreenShareConstraints(): MediaStreamConstraints {
   return {
     video: {

@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.47",
+    date: "2026-12-10",
+    title: "遠距離通話向けに2K画質と帯域を調整",
+    items: [
+      "カメラ・画面共有を最大2K/30fpsにし、映像の帯域上限を下げて長距離回線での混雑を抑えます。",
+      "参加者の映像は表示ページ単位で受信し、音声は参加者全員分を維持します。",
+    ],
+    details: [
+      {
+        text: "カメラを最大2560×1440/30fps、送信上限5Mbpsに調整しました。回線が対応する範囲で解像度を保ち、混雑時はフレームレートを優先します。",
+        category: "性能・安全性",
+        usage: "通話中に自動で適用されます。端末・回線が対応しない場合は実際の解像度が下がります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "画面共有も最大2560×1440/30fps・4Mbpsにし、遠距離回線で送るデータ量を抑えます。",
+        category: "改善",
+        usage: "画面共有中に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.46",
     date: "2026-12-10",
     title: "アプリアイコンの青色を濃く調整",

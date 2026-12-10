@@ -30,12 +30,12 @@ describe("getCallMediaConstraints", () => {
     expect(getNextCameraDevice(cameras.slice(0, 1), "front")).toBeNull();
   });
 
-  it("requests 8K30 video capture for large call tiles", () => {
+  it("requests 1440p30 video capture for long-distance calls", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
       video: {
-        width: { ideal: 7680 },
-        height: { ideal: 4320 },
+        width: { ideal: 2560 },
+        height: { ideal: 1440 },
         frameRate: { ideal: 30 },
       },
     });
@@ -50,8 +50,8 @@ describe("getCallMediaConstraints", () => {
       audio: false,
       video: {
         deviceId: { exact: "rear" },
-        width: { ideal: 7680 },
-        height: { ideal: 4320 },
+        width: { ideal: 2560 },
+        height: { ideal: 1440 },
         frameRate: { ideal: 30 },
       },
     });
@@ -82,11 +82,11 @@ describe("getCallMediaConstraints", () => {
 });
 
 describe("getScreenShareConstraints", () => {
-  it("requests 8K30 display capture where supported", () => {
+  it("requests 1440p30 display capture where supported", () => {
     expect(getScreenShareConstraints()).toEqual({
       video: {
-        width: { ideal: 7680 },
-        height: { ideal: 4320 },
+        width: { ideal: 2560 },
+        height: { ideal: 1440 },
         frameRate: { ideal: 30 },
       },
       audio: false,
@@ -114,13 +114,13 @@ describe("call track subscriptions", () => {
     expect(shouldSubscribeCallTrack("video", false)).toBe(false);
   });
 
-  it("targets 8K 30fps capture without requiring unsupported device constraints", () => {
-    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 7680, height: 4320, frameRate: 30 });
+  it("targets 1440p 30fps capture without requiring unsupported device constraints", () => {
+    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 2560, height: 1440, frameRate: 30 });
   });
 
-  it("limits simultaneous 8K camera and screen-share bandwidth", () => {
-    expect(CALL_VIDEO_MAX_BITRATE).toBe(25_000_000);
-    expect(CALL_SCREEN_SHARE_MAX_BITRATE).toBe(15_000_000);
+  it("caps camera and screen-share bandwidth to reduce congestion over long routes", () => {
+    expect(CALL_VIDEO_MAX_BITRATE).toBe(5_000_000);
+    expect(CALL_SCREEN_SHARE_MAX_BITRATE).toBe(4_000_000);
   });
 
   it("does not resend an unchanged subscription request", () => {
