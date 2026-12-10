@@ -80,6 +80,22 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.49",
+    date: "2026-12-10",
+    title: "通話接続と参加者情報の取得を並行化",
+    items: ["参加者情報の取得をSFU接続と並行して行い、通話開始時の待ち時間を短縮します。"],
+    details: [
+      {
+        text: "参加者確認後、プロフィール取得とSFU接続を並行して進め、通話開始時の待ち時間を減らします。",
+        category: "性能・安全性",
+        usage:
+          "通話開始時に自動で適用されます。通話中のネットワーク遅延そのものをなくす変更ではありません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.48",
     date: "2026-12-10",
     title: "最寄りのSFUエッジを事前準備して通話接続を効率化",

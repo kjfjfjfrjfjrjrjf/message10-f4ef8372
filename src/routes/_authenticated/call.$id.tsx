@@ -487,20 +487,26 @@ function CallPage() {
           navigate({ to: "/chats" });
           return;
         }
-        const peerProfiles = await getProfiles([...allowed]);
+        const peerProfilesPromise = getProfiles([...allowed]);
         profiles.set(me.id, { name: me.display_name, avatar: me.avatar_path });
-        for (const profile of peerProfiles)
-          profiles.set(profile.id, { name: profile.display_name, avatar: profile.avatar_path });
-        setFaces(Object.fromEntries(profiles));
         setMyId(me.id);
         setKind(call.kind === "audio" ? "audio" : "video");
-        await connectionPreparation;
-        if (closed) return;
-        await room.connect(sfuConnection.serverUrl, sfuConnection.token, { autoSubscribe: false });
+        const [peerProfiles] = await Promise.all([
+          peerProfilesPromise,
+          connectionPreparation.then(() => {
+            if (closed) return;
+            return room.connect(sfuConnection.serverUrl, sfuConnection.token, {
+              autoSubscribe: false,
+            });
+          }),
+        ]);
         if (closed) {
           void room.disconnect();
           return;
         }
+        for (const profile of peerProfiles)
+          profiles.set(profile.id, { name: profile.display_name, avatar: profile.avatar_path });
+        setFaces(Object.fromEntries(profiles));
         setSfuConnected(true);
         const refreshNetworkStats = async () => {
           if (statsInFlight) return;
