@@ -27,6 +27,7 @@ import { AppVersion } from "@/components/AppVersion";
 import { ChatDisplaySetting } from "@/components/ChatDisplaySetting";
 import { ExperienceSettings } from "@/components/ExperienceSettings";
 import { PhotoUploadSettings } from "@/components/PhotoUploadSettings";
+import { EncryptedBackupPanel } from "@/components/EncryptedBackupPanel";
 import { reopenFirstRunGuide } from "@/lib/first-run-guide";
 import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
@@ -147,6 +148,7 @@ function SettingsPage() {
       <ChatDisplaySetting />
       <ExperienceSettings />
       <PhotoUploadSettings userId={userId} />
+      <EncryptedBackupPanel userId={userId} />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="font-bold">初回ガイド</h2>
         <p className="mt-1 text-sm text-muted-foreground">

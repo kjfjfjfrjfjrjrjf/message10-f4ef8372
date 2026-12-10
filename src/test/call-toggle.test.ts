@@ -48,7 +48,7 @@ describe("applySfuDeviceToggle", () => {
     expect(toastError).toHaveBeenCalledWith("通話デバイスを切り替えられませんでした");
   });
 
-  it("updates UI state after a 1080p camera toggle resolves", async () => {
+  it("updates UI state after an 8K camera toggle resolves", async () => {
     const setCameraEnabled = vi.fn().mockResolvedValue(undefined);
     const onSuccess = vi.fn();
 
@@ -61,7 +61,7 @@ describe("applySfuDeviceToggle", () => {
 
     expect(setCameraEnabled).toHaveBeenCalledWith(false, {
       resolution: CALL_VIDEO_RESOLUTION,
-      frameRate: { ideal: 60 },
+      frameRate: { ideal: 30 },
     });
     expect(onSuccess).toHaveBeenCalledOnce();
     expect(toastError).not.toHaveBeenCalled();
@@ -80,7 +80,7 @@ describe("applySfuDeviceToggle", () => {
 
     expect(setCameraEnabled).toHaveBeenCalledWith(false, {
       resolution: CALL_VIDEO_RESOLUTION,
-      frameRate: { ideal: 60 },
+      frameRate: { ideal: 30 },
     });
     expect(onSuccess).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith("通話デバイスを切り替えられませんでした");

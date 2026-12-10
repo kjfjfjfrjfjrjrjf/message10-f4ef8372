@@ -132,7 +132,12 @@ export async function shrinkPhoto(
       if (bmp.width < 1 || bmp.height < 1) return file;
       const maxDimension = options.maxDimension ?? CHAT_PHOTO_PRESETS[2]!.maxDimension;
       const scale = Math.min(1, maxDimension / Math.max(bmp.width, bmp.height));
-      if (scale === 1) return file;
+      const shouldOptimizeJpeg =
+        scale === 1 &&
+        file.type.toLowerCase() === "image/jpeg" &&
+        file.size >= 4 * 1024 * 1024 &&
+        bmp.width * bmp.height <= 40_000_000;
+      if (scale === 1 && !shouldOptimizeJpeg) return file;
 
       const quality = options.quality ?? CHAT_PHOTO_PRESETS[2]!.quality;
       const canvas = document.createElement("canvas");
@@ -144,7 +149,7 @@ export async function shrinkPhoto(
       const blob = await new Promise<Blob | null>((resolve) =>
         canvas.toBlob(resolve, "image/jpeg", quality),
       );
-      if (!blob) return file;
+      if (!blob || (shouldOptimizeJpeg && blob.size >= file.size)) return file;
       return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
     } finally {
       bmp.close();

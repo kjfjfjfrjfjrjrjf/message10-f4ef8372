@@ -15,13 +15,13 @@ const report = (stats: Record<string, unknown>[]): RTCStatsReport =>
   new Map(stats.map((stat, index) => [String(index), stat])) as unknown as RTCStatsReport;
 
 describe("getCallMediaConstraints", () => {
-  it("prefers 1080p video capture for large call tiles", () => {
+  it("requests 8K30 video capture for large call tiles", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
       video: {
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
-        frameRate: { ideal: 60 },
+        width: { ideal: 7680 },
+        height: { ideal: 4320 },
+        frameRate: { ideal: 30 },
       },
     });
   });
@@ -55,12 +55,12 @@ describe("getCallMediaConstraints", () => {
 });
 
 describe("getScreenShareConstraints", () => {
-  it("requests high-resolution display capture for a large screen", () => {
+  it("requests 8K30 display capture where supported", () => {
     expect(getScreenShareConstraints()).toEqual({
       video: {
-        width: { ideal: 1920 },
-        height: { ideal: 1080 },
-        frameRate: { ideal: 60 },
+        width: { ideal: 7680 },
+        height: { ideal: 4320 },
+        frameRate: { ideal: 30 },
       },
       audio: false,
     });
@@ -87,8 +87,8 @@ describe("call track subscriptions", () => {
     expect(shouldSubscribeCallTrack("video", false)).toBe(false);
   });
 
-  it("targets 1080p 60fps capture without requiring unsupported device constraints", () => {
-    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 1920, height: 1080, frameRate: 60 });
+  it("targets 8K 30fps capture without requiring unsupported device constraints", () => {
+    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 7680, height: 4320, frameRate: 30 });
   });
 
   it("does not resend an unchanged subscription request", () => {

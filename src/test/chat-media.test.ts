@@ -103,6 +103,42 @@ describe("attachment rules", () => {
     await expect(shrinkPhoto(original)).resolves.toBe(original);
   });
 
+  it("re-encodes large 8K JPEGs only when the result is smaller", async () => {
+    const bitmap = { width: 7680, height: 4320, close: vi.fn() } as ImageBitmap;
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array(1000)], { type: "image/jpeg" }));
+    });
+
+    const original = new File([new Uint8Array(5 * 1024 * 1024)], "large.jpg", {
+      type: "image/jpeg",
+    });
+    const optimized = await shrinkPhoto(original);
+
+    expect(optimized.name).toBe("large.jpg");
+    expect(optimized.size).toBe(1000);
+    expect(bitmap.close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a large JPEG when the optimized result would increase its size", async () => {
+    const bitmap = { width: 7680, height: 4320, close: vi.fn() } as ImageBitmap;
+    vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+      callback(new Blob([new Uint8Array(6 * 1024 * 1024)], { type: "image/jpeg" }));
+    });
+    const original = new File([new Uint8Array(5 * 1024 * 1024)], "large.jpg", {
+      type: "image/jpeg",
+    });
+
+    await expect(shrinkPhoto(original)).resolves.toBe(original);
+  });
+
   it("preserves the source image if an 8K canvas cannot be created", async () => {
     const bitmap = { width: 10000, height: 7500, close: vi.fn() } as ImageBitmap;
     vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));

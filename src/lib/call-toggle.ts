@@ -17,7 +17,7 @@ export async function applySfuDeviceToggle(
     } else {
       await participant.setCameraEnabled(enabled, {
         resolution: CALL_VIDEO_RESOLUTION,
-        frameRate: { ideal: 60 },
+        frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
       });
     }
     onSuccess();

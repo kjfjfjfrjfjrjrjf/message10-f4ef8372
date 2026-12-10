@@ -80,7 +80,7 @@ describe("App version display", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[0]!);
 
     const details = screen.getByLabelText(`v${LATEST_RELEASE_VERSION}の詳細`);
-    expect(within(details).getAllByText("不具合修正")).toHaveLength(3);
+    expect(within(details).getAllByText("不具合修正")).toHaveLength(4);
     expect(within(details).queryByText("改善")).not.toBeInTheDocument();
   });
 });

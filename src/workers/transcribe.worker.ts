@@ -20,14 +20,17 @@ function load(onProgress: (p: number) => void) {
   return asr;
 }
 
-self.onmessage = async (ev: MessageEvent<{ id: string; audio: Float32Array }>) => {
+self.onmessage = async (
+  ev: MessageEvent<{ id: string; audio: Float32Array; task?: "transcribe" | "translate" }>,
+) => {
   const { id, audio } = ev.data;
+  const task = ev.data.task === "translate" ? "translate" : "transcribe";
   try {
     const run = await load((p) => self.postMessage({ id, type: "progress", progress: p }));
     self.postMessage({ id, type: "working" });
     const out = await run(audio, {
       language: "japanese",
-      task: "transcribe",
+      task,
       chunk_length_s: 30,
       stride_length_s: 5,
     });

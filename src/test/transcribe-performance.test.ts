@@ -35,6 +35,8 @@ it("transfers the decoded audio buffer instead of cloning it to the worker", asy
     },
   );
   const result = await transcribeVoice("performance-test", "https://example.com/test.wav", vi.fn());
-  expect(post).toHaveBeenCalledWith({ id: "performance-test", audio }, [audio.buffer]);
+  expect(post).toHaveBeenCalledWith({ id: "performance-test", audio, task: "transcribe" }, [
+    audio.buffer,
+  ]);
   expect(result.text).toBe("テスト音声です");
 });

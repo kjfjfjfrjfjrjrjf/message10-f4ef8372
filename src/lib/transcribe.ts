@@ -2,6 +2,7 @@ import { summarizeTranscript } from "./voice-summary";
 
 export type Transcript = { text: string; summary: string };
 type Listener = (msg: { type: "progress"; progress: number } | { type: "working" }) => void;
+export type TranscriptTask = "transcribe" | "translate";
 
 const CACHE_PREFIX = "voice-transcript:";
 let worker: Worker | null = null;
@@ -90,12 +91,7 @@ export async function transcribeVoice(
   const hit = cachedTranscript(key);
   if (hit) return hit;
   const audio = await decodeTo16k(url);
-  const text = await new Promise<string>((resolve, reject) => {
-    pending.set(key, { resolve, reject, listen });
-    // Ownership can move to the worker: the main thread never needs this decoded buffer again.
-    const transfer = audio.buffer instanceof ArrayBuffer ? [audio.buffer] : [];
-    getWorker().postMessage({ id: key, audio }, transfer);
-  });
+  const text = await sendToWorker(key, audio, "transcribe", listen);
   const result: Transcript = { text, summary: summarizeTranscript(text) };
   try {
     localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(result));
@@ -103,4 +99,33 @@ export async function transcribeVoice(
     /* storage full: still show */
   }
   return result;
+}
+
+/** Transcribe a temporary call-audio chunk without storing it in the transcript cache. */
+export async function transcribeCallAudio(
+  key: string,
+  blob: Blob,
+  task: TranscriptTask,
+  listen: Listener,
+): Promise<string> {
+  const url = URL.createObjectURL(blob);
+  try {
+    return await sendToWorker(key, await decodeTo16k(url), task, listen);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function sendToWorker(
+  key: string,
+  audio: Float32Array,
+  task: TranscriptTask,
+  listen: Listener,
+): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    pending.set(key, { resolve, reject, listen });
+    // Ownership can move to the worker: the main thread never needs this decoded buffer again.
+    const transfer = audio.buffer instanceof ArrayBuffer ? [audio.buffer] : [];
+    getWorker().postMessage({ id: key, audio, task }, transfer);
+  });
 }

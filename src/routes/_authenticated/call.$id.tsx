@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RemoteTrackPublication, Room, RoomEvent, Track, type Participant } from "livekit-client";
 import {
@@ -33,6 +33,7 @@ import {
   PendingIceCandidates,
 } from "@/lib/ice-candidates";
 import { UserAvatar } from "@/components/UserAvatar";
+import { LiveCallCaptions } from "@/components/LiveCallCaptions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -157,11 +158,14 @@ function CallPage() {
       dynacast: true,
       videoCaptureDefaults: {
         resolution: CALL_VIDEO_RESOLUTION,
-        frameRate: { ideal: 60 },
+        frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
       },
       publishDefaults: {
-        videoEncoding: { maxBitrate: 5_000_000, maxFramerate: 60 },
-        screenShareEncoding: { maxBitrate: 5_000_000, maxFramerate: 60 },
+        videoEncoding: { maxBitrate: 35_000_000, maxFramerate: CALL_VIDEO_RESOLUTION.frameRate },
+        screenShareEncoding: {
+          maxBitrate: 35_000_000,
+          maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,
+        },
       },
     });
     sfuRoom.current = room;
@@ -342,7 +346,7 @@ function CallPage() {
           try {
             await room.localParticipant.setCameraEnabled(true, {
               resolution: CALL_VIDEO_RESOLUTION,
-              frameRate: { ideal: 60 },
+              frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
             });
           } catch {
             setCam(false);
@@ -355,7 +359,10 @@ function CallPage() {
             if (room.localParticipant.isScreenShareEnabled) {
               await room.localParticipant.setScreenShareEnabled(false);
             } else {
-              await room.localParticipant.setScreenShareEnabled(true, { audio: false });
+              await room.localParticipant.setScreenShareEnabled(true, {
+                resolution: CALL_VIDEO_RESOLUTION,
+                audio: false,
+              });
             }
             updateLocal();
           } catch {
@@ -817,6 +824,10 @@ function CallPage() {
   }, [local, screen, cam]);
 
   const list = Object.values(peers);
+  const captionStreams = useMemo(
+    () => [local, ...Object.values(peers).map((peer) => peer.stream)],
+    [local, peers],
+  );
   const participantPageInfo = getCallParticipantPage(list.length, participantPage);
 
   useEffect(() => {
@@ -957,7 +968,7 @@ function CallPage() {
           role="status"
           className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
         >
-          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。カメラは1080p/60fpsを目標にし、受信映像は表示サイズに合わせて最適な品質を選択します。
+          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。カメラは端末・回線が対応する範囲で8K/30fpsを要求し、受信映像は表示サイズに合わせて品質を調整します。
         </div>
       )}
       {participantPageInfo.pageCount > 1 && (
@@ -1038,6 +1049,7 @@ function CallPage() {
           />
         ))}
       </div>
+      <LiveCallCaptions callId={id} streams={captionStreams} />
       <div className="mt-3 flex shrink-0 justify-center gap-3">
         <Button
           size="lg"

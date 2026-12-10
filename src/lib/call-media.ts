@@ -1,33 +1,33 @@
 export type CallMediaKind = "audio" | "video";
 
 export const CALL_VIDEO_RESOLUTION = {
-  width: 1920,
-  height: 1080,
-  frameRate: 60,
+  width: 7680,
+  height: 4320,
+  frameRate: 30,
 } as const;
 
-/** Target 1080p60 where supported without making lower-capability cameras reject the call. */
+/** Request 8K30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
     video:
       kind === "video"
         ? {
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-            frameRate: { ideal: 60 },
+            width: { ideal: CALL_VIDEO_RESOLUTION.width },
+            height: { ideal: CALL_VIDEO_RESOLUTION.height },
+            frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
           }
         : false,
   };
 }
 
-/** Prefer an HD display capture instead of letting a browser silently use a low-resolution preset. */
+/** Prefer 8K30 display capture where the browser and display support it. */
 export function getScreenShareConstraints(): MediaStreamConstraints {
   return {
     video: {
-      width: { ideal: 1920 },
-      height: { ideal: 1080 },
-      frameRate: { ideal: 60 },
+      width: { ideal: CALL_VIDEO_RESOLUTION.width },
+      height: { ideal: CALL_VIDEO_RESOLUTION.height },
+      frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
     },
     audio: false,
   };

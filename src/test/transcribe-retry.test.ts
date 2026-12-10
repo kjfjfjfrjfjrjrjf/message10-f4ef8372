@@ -59,7 +59,15 @@ afterEach(() => {
 describe("transcription retries", () => {
   it("retries model loading after the first load promise rejects", async () => {
     const selfStub: {
-      onmessage: ((event: MessageEvent<{ id: string; audio: Float32Array }>) => void) | null;
+      onmessage:
+        | ((
+            event: MessageEvent<{
+              id: string;
+              audio: Float32Array;
+              task?: "transcribe" | "translate";
+            }>,
+          ) => void)
+        | null;
       postMessage: ReturnType<typeof vi.fn>;
     } = { onmessage: null, postMessage: vi.fn() };
     vi.stubGlobal("self", selfStub);
@@ -73,10 +81,14 @@ describe("transcription retries", () => {
       data: { id: "first", audio: new Float32Array([0]) },
     } as MessageEvent);
     await selfStub.onmessage?.({
-      data: { id: "second", audio: new Float32Array([0]) },
+      data: { id: "second", audio: new Float32Array([0]), task: "translate" },
     } as MessageEvent);
 
     expect(pipelineMock).toHaveBeenCalledTimes(2);
+    expect(transcriber).toHaveBeenCalledWith(
+      new Float32Array([0]),
+      expect.objectContaining({ language: "japanese", task: "translate" }),
+    );
     expect(selfStub.postMessage).toHaveBeenCalledWith({
       id: "first",
       type: "error",
