@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.9",
+    date: "2026-12-10",
+    title: "閉じているときの通知が届かない原因を扱えるようにしました",
+    items: [
+      "端末の通知購読がアプリの公開鍵と一致しない場合、購読を作り直して保存します。",
+      "Push送信が失敗したとき、送信先の応答コードと理由をサーバーのログに残します。",
+    ],
+  },
+  {
     version: "3.4.6",
     date: "2026-12-10",
     title: "別チャットのメッセージ同期と通知を修正しました",

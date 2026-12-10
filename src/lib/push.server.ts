@@ -118,7 +118,12 @@ export async function sendPushToUser(opts: {
         else if (res.ok) {
           sent++;
           delivered = true;
-        } else console.error("push failed", res.status);
+        } else {
+          // The push service explains key mismatches and expiry here; without it a
+          // silent failure looks the same as a working setup.
+          const detail = typeof res.text === "function" ? await res.text().catch(() => "") : "";
+          console.error("push failed", res.status, detail.slice(0, 300));
+        }
       } catch (e) {
         console.error("push error", e);
       } finally {

@@ -15,6 +15,39 @@ function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
+const VAPID_PUBLIC_BYTES = b64ToBytes(VAPID_PUBLIC_KEY);
+
+/**
+ * A subscription made with an older application server key is rejected by the push
+ * service, so the server can never deliver to it. Browsers that do not report the
+ * key are treated as a match to avoid needless re-subscribing.
+ */
+function usesCurrentApplicationServerKey(sub: PushSubscription): boolean {
+  const key = (sub.options as { applicationServerKey?: ArrayBuffer | Uint8Array | null } | undefined)
+    ?.applicationServerKey;
+  if (!key) return true;
+  const bytes = new Uint8Array(key as ArrayBuffer);
+  if (bytes.length !== VAPID_PUBLIC_BYTES.length) return false;
+  return bytes.every((value, index) => value === VAPID_PUBLIC_BYTES[index]);
+}
+
+/** Returns a subscription bound to the current VAPID public key, replacing a stale one. */
+async function currentSubscription(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
+  const existing = await reg.pushManager.getSubscription();
+  if (existing && usesCurrentApplicationServerKey(existing)) return existing;
+  if (existing) {
+    try {
+      await existing.unsubscribe();
+    } catch (error) {
+      console.error("stale push subscription removal failed", error);
+    }
+  }
+  return reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: VAPID_PUBLIC_BYTES,
+  });
+}
+
 function isIos() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
@@ -35,8 +68,9 @@ export async function getPushState(): Promise<PushState> {
   }
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration("/push-sw.js");
-  const sub = await reg?.pushManager.getSubscription();
-  if (!sub || Notification.permission !== "granted") return "off";
+  if (Notification.permission !== "granted") return "off";
+  const sub = reg ? await currentSubscription(reg).catch(() => null) : null;
+  if (!sub) return "off";
   try {
     await save(sub);
     return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
@@ -65,13 +99,7 @@ export async function enablePush(): Promise<PushState> {
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
   const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
-  let sub = await reg.pushManager.getSubscription();
-  if (!sub)
-    sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY),
-    });
-  await save(sub);
+  await save(await currentSubscription(reg));
   return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
 }
 
