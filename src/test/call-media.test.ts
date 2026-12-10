@@ -5,6 +5,7 @@ import {
   getScreenShareConstraints,
   getCallParticipantPage,
   getNextCameraDevice,
+  switchCallCameraDevice,
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
@@ -79,6 +80,40 @@ describe("getCallMediaConstraints", () => {
 
     await expect(requestCallMedia("audio", getUserMedia)).rejects.toThrow("microphone unavailable");
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("switchCallCameraDevice", () => {
+  it("retries a rejected exact-device switch with a non-exact constraint", async () => {
+    const switchDevice = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+
+    await expect(switchCallCameraDevice("rear", switchDevice)).resolves.toBeUndefined();
+    expect(switchDevice.mock.calls).toEqual([
+      ["rear", true],
+      ["rear", false],
+    ]);
+  });
+
+  it("does not report success when both switch attempts fail", async () => {
+    const switchDevice = vi.fn().mockResolvedValue(false);
+
+    await expect(switchCallCameraDevice("rear", switchDevice)).rejects.toThrow(
+      "The selected camera device could not be activated",
+    );
+    expect(switchDevice).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries when the browser throws for an exact-device request", async () => {
+    const switchDevice = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("unsupported exact constraint"))
+      .mockResolvedValueOnce(true);
+
+    await expect(switchCallCameraDevice("rear", switchDevice)).resolves.toBeUndefined();
+    expect(switchDevice.mock.calls).toEqual([
+      ["rear", true],
+      ["rear", false],
+    ]);
   });
 });
 

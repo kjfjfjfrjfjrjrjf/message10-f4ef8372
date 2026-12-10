@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.59",
       "3.4.57",
       "3.4.55",
       "3.4.48",
@@ -126,11 +127,14 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["性能・安全性"]),
+      new Set(["不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("720p");
+    expect(latest?.items[0]).toContain("切替に失敗");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
+
+    const videoAdaptation = RELEASE_NOTES.find((release) => release.version === "3.4.57");
+    expect(videoAdaptation?.items[0]).toContain("720p");
   });
 
   it("detects iPad, including desktop-mode iPadOS", () => {

@@ -80,6 +80,22 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.59",
+    date: "2026-12-10",
+    title: "カメラ切替の失敗を修正",
+    items: [
+      "切替に失敗した場合に誤って成功表示にならないよう修正し、端末に応じた代替切替も試します。",
+    ],
+    details: [
+      {
+        text: "通話中のカメラ切替結果を確認し、厳密なデバイス指定が使えない場合は代替指定を試すようにしました。切替できなかった場合は成功扱いにしません。",
+        category: "不具合修正",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.57",
     date: "2026-12-10",
     title: "遠距離通話の映像レイヤーを最適化",

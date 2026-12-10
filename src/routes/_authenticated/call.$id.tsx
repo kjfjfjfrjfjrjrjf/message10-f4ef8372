@@ -29,6 +29,7 @@ import {
   CALL_CAMERA_DEGRADATION_PREFERENCE,
   CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
   getNextCameraDevice,
+  switchCallCameraDevice,
   setCallAudioOutput,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -275,8 +276,14 @@ function CallPage() {
       return;
     }
     try {
-      const switched = await room.switchActiveDevice(kind, deviceId, true);
-      if (!switched) throw new Error(`Could not activate ${kind} device`);
+      if (kind === "videoinput") {
+        await switchCallCameraDevice(deviceId, (id, exact) =>
+          room.switchActiveDevice("videoinput", id, exact),
+        );
+      } else {
+        const switched = await room.switchActiveDevice(kind, deviceId, true);
+        if (!switched) throw new Error(`Could not activate ${kind} device`);
+      }
       if (kind === "videoinput") {
         activeCameraIdRef.current = deviceId;
         setActiveCameraId(deviceId);
@@ -599,7 +606,9 @@ function CallPage() {
           if (!device) return;
           setCameraSwitching(true);
           try {
-            await room.switchActiveDevice("videoinput", device.deviceId, true);
+            await switchCallCameraDevice(device.deviceId, (id, exact) =>
+              room.switchActiveDevice("videoinput", id, exact),
+            );
             activeCameraIdRef.current = device.deviceId;
             setActiveCameraId(device.deviceId);
             updateLocal();

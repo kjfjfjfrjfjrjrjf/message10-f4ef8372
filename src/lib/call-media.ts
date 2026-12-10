@@ -34,6 +34,22 @@ export function getNextCameraDevice<T extends { deviceId: string }>(
   return devices[(activeIndex + 1 + devices.length) % devices.length] ?? null;
 }
 
+export async function switchCallCameraDevice(
+  deviceId: string,
+  switchDevice: (deviceId: string, exact: boolean) => Promise<boolean>,
+): Promise<void> {
+  let exactError: unknown;
+  try {
+    if (await switchDevice(deviceId, true)) return;
+  } catch (error) {
+    exactError = error;
+  }
+
+  if (await switchDevice(deviceId, false)) return;
+  if (exactError) throw exactError;
+  throw new Error("The selected camera device could not be activated");
+}
+
 /** Request 1440p30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
