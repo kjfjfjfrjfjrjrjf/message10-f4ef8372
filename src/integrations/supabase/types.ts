@@ -764,6 +764,37 @@ export type Database = {
         };
         Relationships: [];
       };
+      push_device_status: {
+        Row: {
+          consecutive_failures: number;
+          last_error_at: string | null;
+          last_error_status: number | null;
+          last_success_at: string | null;
+          subscription_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          consecutive_failures?: number;
+          last_error_at?: string | null;
+          last_error_status?: number | null;
+          last_success_at?: string | null;
+          subscription_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          consecutive_failures?: number;
+          last_error_at?: string | null;
+          last_error_status?: number | null;
+          last_success_at?: string | null;
+          subscription_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       push_sent: {
         Row: {
           created_at: string;
@@ -907,6 +938,14 @@ export type Database = {
       };
       edit_chat_message: {
         Args: { _body: string; _id: string; _kind: string };
+        Returns: undefined;
+      };
+      record_push_failure: {
+        Args: { _error_status: number | null; _subscription_id: string; _user_id: string };
+        Returns: number;
+      };
+      record_push_success: {
+        Args: { _subscription_id: string; _user_id: string };
         Returns: undefined;
       };
       get_friends_last_sign_in: {

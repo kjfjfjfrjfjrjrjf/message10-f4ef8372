@@ -30,48 +30,94 @@ const PUSH_TTL_SECONDS: Record<PushCategory, number> = {
 /** After this many failures in a row, a device is paused until it subscribes again. */
 export const MAX_CONSECUTIVE_FAILURES = 5;
 
-const DEVICE_KEY_PREFIX = "pushdev";
-const okKey = (subId: string) => `${DEVICE_KEY_PREFIX}:${subId}:ok`;
-const failPrefix = (subId: string) => `${DEVICE_KEY_PREFIX}:${subId}:fail:`;
-const failKey = (subId: string, count: number, status: number | null) =>
-  `${failPrefix(subId)}${String(count).padStart(4, "0")}:${status ?? 0}`;
+const DEVICE_STATUS_TABLE = "push_device_status";
 
-/** The newest recorded failure of a device: consecutive count and status code. */
-async function lastDeviceFailure(subId: string): Promise<{ count: number; status: number | null }> {
+// The status table arrives with a database migration. Until it is applied, pushing
+// must keep working without pause tracking, and the log must say so once.
+let deviceStatusUnavailable = false;
+
+function isMissingTable(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (
+    error.code === "42P01" ||
+    error.code === "42883" ||
+    error.code === "PGRST202" ||
+    /does not exist|Could not find the function/i.test(error.message ?? "")
+  );
+}
+
+function reportDeviceStatusError(error: { code?: string; message?: string }) {
+  if (deviceStatusUnavailable) return;
+  if (isMissingTable(error)) {
+    deviceStatusUnavailable = true;
+    console.error("push device status table missing; pause tracking is off", error.message);
+    return;
+  }
+  console.error("push device status write failed", error.message);
+}
+
+let sendsSincePrune = 0;
+const PRUNE_EVERY = 200;
+const CLAIM_RETENTION_DAYS = 30;
+
+/** Rare cleanup of old dedupe rows, so push_sent stays small. */
+async function pruneOldClaims() {
+  sendsSincePrune += 1;
+  if (sendsSincePrune < PRUNE_EVERY) return;
+  sendsSincePrune = 0;
+  const cutoff = new Date(Date.now() - CLAIM_RETENTION_DAYS * 86400_000).toISOString();
+  const { error } = await supabaseAdmin.from("push_sent").delete().lt("created_at", cutoff);
+  if (error) console.error("push claim cleanup failed", error.message);
+}
+
+/** Consecutive failures of one saved subscription. Zero when unknown. */
+async function deviceFailureCount(subId: string): Promise<number> {
+  if (deviceStatusUnavailable) return 0;
   const { data, error } = await supabaseAdmin
-    .from("push_sent")
-    .select("key")
-    .like("key", `${failPrefix(subId)}%`)
-    .order("key", { ascending: false })
-    .limit(1);
-  if (error) return { count: 0, status: null };
-  const key = (data ?? [])[0]?.key;
-  if (!key) return { count: 0, status: null };
-  const parts = key.split(":");
-  return { count: Number(parts[3] ?? 0) || 0, status: Number(parts[4] ?? 0) || null };
+    .from(DEVICE_STATUS_TABLE)
+    .select("consecutive_failures")
+    .eq("subscription_id", subId)
+    .maybeSingle();
+  if (error) {
+    reportDeviceStatusError(error);
+    return 0;
+  }
+  return Number(data?.consecutive_failures ?? 0) || 0;
 }
 
 /** Remembers the last successful delivery of a device and clears its failure count. */
-async function recordSuccess(subId: string) {
-  await supabaseAdmin
-    .from("push_sent")
-    .delete()
-    .like("key", `${failPrefix(subId)}%`);
-  await supabaseAdmin.from("push_sent").delete().eq("key", okKey(subId));
-  await supabaseAdmin.from("push_sent").insert({ key: okKey(subId) });
+async function recordSuccess(subId: string, userId: string) {
+  if (deviceStatusUnavailable) return;
+  const { error } = await supabaseAdmin.from(DEVICE_STATUS_TABLE).upsert(
+    {
+      subscription_id: subId,
+      user_id: userId,
+      consecutive_failures: 0,
+      last_error_status: null,
+      last_error_at: null,
+      last_success_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "subscription_id" },
+  );
+  if (error) reportDeviceStatusError(error);
 }
 
 /** Counts one more failure for a device and warns once it is paused. */
-async function recordFailure(subId: string, status: number | null) {
-  const { count } = await lastDeviceFailure(subId);
-  const next = count + 1;
-  await supabaseAdmin
-    .from("push_sent")
-    .delete()
-    .like("key", `${failPrefix(subId)}%`);
-  await supabaseAdmin.from("push_sent").insert({ key: failKey(subId, next, status) });
-  if (next >= MAX_CONSECUTIVE_FAILURES)
-    console.error("push device paused after repeated failures", subId, next, status);
+async function recordFailure(subId: string, userId: string, status: number | null) {
+  if (deviceStatusUnavailable) return;
+  const { data, error } = await supabaseAdmin.rpc("record_push_failure", {
+    _subscription_id: subId,
+    _user_id: userId,
+    _error_status: status,
+  });
+  if (error) {
+    reportDeviceStatusError(error);
+    return;
+  }
+  const count = Number(data) || 0;
+  if (count >= MAX_CONSECUTIVE_FAILURES)
+    console.error("push device paused after repeated failures", subId, count, status);
 }
 
 type Device = { id: string; endpoint: string; p256dh: string; auth: string };
@@ -139,8 +185,8 @@ export async function deviceDeliveryHealth(userId: string, endpoint: string) {
     .eq("endpoint", endpoint)
     .maybeSingle();
   if (!sub) return { failures: 0, paused: false };
-  const { count } = await lastDeviceFailure(sub.id);
-  return { failures: count, paused: count >= MAX_CONSECUTIVE_FAILURES };
+  const failures = await deviceFailureCount(sub.id);
+  return { failures, paused: failures >= MAX_CONSECUTIVE_FAILURES };
 }
 
 /** Sends one test notification to every device of a user. Ignores quiet hours. */
@@ -171,11 +217,11 @@ export async function sendTestPushToUser(
     });
     if (outcome.outcome === "sent") {
       result.sent++;
-      await recordSuccess(sub.id);
+      await recordSuccess(sub.id, userId);
     } else if (outcome.outcome === "gone") result.removed++;
     else {
       result.failed++;
-      await recordFailure(sub.id, outcome.status);
+      await recordFailure(sub.id, userId, outcome.status);
     }
   }
   return result;
@@ -239,6 +285,10 @@ export async function sendPushToUser(opts: {
   if (subsError) return 0;
   if (!subs?.length) return 0;
 
+  // Dedupe rows are only useful for a short while; drop one batch now and then so
+  // the table does not grow without limit.
+  void pruneOldClaims();
+
   // Preserve dedupe rows written by older versions before using per-device keys.
   const { data: legacyClaim, error: legacyClaimError } = await supabaseAdmin
     .from("push_sent")
@@ -252,11 +302,11 @@ export async function sendPushToUser(opts: {
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
-      const failure = await lastDeviceFailure(s.id);
-      if (failure.count >= MAX_CONSECUTIVE_FAILURES) {
+      const failures = await deviceFailureCount(s.id);
+      if (failures >= MAX_CONSECUTIVE_FAILURES) {
         // The device failed the same way many times; sending again only repeats the
         // failure. The app asks the user to turn notifications off and on again.
-        console.warn("push paused for a device until it subscribes again", s.id, failure.count);
+        console.warn("push paused for a device until it subscribes again", s.id, failures);
         return;
       }
 
@@ -264,7 +314,12 @@ export async function sendPushToUser(opts: {
       const { error: claimError } = await supabaseAdmin
         .from("push_sent")
         .insert({ key: deliveryKey });
-      if (claimError) return; // already delivered or another invocation owns this device
+      if (claimError) {
+        // A duplicate key means another run already handles this device. Any other
+        // error means the claim was not stored, so send rather than drop the notice.
+        if (claimError.code === "23505") return;
+        console.error("push claim failed", claimError.message);
+      }
 
       let delivered = false;
       try {
@@ -285,9 +340,9 @@ export async function sendPushToUser(opts: {
         if (result.outcome === "sent") {
           sent++;
           delivered = true;
-          await recordSuccess(s.id);
+          await recordSuccess(s.id, opts.userId);
         } else if (result.outcome === "failed") {
-          await recordFailure(s.id, result.status);
+          await recordFailure(s.id, opts.userId, result.status);
         }
       } catch (e) {
         console.error("push error", e);
@@ -314,13 +369,14 @@ export async function unreadCount(userId: string): Promise<number> {
   ]);
   const groupCounts = await Promise.all(
     (memberships ?? []).map(async (g) => {
-      const { count } = await supabaseAdmin
+      let query = supabaseAdmin
         .from("group_messages")
         .select("id", { count: "exact", head: true })
         .eq("group_id", g.group_id)
-        .neq("sender_id", userId)
-        .gt("created_at", g.last_read_at)
-        .is("deleted_at", null);
+        .neq("sender_id", userId);
+      // A never-read group counts every message; comparing with null would count none.
+      if (g.last_read_at) query = query.gt("created_at", g.last_read_at);
+      const { count } = await query.is("deleted_at", null);
       return count ?? 0;
     }),
   );

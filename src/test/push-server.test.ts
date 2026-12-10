@@ -2,24 +2,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
+  rpc: vi.fn(),
   buildPushHTTPRequest: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client.server", () => ({
-  supabaseAdmin: { from: mocks.from },
+  supabaseAdmin: { from: mocks.from, rpc: mocks.rpc },
 }));
 vi.mock("@pushforge/builder", () => ({ buildPushHTTPRequest: mocks.buildPushHTTPRequest }));
 
 type QueryResult = { data?: unknown; error?: unknown };
+type DeviceStatus = {
+  user_id: string;
+  consecutive_failures: number;
+  last_error_status: number | null;
+};
 
 let insertedKeys: Set<string>;
 let removedSubIds: Set<string>;
+let deviceStatus: Map<string, DeviceStatus>;
+let statusTableMissing: boolean;
+let claimInsertError: { code: string; message: string } | null;
 
 function query(table: string, result: QueryResult) {
   let currentResult = result;
   let equality: [string, unknown] | null = null;
   let deleting = false;
-  let likePattern: string | null = null;
   const q = {
     select: vi.fn(() => q),
     eq: vi.fn((column: string, value: unknown) => {
@@ -27,17 +35,60 @@ function query(table: string, result: QueryResult) {
       return q;
     }),
     maybeSingle: vi.fn(() => {
+      if (table === "push_subscriptions" && Array.isArray(currentResult.data)) {
+        currentResult = { data: currentResult.data[0] ?? null, error: currentResult.error };
+      }
       if (table === "push_sent" && equality?.[0] === "key") {
         const key = String(equality[1]);
         currentResult = { data: insertedKeys.has(key) ? { key } : null, error: null };
+      }
+      if (table === "push_device_status") {
+        if (statusTableMissing)
+          currentResult = {
+            data: null,
+            error: {
+              code: "42P01",
+              message: 'relation "public.push_device_status" does not exist',
+            },
+          };
+        else {
+          const row = deviceStatus.get(String(equality?.[1]));
+          currentResult = {
+            data: row ? { consecutive_failures: row.consecutive_failures } : null,
+            error: null,
+          };
+        }
       }
       return q;
     }),
     insert: vi.fn((row: { key?: string }) => {
       if (table === "push_sent" && row.key) {
-        if (insertedKeys.has(row.key)) currentResult = { data: null, error: { code: "23505" } };
+        if (claimInsertError) currentResult = { data: null, error: claimInsertError };
+        else if (insertedKeys.has(row.key))
+          currentResult = { data: null, error: { code: "23505" } };
         else {
           insertedKeys.add(row.key);
+          currentResult = { data: null, error: null };
+        }
+      }
+      return q;
+    }),
+    upsert: vi.fn((row: { subscription_id: string } & DeviceStatus) => {
+      if (table === "push_device_status") {
+        if (statusTableMissing)
+          currentResult = {
+            data: null,
+            error: {
+              code: "42P01",
+              message: 'relation "public.push_device_status" does not exist',
+            },
+          };
+        else {
+          deviceStatus.set(row.subscription_id, {
+            user_id: row.user_id,
+            consecutive_failures: row.consecutive_failures,
+            last_error_status: row.last_error_status,
+          });
           currentResult = { data: null, error: null };
         }
       }
@@ -47,31 +98,15 @@ function query(table: string, result: QueryResult) {
       deleting = true;
       return q;
     }),
-    like: vi.fn((_column: string, pattern: string) => {
-      likePattern = pattern;
-      return q;
-    }),
+    like: vi.fn(() => q),
     order: vi.fn(() => q),
     limit: vi.fn(() => q),
     is: vi.fn(() => q),
     neq: vi.fn(() => q),
     gt: vi.fn(() => q),
     then: vi.fn((resolve, reject) => {
-      if (!deleting && likePattern && table === "push_sent") {
-        const prefix = likePattern.replace(/%$/, "");
-        const keys = [...insertedKeys]
-          .filter((key) => key.startsWith(prefix))
-          .sort()
-          .reverse();
-        currentResult = { data: keys.slice(0, 1).map((key) => ({ key })), error: null };
-      }
       if (deleting && table === "push_sent" && equality?.[0] === "key") {
         insertedKeys.delete(String(equality[1]));
-        currentResult = { data: null, error: null };
-      }
-      if (deleting && likePattern && table === "push_sent") {
-        const prefix = likePattern.replace(/%$/, "");
-        for (const key of [...insertedKeys]) if (key.startsWith(prefix)) insertedKeys.delete(key);
         currentResult = { data: null, error: null };
       }
       if (deleting && table === "push_subscriptions" && equality?.[0] === "id") {
@@ -92,6 +127,9 @@ beforeEach(async () => {
   vi.resetAllMocks();
   insertedKeys = new Set();
   removedSubIds = new Set();
+  deviceStatus = new Map();
+  statusTableMissing = false;
+  claimInsertError = null;
   vi.stubEnv("VAPID_PRIVATE_JWK", "test-jwk");
   queryResults = {
     notification_settings: { data: null, error: null },
@@ -104,6 +142,26 @@ beforeEach(async () => {
   };
   mocks.from.mockImplementation((table: string) =>
     query(table, queryResults[table] ?? { data: null, error: null }),
+  );
+  mocks.rpc.mockImplementation(
+    async (
+      _name: string,
+      args: { _subscription_id: string; _user_id: string; _error_status: number | null },
+    ) => {
+      if (statusTableMissing)
+        return {
+          data: null,
+          error: { code: "42883", message: "function public.record_push_failure does not exist" },
+        };
+      const previous = deviceStatus.get(args._subscription_id);
+      const failures = (previous?.consecutive_failures ?? 0) + 1;
+      deviceStatus.set(args._subscription_id, {
+        user_id: args._user_id,
+        consecutive_failures: failures,
+        last_error_status: args._error_status,
+      });
+      return { data: failures, error: null };
+    },
   );
   mocks.buildPushHTTPRequest.mockImplementation(
     async (request: { subscription: { endpoint: string } }) => ({
@@ -266,6 +324,8 @@ describe("push preference read failures", () => {
     // The sixth send must not hit the push service again for this device.
     expect(await push.sendPushToUser(options)).toBe(0);
     expect(rejected).toHaveBeenCalledTimes(5);
+    expect(deviceStatus.get("sub-1")?.consecutive_failures).toBe(5);
+    expect(deviceStatus.get("sub-1")?.last_error_status).toBe(400);
   });
 
   it("clears the failure count after a successful delivery", async () => {
@@ -277,9 +337,10 @@ describe("push preference read failures", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     expect(await push.sendPushToUser({ ...options, dedupeKey: "first" })).toBe(0);
+    expect(deviceStatus.get("sub-1")?.consecutive_failures).toBe(1);
     expect(await push.sendPushToUser({ ...options, dedupeKey: "second" })).toBe(1);
-    expect(insertedKeys.has("pushdev:sub-1:ok")).toBe(true);
-    expect([...insertedKeys].some((key) => key.startsWith("pushdev:sub-1:fail:"))).toBe(false);
+    expect(deviceStatus.get("sub-1")?.consecutive_failures).toBe(0);
+    expect([...insertedKeys].some((key) => key.startsWith("pushdev:"))).toBe(false);
   });
 
   it("retries only the device whose previous delivery failed", async () => {
@@ -308,5 +369,40 @@ describe("push preference read failures", () => {
     expect(await push.sendPushToUser(options)).toBe(1);
     expect(fetch).toHaveBeenCalledTimes(3);
     expect(insertedKeys.has("call-event-1:device:sub-1")).toBe(true);
+  });
+
+  it("reports a paused device to the app from its status row", async () => {
+    deviceStatus.set("sub-1", {
+      user_id: "recipient",
+      consecutive_failures: 5,
+      last_error_status: 400,
+    });
+
+    expect(await push.deviceDeliveryHealth("recipient", "https://push.test/endpoint")).toEqual({
+      failures: 5,
+      paused: true,
+    });
+  });
+
+  it("still sends when the claim row cannot be stored for a reason other than a duplicate", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    claimInsertError = { code: "42703", message: "column key does not exist" };
+
+    expect(await push.sendPushToUser(options)).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps sending when the device status table is not migrated yet", async () => {
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    statusTableMissing = true;
+
+    expect(await push.sendPushToUser(options)).toBe(1);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(
+      logError.mock.calls.some(([message]) => String(message).includes("status table missing")),
+    ).toBe(true);
+
+    // The next send must not wait on the missing table again.
+    expect(await push.sendPushToUser({ ...options, dedupeKey: "call-event-2" })).toBe(1);
   });
 });
