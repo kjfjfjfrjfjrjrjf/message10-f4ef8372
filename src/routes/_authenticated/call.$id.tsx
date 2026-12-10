@@ -88,7 +88,9 @@ function CallPage() {
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
   const [myId, setMyId] = useState<string | null>(null);
-  const [transport, setTransport] = useState<"checking" | "mesh" | "sfu">("checking");
+  const [transport, setTransport] = useState<"checking" | "mesh" | "sfu" | "unavailable">(
+    "checking",
+  );
   const [sfuConnection, setSfuConnection] = useState<Extract<
     LiveKitConnection,
     { enabled: true }
@@ -172,30 +174,31 @@ function CallPage() {
     if (access !== "ok") {
       setTransport("checking");
       setSfuConnection(null);
+      retryConnections.current = null;
       return;
     }
     let active = true;
-    setTransport("checking");
-    void getLiveKitConnection({ data: { callId: id } })
-      .then((connection) => {
-        if (!active) return;
-        if (connection.enabled) {
+    const requestSfuConnection = () => {
+      setTransport("checking");
+      void getLiveKitConnection({ data: { callId: id } })
+        .then((connection) => {
+          if (!active) return;
           setSfuConnection(connection);
           setTransport("sfu");
-        } else {
+        })
+        .catch((error: unknown) => {
+          console.error("LiveKit connection setup failed", error);
+          if (!active) return;
+          toast.error("SFUに接続できません。LiveKitのサーバー設定を確認してください");
           setSfuConnection(null);
-          setTransport("mesh");
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("LiveKit connection setup failed", error);
-        if (!active) return;
-        toast.error("SFU接続の準備に失敗したため、直結方式で続行します");
-        setSfuConnection(null);
-        setTransport("mesh");
-      });
+          setTransport("unavailable");
+        });
+    };
+    retryConnections.current = requestSfuConnection;
+    requestSfuConnection();
     return () => {
       active = false;
+      if (retryConnections.current === requestSfuConnection) retryConnections.current = null;
     };
   }, [access, id]);
 
@@ -308,6 +311,7 @@ function CallPage() {
     room.on(RoomEvent.Disconnected, () => {
       if (closed) return;
       setSfuConnected(false);
+      setTransport("unavailable");
       setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
       setPeers((current) =>
         Object.fromEntries(
@@ -455,25 +459,13 @@ function CallPage() {
             toast.error("画面共有を開始できませんでした");
           }
         };
-        retryConnections.current = () => {
-          void getLiveKitConnection({ data: { callId: id } })
-            .then((connection) => {
-              if (connection.enabled) {
-                setSfuConnection(connection);
-                setTransport("sfu");
-              } else {
-                setTransport("mesh");
-              }
-            })
-            .catch(() => toast.error("SFUへ再接続できませんでした"));
-        };
       } catch (error) {
         if (closed) return;
         console.error("LiveKit room connection failed", error);
-        toast.error("SFUに接続できないため、直結方式へ切り替えます");
+        toast.error("SFUに接続できません。LiveKitのサーバー状態を確認してください");
         setSfuConnected(false);
         setSfuConnection(null);
-        setTransport("mesh");
+        setTransport("unavailable");
       }
     };
     void connect();
@@ -486,7 +478,6 @@ function CallPage() {
       if (sfuRoom.current === room) sfuRoom.current = null;
       screenControl.current = null;
       cameraSwitchControl.current = null;
-      retryConnections.current = null;
       void room.disconnect();
     };
   }, [access, id, navigate, sfuConnection, transport]);
@@ -1025,9 +1016,13 @@ function CallPage() {
     list.some((peer) => peer.status === "connecting");
   const isReconnecting = list.some((peer) => peer.status === "reconnecting");
   const hasFailedPeer = list.some((peer) => peer.status === "failed");
-  const hasCallConnection =
-    transport === "sfu" ? sfuConnected : list.some((peer) => peer.status === "connected");
-  const missingStatsLabel = hasCallConnection ? "取得できません" : "相手の参加後に測定";
+  const hasCallConnection = transport === "sfu" && sfuConnected;
+  const missingStatsLabel =
+    transport === "unavailable"
+      ? "SFU未接続"
+      : hasCallConnection
+        ? "取得できません"
+        : "相手の参加後に測定";
   if (access !== "ok")
     return (
       <div className="flex h-full items-center justify-center rounded-3xl bg-stage p-4 text-stage-foreground">
@@ -1074,13 +1069,19 @@ function CallPage() {
       <p className="mb-2 shrink-0 text-sm opacity-80">
         {transport === "checking"
           ? "通話方式を確認しています…"
-          : transport === "sfu" && !sfuConnected
-            ? "SFUに接続しています…"
-            : list.length === 0
-              ? "相手の参加を待っています…"
-              : `${list.length + 1}人が参加中`}
+          : transport === "unavailable"
+            ? "SFUに接続できません"
+            : transport === "sfu" && !sfuConnected
+              ? "SFUに接続しています…"
+              : list.length === 0
+                ? "相手の参加を待っています…"
+                : `${list.length + 1}人が参加中`}
         <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">
-          {transport === "sfu" ? "SFU中継" : transport === "mesh" ? "直結通話" : "方式確認中"}
+          {transport === "sfu"
+            ? "SFU中継"
+            : transport === "unavailable"
+              ? "SFU未接続"
+              : "SFU接続確認中"}
         </span>
         {isConnecting && <span className="ml-2">相手に接続中…</span>}
       </p>
@@ -1089,9 +1090,26 @@ function CallPage() {
           role="status"
           className="mb-2 shrink-0 rounded-xl border border-primary/30 bg-primary/10 p-3 text-sm"
         >
-          {transport === "sfu"
-            ? "SFUへ自動で再接続しています。通話が一時的に途切れることがあります。"
-            : "直結を自動で再接続しています。通話が一時的に途切れることがあります。"}
+          SFUへ自動で再接続しています。通話が一時的に途切れることがあります。
+        </div>
+      )}
+      {transport === "unavailable" && (
+        <div
+          role="alert"
+          className="mb-2 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"
+        >
+          <span className="flex-1">
+            直結方式には切り替えません。LiveKit SFUのサーバー設定
+            （LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRET）と稼働状態を確認してください。
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            className="shrink-0 rounded-full"
+            onClick={() => retryConnections.current?.()}
+          >
+            SFUを再試行
+          </Button>
         </div>
       )}
       <div className="mb-2 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl bg-background/10 px-3 py-2 text-xs">
@@ -1146,15 +1164,13 @@ function CallPage() {
           </Button>
         </div>
       )}
-      {hasFailedPeer && (
+      {hasFailedPeer && transport !== "unavailable" && (
         <div
           role="alert"
           className="mb-2 flex shrink-0 flex-col gap-2 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center"
         >
           <span className="flex-1">
-            {transport === "sfu"
-              ? "SFUとの接続を復旧できませんでした。接続を再試行してください。"
-              : "自動再接続で復旧できませんでした。TURNを使わない無料の直結方式では、一部のWi-Fi、VPN、ファイアウォールで接続できないことがあります。"}
+            SFUとの接続を復旧できませんでした。接続を再試行してください。
           </span>
           <Button
             type="button"
@@ -1162,7 +1178,7 @@ function CallPage() {
             className="shrink-0 rounded-full"
             onClick={() => retryConnections.current?.()}
           >
-            {transport === "sfu" ? "SFUを再試行" : "直結を再試行"}
+            SFUを再試行
           </Button>
         </div>
       )}

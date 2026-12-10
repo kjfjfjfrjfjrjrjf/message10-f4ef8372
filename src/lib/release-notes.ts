@@ -23,6 +23,63 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.33",
+    date: "2026-12-10",
+    title: "通話方式をSFU中継に統一し、接続の不具合を修正しました",
+    items: [
+      "通話をLiveKit SFU中継方式に統一し、直結方式への自動切替を廃止しました。",
+      "SFUに接続できない場合は直結に切り替えず、状態を表示して再試行できるようにしました。",
+      "LiveKitのサーバー設定が不足している場合、必要な設定項目を通話画面に表示します。",
+    ],
+    details: [
+      {
+        text: "通話をLiveKit SFU経由に統一し、端末同士の直接接続へ切り替わらないようにしました。",
+        category: "不具合修正",
+        usage: "通話を開始すると自動でSFUに接続します。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+      {
+        text: "SFUへの接続に失敗しても直結方式へフォールバックせず、再試行できるようにしました。",
+        category: "不具合修正",
+        usage: "接続失敗時に通話画面の「SFUを再試行」を押します。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+      {
+        text: "LiveKit SFUの設定不足や接続失敗を通話画面に表示し、原因を確認できるようにしました。",
+        category: "不具合修正",
+        usage:
+          "サーバー環境変数LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRETを設定してください。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+      {
+        text: "再接続時に新しい期限付きのルーム参加トークンを取得し、SFUへの再接続を再試行します。",
+        category: "不具合修正",
+        usage: "SFU接続が切れた場合に通話画面の再試行ボタンを押します。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+    ],
+  },
+  {
     version: "3.4.32",
     date: "2026-12-10",
     title: "通話カメラと回線状況の不具合を修正しました",
