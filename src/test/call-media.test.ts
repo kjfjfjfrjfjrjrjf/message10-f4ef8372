@@ -151,14 +151,20 @@ describe("summarizeCallNetworkStats", () => {
     ).toEqual({ roundTripTimeMs: 420, packetLossPercent: 3, quality: "weak" });
   });
 
-  it("uses remote inbound counters when inbound packet counters are unavailable", () => {
+  it("uses remote-inbound fractionLost when inbound counters are unavailable", () => {
     expect(
       summarizeCallNetworkStats([
-        report([
-          { type: "remote-inbound-rtp", packetsSent: 99, packetsLost: 1, roundTripTime: 0.2 },
-        ]),
+        report([{ type: "remote-inbound-rtp", fractionLost: 0.01, roundTripTime: 0.2 }]),
       ]),
     ).toEqual({ roundTripTimeMs: 200, packetLossPercent: 1, quality: "fair" });
+  });
+
+  it("reports zero remote-inbound fractionLost instead of marking it unavailable", () => {
+    expect(
+      summarizeCallNetworkStats([
+        report([{ type: "remote-inbound-rtp", fractionLost: 0, roundTripTime: 0.1 }]),
+      ]),
+    ).toEqual({ roundTripTimeMs: 100, packetLossPercent: 0, quality: "good" });
   });
 
   it("does not treat incomplete inbound counters as zero packet loss", () => {
@@ -166,7 +172,7 @@ describe("summarizeCallNetworkStats", () => {
       summarizeCallNetworkStats([
         report([
           { type: "inbound-rtp", packetsReceived: 500 },
-          { type: "remote-inbound-rtp", packetsSent: 99, packetsLost: 1, roundTripTime: 0.2 },
+          { type: "remote-inbound-rtp", fractionLost: 0.01, roundTripTime: 0.2 },
         ]),
       ]),
     ).toEqual({ roundTripTimeMs: 200, packetLossPercent: 1, quality: "fair" });

@@ -80,6 +80,31 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.38",
+    date: "2026-12-10",
+    title: "通話の回線状況表示と1対1画面を修正しました",
+    items: [
+      "WebRTC標準の損失率情報も利用し、packet lossが取得できない場合を減らします。",
+      "1対1ビデオ通話では相手の映像を大きく表示し、自分の映像は小窓に配置します。",
+    ],
+    details: [
+      {
+        text: "受信パケット数がないブラウザーでも、remote-inbound-rtpのfractionLostからpacket lossを算出します。",
+        category: "不具合修正",
+        usage: "相手が通話に参加し、映像または音声の通信が始まると回線状況に表示されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "1対1の通話画面を相手の映像中心に広げ、自分の映像を小さなプレビューにしました。",
+        category: "改善",
+        usage:
+          "1対1ビデオ通話中に自動で切り替わります。小窓・相手映像の全画面ボタンも利用できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.37",
     date: "2026-12-10",
     title: "8K通話時の回線混雑を抑えました",

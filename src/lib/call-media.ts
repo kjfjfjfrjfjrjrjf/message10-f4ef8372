@@ -126,9 +126,7 @@ export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetwor
   let received = 0;
   let lost = 0;
   let hasInboundCounters = false;
-  let fallbackSent = 0;
-  let fallbackLost = 0;
-  let hasRemoteInboundCounters = false;
+  let remoteFractionLost: number | null = null;
 
   for (const report of reports) {
     report.forEach((raw) => {
@@ -152,10 +150,16 @@ export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetwor
           hasInboundCounters = true;
         }
       } else if (stat.type === "remote-inbound-rtp") {
-        if (typeof stat["packetsSent"] === "number" && typeof stat["packetsLost"] === "number") {
-          fallbackSent += stat["packetsSent"] as number;
-          fallbackLost += Math.max(0, stat["packetsLost"] as number);
-          hasRemoteInboundCounters = true;
+        if (
+          typeof stat["fractionLost"] === "number" &&
+          Number.isFinite(stat["fractionLost"]) &&
+          stat["fractionLost"] >= 0 &&
+          stat["fractionLost"] <= 1
+        ) {
+          remoteFractionLost =
+            remoteFractionLost === null
+              ? stat["fractionLost"]
+              : Math.max(remoteFractionLost, stat["fractionLost"]);
         }
         if (roundTripTimeMs === null && typeof stat["roundTripTime"] === "number") {
           roundTripTimeMs = Math.round((stat["roundTripTime"] as number) * 1000);
@@ -164,11 +168,12 @@ export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetwor
     });
   }
 
-  const packetTotal = hasInboundCounters ? received + lost : fallbackSent + fallbackLost;
+  const packetTotal = received + lost;
+  const inboundPacketLossPercent =
+    hasInboundCounters && packetTotal > 0 ? Math.round((lost / packetTotal) * 1000) / 10 : null;
   const packetLossPercent =
-    packetTotal > 0
-      ? Math.round(((hasInboundCounters ? lost : fallbackLost) / packetTotal) * 1000) / 10
-      : null;
+    inboundPacketLossPercent ??
+    (remoteFractionLost === null ? null : Math.round(remoteFractionLost * 1000) / 10);
   const quality =
     roundTripTimeMs === null && packetLossPercent === null
       ? "unknown"

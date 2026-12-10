@@ -1075,6 +1075,25 @@ function CallPage() {
     );
   const visiblePeers = list.slice(participantPageInfo.start, participantPageInfo.end);
   const tiles = visiblePeers.length + 1;
+  const localTile = (
+    <Tile
+      name="あなた"
+      userId={myId}
+      avatar={myId ? (faces[myId]?.avatar ?? null) : null}
+      initial={myId ? faces[myId]?.name : undefined}
+      expandable={kind === "video" && (cam || screenSharing)}
+    >
+      {kind === "video" && (cam || screenSharing) && (
+        <video
+          ref={localRef}
+          autoPlay
+          playsInline
+          muted
+          className={`h-full w-full bg-black object-contain ${screenSharing ? "" : "-scale-x-100"}`}
+        />
+      )}
+    </Tile>
+  );
   return (
     <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-stage px-2 pb-[env(safe-area-inset-bottom)] pt-2 text-stage-foreground sm:px-3 sm:pb-3 sm:pt-3">
       <p className="mb-2 shrink-0 text-sm opacity-80">
@@ -1193,35 +1212,34 @@ function CallPage() {
           </Button>
         </div>
       )}
-      <div
-        className={`grid min-h-0 flex-1 auto-rows-fr gap-2 sm:gap-3 ${tiles >= 4 ? "grid-cols-2 md:grid-cols-3" : tiles >= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}
-      >
-        <Tile
-          name="あなた"
-          userId={myId}
-          avatar={myId ? (faces[myId]?.avatar ?? null) : null}
-          initial={myId ? faces[myId]?.name : undefined}
-          expandable={kind === "video" && (cam || screenSharing)}
-        >
-          {kind === "video" && (cam || screenSharing) && (
-            <video
-              ref={localRef}
-              autoPlay
-              playsInline
-              muted
-              className={`h-full w-full bg-black object-contain ${screenSharing ? "" : "-scale-x-100"}`}
+      {kind === "video" && visiblePeers.length === 1 ? (
+        <div className="relative min-h-0 flex-1">
+          <div className="absolute inset-0 flex">
+            <Remote
+              peer={visiblePeers[0]!}
+              video={kind === "video"}
+              avatar={faces[visiblePeers[0]!.userId ?? visiblePeers[0]!.id]?.avatar ?? null}
             />
-          )}
-        </Tile>
-        {visiblePeers.map((p) => (
-          <Remote
-            key={p.id}
-            peer={p}
-            video={kind === "video"}
-            avatar={faces[p.userId ?? p.id]?.avatar ?? null}
-          />
-        ))}
-      </div>
+          </div>
+          <div className="absolute right-3 top-3 z-10 aspect-video w-28 overflow-hidden rounded-2xl border border-white/30 shadow-xl sm:w-48">
+            {localTile}
+          </div>
+        </div>
+      ) : (
+        <div
+          className={`grid min-h-0 flex-1 auto-rows-fr gap-2 sm:gap-3 ${tiles >= 4 ? "grid-cols-2 md:grid-cols-3" : tiles >= 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"}`}
+        >
+          {localTile}
+          {visiblePeers.map((p) => (
+            <Remote
+              key={p.id}
+              peer={p}
+              video={kind === "video"}
+              avatar={faces[p.userId ?? p.id]?.avatar ?? null}
+            />
+          ))}
+        </div>
+      )}
       <LiveCallCaptions callId={id} streams={captionStreams} />
       <div className="mt-3 flex shrink-0 justify-center gap-3">
         <Button
@@ -1327,7 +1345,7 @@ function Tile({
   return (
     <div
       ref={tileRef}
-      className="relative flex min-h-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/40"
+      className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/40"
     >
       {children}
       {!children && (
