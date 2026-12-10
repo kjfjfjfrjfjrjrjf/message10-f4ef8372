@@ -80,6 +80,24 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.48",
+    date: "2026-12-10",
+    title: "最寄りのSFUエッジを事前準備して通話接続を効率化",
+    items: [
+      "参加者・通話情報の取得中にLiveKit接続を事前準備し、対応するCloud環境では近いエッジを選ぶ準備を並行して進めます。",
+    ],
+    details: [
+      {
+        text: "通話情報を確認している間にLiveKit SDKの接続準備を開始します。LiveKit CloudではSDKが利用者に近いエッジを選ぶ機能を使い、自己ホスト環境では同じ接続先への事前接続を行います。",
+        category: "性能・安全性",
+        usage:
+          "通話開始時に自動で適用されます。最寄りエッジの自動選択にはLiveKit Cloud側の対応が必要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.47",
     date: "2026-12-10",
     title: "遠距離通話向けに2K画質と帯域を調整",

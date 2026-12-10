@@ -468,6 +468,10 @@ function CallPage() {
 
     const connect = async () => {
       try {
+        const connectionPreparation = room.prepareConnection(
+          sfuConnection.serverUrl,
+          sfuConnection.token,
+        );
         const [me, [{ data: call, error: callError }, { data: parts, error: partsError }]] =
           await Promise.all([
             getMe(),
@@ -490,6 +494,8 @@ function CallPage() {
         setFaces(Object.fromEntries(profiles));
         setMyId(me.id);
         setKind(call.kind === "audio" ? "audio" : "video");
+        await connectionPreparation;
+        if (closed) return;
         await room.connect(sfuConnection.serverUrl, sfuConnection.token, { autoSubscribe: false });
         if (closed) {
           void room.disconnect();
