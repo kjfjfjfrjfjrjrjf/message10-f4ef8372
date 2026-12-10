@@ -16,11 +16,15 @@ export type PushPayload = {
   groupId?: string;
 };
 
-/** How long the push service keeps an undelivered message, per category. */
+/**
+ * How long the push service keeps an undelivered message, per category.
+ * Four weeks is the longest a push service allows, so messages and friend
+ * requests stay until that limit; a call is useless after a minute.
+ */
 const PUSH_TTL_SECONDS: Record<PushCategory, number> = {
-  messages: 86400,
+  messages: 2419200,
   calls: 60,
-  friend_requests: 3600,
+  friend_requests: 2419200,
 };
 
 /** After this many failures in a row, a device is paused until it subscribes again. */

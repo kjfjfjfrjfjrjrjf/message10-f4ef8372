@@ -23,6 +23,15 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.12",
+    date: "2026-12-10",
+    title: "通知を保持する時間を広げました",
+    items: [
+      "メッセージとフレンド申請の通知は、通知サービスが許す最大（4週間）まで保持します。",
+      "通話の通知は、これまでどおり60秒で消えます。",
+    ],
+  },
+  {
     version: "3.4.11",
     date: "2026-12-10",
     title: "通知が届くかを自分で確かめられるようにしました",
@@ -32,7 +41,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       "送信に失敗したときは1回だけ自動でやり直します。",
       "アプリが裏から戻ったとき、Pushが届かなかった新着をアプリ内でも知らせます。",
       "アプリ起動時に、この端末の通知購読を自動で点検します。",
-      "通知の種類ごとに、Pushを保持する時間を決めました（メッセージ1日、通話60秒など）。",
+      "通知の種類ごとに、Pushを保持する時間を決めました。",
     ],
   },
   {
