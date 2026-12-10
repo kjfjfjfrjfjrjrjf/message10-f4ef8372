@@ -60,13 +60,22 @@ function detailsFor(release: (typeof RELEASE_NOTES)[number]): ReleaseDetail[] {
 function ReleaseDetailList({
   release,
   selectedCategories,
+  newOnly,
+  importantOnly,
 }: {
   release: (typeof RELEASE_NOTES)[number];
   selectedCategories: ReleaseCategory[];
+  newOnly: boolean;
+  importantOnly: boolean;
 }) {
-  const details = detailsFor(release).filter(
-    (detail) => selectedCategories.length === 0 || selectedCategories.includes(detail.category),
-  );
+  const details = detailsFor(release).filter((detail) => {
+    const categoryMatch =
+      selectedCategories.length === 0 || selectedCategories.includes(detail.category);
+    const newMatch = !newOnly || detail.new === true;
+    const importantMatch = !importantOnly || detail.important === true;
+    return categoryMatch && newMatch && importantMatch;
+  });
+  const categoryOrder: ReleaseCategory[] = ["新機能", "改善", "不具合修正", "性能・安全性"];
   return (
     <div
       className="mt-3 space-y-3 rounded-xl border-2 border-primary/25 bg-muted/30 p-3"
@@ -80,46 +89,53 @@ function ReleaseDetailList({
           <p className="mt-1 text-sm font-bold">{release.title}</p>
           <p className="mt-1 text-xs text-muted-foreground">更新日：{formatDate(release.date)}</p>
         </div>
-        <span className="text-xs text-muted-foreground">全{detailsFor(release).length}項目</span>
+        <span className="text-xs text-muted-foreground">
+          全{details.length} / {detailsFor(release).length}項目
+        </span>
       </div>
-      {selectedCategories.length === 0 && (
-        <div className="rounded-xl border bg-background p-3">
-          <p className="text-xs font-bold text-primary">主な変更点</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed">
-            {release.items.map((item, index) => (
-              <li key={`${item}-${index}`}>{item}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {details.map((detail, index) => (
-        <div
-          key={`${detail.text}-${index}`}
-          className="rounded-xl bg-background p-3 text-sm shadow-sm"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-2 py-1 text-[11px] font-bold text-primary">
-              {detail.category}
-            </span>
-            {detail.important && (
-              <span className="rounded-full bg-destructive/10 px-2 py-1 text-[11px] font-bold text-destructive">
-                重要
-              </span>
-            )}
-          </div>
-          <p className="mt-2 leading-relaxed">{detail.text}</p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            <span className="font-bold">使い方：</span>
-            {detail.usage}
-          </p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            <span className="font-bold">対応端末：</span>
-            {Object.entries(detail.platforms)
-              .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
-              .join("・")}
-          </p>
-        </div>
-      ))}
+      {categoryOrder.map((category) => {
+        const categoryDetails = details.filter((detail) => detail.category === category);
+        if (!categoryDetails.length) return null;
+        return (
+          <section key={category} className="space-y-2" aria-label={category}>
+            <h4 className="text-sm font-black text-primary">
+              {category}（{categoryDetails.length}）
+            </h4>
+            <div className="space-y-2">
+              {categoryDetails.map((detail, index) => (
+                <div
+                  key={`${detail.text}-${index}`}
+                  className="rounded-xl bg-background p-3 text-sm shadow-sm"
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    {detail.new && (
+                      <span className="rounded-full bg-sky-500/10 px-2 py-1 text-[11px] font-bold text-sky-700">
+                        新着
+                      </span>
+                    )}
+                    {detail.important && (
+                      <span className="rounded-full bg-destructive/10 px-2 py-1 text-[11px] font-bold text-destructive">
+                        重要
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-2 leading-relaxed">{detail.text}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    <span className="font-bold">使い方：</span>
+                    {detail.usage}
+                  </p>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    <span className="font-bold">対応端末：</span>
+                    {Object.entries(detail.platforms)
+                      .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
+                      .join("・")}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })}
       {!details.length && (
         <p className="text-sm text-muted-foreground">このカテゴリの詳細はありません。</p>
       )}
@@ -187,12 +203,12 @@ export function UpdateNotice() {
   );
   const matchesFilters = (release: (typeof RELEASE_NOTES)[number]) => {
     const details = detailsFor(release);
-    const categoryMatch =
-      selectedCategories.length === 0 ||
-      details.some((detail) => selectedCategories.includes(detail.category));
-    const newMatch = !newOnly || release.version === latest.version;
-    const importantMatch = !importantOnly || details.some((detail) => detail.important);
-    return categoryMatch && newMatch && importantMatch;
+    return details.some(
+      (detail) =>
+        (selectedCategories.length === 0 || selectedCategories.includes(detail.category)) &&
+        (!newOnly || detail.new === true) &&
+        (!importantOnly || detail.important === true),
+    );
   };
   const latestVisible = matchesFilters(latest);
   const filteredHistory = history.filter(matchesFilters);
@@ -356,7 +372,12 @@ export function UpdateNotice() {
                 hidden={selectedVersion !== latest.version}
               >
                 {selectedVersion === latest.version && (
-                  <ReleaseDetailList release={latest} selectedCategories={selectedCategories} />
+                  <ReleaseDetailList
+                    release={latest}
+                    selectedCategories={selectedCategories}
+                    newOnly={newOnly}
+                    importantOnly={importantOnly}
+                  />
                 )}
               </div>
             </article>
@@ -399,7 +420,12 @@ export function UpdateNotice() {
                   hidden={selectedVersion !== release.version}
                 >
                   {selectedVersion === release.version && (
-                    <ReleaseDetailList release={release} selectedCategories={selectedCategories} />
+                    <ReleaseDetailList
+                      release={release}
+                      selectedCategories={selectedCategories}
+                      newOnly={newOnly}
+                      importantOnly={importantOnly}
+                    />
                   )}
                 </div>
               </article>

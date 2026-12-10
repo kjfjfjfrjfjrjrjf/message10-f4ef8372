@@ -15,6 +15,7 @@ export type ReleaseDetail = {
   category: ReleaseCategory;
   usage: string;
   platforms: Partial<Record<DeviceKind, string>>;
+  new?: boolean;
   important?: boolean;
 };
 
@@ -23,18 +24,55 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.34",
+    date: "2026-12-10",
+    title: "更新情報を項目ごとの分類・タグ・件数表示へ改善しました",
+    items: [
+      "更新履歴の項目をカテゴリごとに分け、各項目へ新着・重要を個別に表示します。",
+      "カテゴリの件数を実際の項目数から集計し、サマリー文を一覧表示へ置き換えました。",
+      "新着・重要・カテゴリの絞り込みを項目単位で組み合わせられます。",
+    ],
+    details: [
+      {
+        text: "更新履歴の詳細を「新機能」「改善」「不具合修正」「性能・安全性」に分けて表示します。",
+        category: "改善",
+        usage: "更新情報を開き、上部のカテゴリボタンで絞り込めます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "各変更項目に「新着」「重要」を必要な項目だけ個別に付けられる構造へ変更しました。",
+        category: "新機能",
+        usage: "詳細表示で該当項目のタグを確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "カテゴリボタンの件数は項目ごとの実際の分類から動的に集計します。",
+        category: "不具合修正",
+        usage: "フィルターを選ぶ前後で件数が更新履歴の内容に合わせて表示されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "カテゴリ・新着・重要の絞り込みは項目単位で組み合わせます。",
+        category: "性能・安全性",
+        usage: "不要なサマリー文を表示せず、該当項目だけをカテゴリ別に確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.33",
     date: "2026-12-10",
     title: "通話方式をSFU中継に統一し、接続の不具合を修正しました",
     items: [
       "通話をLiveKit SFU中継方式に統一し、直結方式への自動切替を廃止しました。",
       "SFUに接続できない場合は直結に切り替えず、状態を表示して再試行できるようにしました。",
-      "LiveKitのサーバー設定が不足している場合、必要な設定項目を通話画面に表示します。",
+      "LiveKitのサーバー設定不足も通話画面で確認でき、期限付きトークンで再接続します。",
     ],
     details: [
       {
         text: "通話をLiveKit SFU経由に統一し、端末同士の直接接続へ切り替わらないようにしました。",
-        category: "不具合修正",
+        category: "新機能",
         usage: "通話を開始すると自動でSFUに接続します。",
         platforms: {
           ipad: "対応ブラウザー",
@@ -42,6 +80,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           android: "対応ブラウザー",
           desktop: "対応ブラウザー",
         },
+        important: true,
       },
       {
         text: "SFUへの接続に失敗しても直結方式へフォールバックせず、再試行できるようにしました。",
@@ -53,10 +92,11 @@ export const RELEASE_NOTES: ReleaseNote[] = [
           android: "対応ブラウザー",
           desktop: "対応ブラウザー",
         },
+        important: true,
       },
       {
         text: "LiveKit SFUの設定不足や接続失敗を通話画面に表示し、原因を確認できるようにしました。",
-        category: "不具合修正",
+        category: "改善",
         usage:
           "サーバー環境変数LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRETを設定してください。",
         platforms: {
@@ -68,7 +108,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         text: "再接続時に新しい期限付きのルーム参加トークンを取得し、SFUへの再接続を再試行します。",
-        category: "不具合修正",
+        category: "性能・安全性",
         usage: "SFU接続が切れた場合に通話画面の再試行ボタンを押します。",
         platforms: {
           ipad: "対応ブラウザー",
@@ -91,7 +131,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     details: [
       {
         text: "通話中のカメラ切替に対応し、切替に失敗した場合は既存カメラへ復旧します。",
-        category: "不具合修正",
+        category: "新機能",
         usage: "複数のカメラがあるビデオ通話で、カメラ切替ボタンを押します。",
         platforms: {
           ipad: "対応端末",
@@ -102,7 +142,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         text: "接続確立前の回線状況を測定待ちと表示し、利用可能なWebRTC統計から往復遅延とpacket lossを表示します。",
-        category: "不具合修正",
+        category: "改善",
         usage:
           "通話画面の「回線状況」で確認できます。ブラウザーが統計値を提供しない場合は未取得と表示します。",
         platforms: {
@@ -125,7 +165,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         text: "SFU通話では自分の音声・映像統計を優先して取得し、参加者が増えた場合も統計確認数を制限します。",
-        category: "不具合修正",
+        category: "性能・安全性",
         usage: "通話中に自動で適用されます。",
         platforms: {
           ipad: "対応ブラウザー",
@@ -149,7 +189,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     details: [
       {
         text: "通話カメラと画面共有に8K/30fpsを要求し、対応する端末・回線では高解像度表示を利用します。",
-        category: "不具合修正",
+        category: "改善",
         usage:
           "ビデオ通話で自動適用されます。端末・ブラウザー・回線が未対応の場合は利用可能な品質に調整されます。",
         platforms: {
@@ -161,7 +201,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         text: "通話音声から日本語字幕を生成し、英語翻訳へ切り替えられるようにしました。",
-        category: "不具合修正",
+        category: "新機能",
         usage:
           "通話画面の「通話字幕」から開始します。音声は端末内で処理され、字幕も通話終了時に保存されません。",
         platforms: {
@@ -173,7 +213,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
       },
       {
         text: "トーク履歴と添付ファイルをパスワードで暗号化して保存し、バックアップファイルをアプリ内で閲覧・保存できるようにしました。",
-        category: "不具合修正",
+        category: "性能・安全性",
         usage:
           "設定の「暗号化バックアップ」から作成・復元します。復元には作成時と同じ12文字以上のパスワードが必要です。サーバー上の履歴は変更しません。",
         platforms: {
@@ -199,25 +239,25 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: [
       "個人・グループチャットの高画質設定を8K（7680px）にし、送信前の縮小上限を統一しました。",
       "フレンドアルバムとグループアルバムも8Kまでの写真表示・保存に対応しました。",
-      "今回の更新詳細は「改善」ではなく「不具合修正」に分類しています。",
+      "更新履歴では写真の変更をカテゴリ別に確認できます。",
     ],
     details: [
       {
         text: "写真の高画質設定と表示上限を8K（7680px）に統一し、8Kを超える写真は送信前に縮小します。",
-        category: "不具合修正",
+        category: "改善",
         usage: "個人・グループチャットで高画質設定を選ぶと自動で適用されます。",
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
       },
       {
         text: "フレンドアルバムとグループアルバムの写真も8K表示に対応しました。",
-        category: "不具合修正",
+        category: "新機能",
         usage: "アルバムへの写真追加と閲覧に自動で適用されます。",
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
       },
       {
-        text: "今回の更新詳細の分類を「改善」ではなく「不具合修正」にしました。",
-        category: "不具合修正",
-        usage: "更新情報を開いて「詳しく見る」を選ぶと確認できます。",
+        text: "更新履歴では個人・グループ写真の変更をカテゴリ別に確認できます。",
+        category: "改善",
+        usage: "更新情報を開いて「詳しく見る」を選び、カテゴリを絞り込めます。",
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
       },
     ],
@@ -229,7 +269,7 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     items: [
       "送信画像を最大2K（2048px）に統一し、小さいファイルでも大きな画像は正しく縮小します。",
       "画像縮小に失敗した場合に空の画像を送ってしまう問題を防ぎます。",
-      "今回の修正を更新内容で「不具合修正」として表示します。",
+      "画像処理の失敗時も元画像が保たれる安全性を高めました。",
     ],
     details: [
       {
@@ -245,9 +285,9 @@ export const RELEASE_NOTES: ReleaseNote[] = [
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
       },
       {
-        text: "今回の更新詳細の分類を「改善」ではなく「不具合修正」にしました。",
-        category: "不具合修正",
-        usage: "更新情報を開いて「詳しく見る」を選ぶと確認できます。",
+        text: "画像の縮小処理はブラウザーの描画領域に依存し、処理不能時は元画像を維持します。",
+        category: "性能・安全性",
+        usage: "画像処理に失敗した場合も、元の写真を送れる構成です。",
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
       },
     ],

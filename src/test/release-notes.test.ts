@@ -43,6 +43,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.34",
       "3.4.33",
       "3.4.32",
       "3.4.31",
@@ -102,12 +103,16 @@ describe("Release notes and device targeting", () => {
     expect(RELEASE_NOTES.every((release) => release.items.length > 0)).toBe(true);
   });
 
-  it("labels the latest call stability fixes as bug fixes in the update details", () => {
+  it("categorizes latest update items by their actual effect", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
-    expect(latest?.details?.every((detail) => detail.category === "不具合修正")).toBe(true);
-    expect(latest?.items[0]).toContain("LiveKit SFU");
-    expect(latest?.items[1]).toContain("直結に切り替えず");
+    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
+      new Set(["新機能", "改善", "不具合修正", "性能・安全性"]),
+    );
+    expect(latest?.items[0]).toContain("カテゴリごと");
+    expect(latest?.items[1]).toContain("実際の項目数");
+    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
+    expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });
 
   it("detects iPad, including desktop-mode iPadOS", () => {
