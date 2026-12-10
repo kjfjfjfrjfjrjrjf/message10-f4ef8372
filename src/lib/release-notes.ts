@@ -80,6 +80,24 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.53",
+    date: "2026-12-10",
+    title: "Cloudflareデプロイ時のWASMサイズ超過を修正",
+    items: [
+      "音声文字起こし用WASMを外部配信に切り替え、Cloudflareのアセットサイズ上限を超えないようにします。",
+    ],
+    details: [
+      {
+        text: "ONNX RuntimeのWASMをアプリの静的アセットへ同梱せず、対応する外部配信元から取得することでCloudflareの25MiB制限に対応します。",
+        category: "不具合修正",
+        usage:
+          "デプロイ後、音声文字起こしを使う際にWASMをCDNから取得します。初回利用時はインターネット接続が必要です。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.51",
     date: "2026-12-10",
     title: "デプロイ時の依存関係インストールを修正",

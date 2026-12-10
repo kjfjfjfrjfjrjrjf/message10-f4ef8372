@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.53",
       "3.4.51",
       "3.4.49",
       "3.4.48",
@@ -128,7 +129,7 @@ describe("Release notes and device targeting", () => {
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
       new Set(["不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("インストール");
+    expect(latest?.items[0]).toContain("WASM");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });
