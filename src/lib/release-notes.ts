@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.43",
+    date: "2026-12-10",
+    title: "スマートフォンの通話映像と操作を修正",
+    items: [
+      "スマートフォンで映像が表示されない場合がある問題を修正しました。",
+      "画面幅が狭い場合も通話操作が折り返され、退出ボタンが隠れないようにしました。",
+    ],
+    details: [
+      {
+        text: "通話相手の映像と音声を別々に再生し、モバイルブラウザーの自動再生制限で映像が止まる問題を防ぎます。",
+        category: "不具合修正",
+        usage: "通話中に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "通話操作ボタンをスマートフォンの画面幅に合わせて折り返し、タップしやすくし、退出ボタンも常に表示します。",
+        category: "改善",
+        usage: "スマートフォンで通話中に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.42",
     date: "2026-12-10",
     title: "通話中のカメラ映像を大きく表示",

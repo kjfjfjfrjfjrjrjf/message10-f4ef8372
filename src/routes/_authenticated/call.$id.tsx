@@ -1385,11 +1385,11 @@ function CallPage() {
         </div>
       )}
       <LiveCallCaptions callId={id} streams={captionStreams} />
-      <div className="mt-3 flex shrink-0 justify-center gap-3">
+      <div className="mt-2 flex shrink-0 flex-wrap justify-center gap-2 sm:mt-3 sm:gap-3">
         <Button
           size="lg"
           variant="secondary"
-          className="rounded-full"
+          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => toggle("audio")}
           aria-label={mic ? "マイクをオフ" : "マイクをオン"}
           disabled={!localMediaReady}
@@ -1400,7 +1400,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="rounded-full"
+            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => toggle("video")}
             aria-label={cam ? "カメラをオフ" : "カメラをオン"}
             disabled={!localMediaReady || screenSharing}
@@ -1412,7 +1412,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="rounded-full"
+            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => void cameraSwitchControl.current?.()}
             aria-label="カメラを切り替え"
             title={
@@ -1432,7 +1432,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="rounded-full"
+            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => void screenControl.current?.()}
             aria-label={screenSharing ? "画面共有を停止" : "画面共有を開始"}
             title={screenSharing ? "画面共有を停止" : "画面共有"}
@@ -1444,7 +1444,7 @@ function CallPage() {
         <Button
           size="lg"
           variant="secondary"
-          className="rounded-full"
+          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => void toggleCallFullscreen()}
           aria-label={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
           title={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
@@ -1454,7 +1454,7 @@ function CallPage() {
         <Button
           size="lg"
           variant="secondary"
-          className="rounded-full"
+          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => setSettingsOpen(true)}
           aria-label="通話設定"
           title="通話設定"
@@ -1464,11 +1464,13 @@ function CallPage() {
         <Button
           size="lg"
           variant="destructive"
-          className="rounded-full"
+          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => navigate({ to: "/chats" })}
           aria-label="退出"
+          title="退出"
         >
-          <PhoneOff /> 退出
+          <PhoneOff />
+          <span className="hidden sm:inline">退出</span>
         </Button>
       </div>
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
@@ -1627,16 +1629,27 @@ function Remote({
   avatar: string | null;
   audioOutputDeviceId: string;
 }) {
-  const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
   useEffect(() => {
-    if (ref.current) ref.current.srcObject = peer.stream;
+    if (videoRef.current) {
+      videoRef.current.srcObject = peer.stream
+        ? new MediaStream(peer.stream.getVideoTracks())
+        : null;
+    }
+    if (audioRef.current) {
+      audioRef.current.srcObject = peer.stream
+        ? new MediaStream(peer.stream.getAudioTracks())
+        : null;
+    }
   }, [peer.stream]);
   useEffect(() => {
     if (!audioOutputDeviceId) return;
-    void setCallAudioOutput(ref.current, audioOutputDeviceId).catch((error) => {
+    void setCallAudioOutput(audioRef.current, audioOutputDeviceId).catch((error) => {
       console.error("Could not apply call audio output", error);
     });
   }, [audioOutputDeviceId, peer.stream]);
+  const hasAudio = (peer.stream?.getAudioTracks().length ?? 0) > 0;
   const hasVideo = video && (peer.stream?.getVideoTracks().length ?? 0) > 0;
   const statusLabel =
     peer.status === "connecting"
@@ -1653,11 +1666,17 @@ function Remote({
           {statusLabel}
         </span>
       )}
+      {hasAudio && peer.stream && <audio ref={audioRef} autoPlay />}
       {hasVideo && peer.stream ? (
-        <video ref={ref} autoPlay playsInline className="h-full w-full bg-black object-cover" />
+        <video
+          ref={videoRef}
+          autoPlay
+          playsInline
+          muted
+          className="h-full w-full bg-black object-cover"
+        />
       ) : (
         <>
-          {peer.stream && <audio ref={ref} autoPlay />}
           <UserAvatar
             name={peer.name}
             path={avatar}
