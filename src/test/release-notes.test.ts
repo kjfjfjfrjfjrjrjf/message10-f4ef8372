@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.40",
       "3.4.39",
       "3.4.38",
       "3.4.37",
@@ -114,9 +115,11 @@ describe("Release notes and device targeting", () => {
   it("categorizes latest update items by their actual effect", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
-    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(new Set(["新機能"]));
-    expect(latest?.items[0]).toContain("カメラ");
-    expect(latest?.details?.[0]?.text).toContain("マイク");
+    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
+      new Set(["改善", "不具合修正"]),
+    );
+    expect(latest?.items[0]).toContain("全画面");
+    expect(latest?.items[1]).toContain("通信エラー");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });

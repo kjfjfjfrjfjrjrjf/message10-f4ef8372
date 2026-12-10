@@ -86,6 +86,7 @@ type CallPeer = Peer & { status: PeerConnectionStatus };
 function CallPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
+  const callStageRef = useRef<HTMLDivElement>(null);
   const localRef = useRef<HTMLVideoElement>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
   const [screen, setScreen] = useState<MediaStream | null>(null);
@@ -110,6 +111,7 @@ function CallPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [cameraSwitching, setCameraSwitching] = useState(false);
   const [cameraSwitchReady, setCameraSwitchReady] = useState(false);
+  const [callFullscreen, setCallFullscreen] = useState(false);
   const [access, setAccess] = useState<"checking" | "passcode" | "ok">("checking");
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
@@ -195,28 +197,72 @@ function CallPage() {
   }, []);
 
   useEffect(() => {
-    supabase.rpc("call_access", { c: id }).then(({ data }) => {
-      if (data === "denied" || !data) {
-        toast.error("この通話に参加する権限がありません");
+    const syncFullscreen = () =>
+      setCallFullscreen(document.fullscreenElement === callStageRef.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
+
+  async function toggleCallFullscreen() {
+    const stage = callStageRef.current;
+    if (!stage) return;
+    try {
+      if (document.fullscreenElement === stage) await document.exitFullscreen();
+      else if (typeof stage.requestFullscreen === "function") await stage.requestFullscreen();
+      else toast.error("このブラウザーでは全画面表示を利用できません");
+    } catch (error) {
+      console.error("Could not toggle call fullscreen", error);
+      toast.error("全画面表示に切り替えられませんでした");
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const { data, error } = await supabase.rpc("call_access", { c: id });
+        if (!active) return;
+        if (error) {
+          console.error("Could not verify call access", error);
+          toast.error("通話への参加権限を確認できませんでした");
+          navigate({ to: "/chats" });
+          return;
+        }
+        if (data === "denied" || !data) {
+          toast.error("この通話に参加する権限がありません");
+          navigate({ to: "/chats" });
+          return;
+        }
+        setAccess(data === "passcode" ? "passcode" : "ok");
+      } catch (error) {
+        if (!active) return;
+        console.error("Could not verify call access", error);
+        toast.error("通話への参加権限を確認できませんでした");
         navigate({ to: "/chats" });
-        return;
       }
-      setAccess(data === "passcode" ? "passcode" : "ok");
-    });
+    })();
+    return () => {
+      active = false;
+    };
   }, [id, navigate]);
 
   async function submitPw(e: React.FormEvent) {
     e.preventDefault();
-    const { data, error } = await supabase.rpc("verify_call_passcode", { c: id, pw });
-    if (error) {
-      toast.error(error.message);
-      return;
+    try {
+      const { data, error } = await supabase.rpc("verify_call_passcode", { c: id, pw });
+      if (error) {
+        toast.error(error.message);
+        return;
+      }
+      if (!data) {
+        toast.error("パスワードが違います");
+        return;
+      }
+      setAccess("ok");
+    } catch (error) {
+      console.error("Could not verify call passcode", error);
+      toast.error("パスワードを確認できませんでした");
     }
-    if (!data) {
-      toast.error("パスワードが違います");
-      return;
-    }
-    setAccess("ok");
   }
 
   async function switchCallDevice(kind: "videoinput" | "audioinput", deviceId: string) {
@@ -1175,7 +1221,10 @@ function CallPage() {
     </Tile>
   );
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-stage px-2 pb-[env(safe-area-inset-bottom)] pt-2 text-stage-foreground sm:px-3 sm:pb-3 sm:pt-3">
+    <div
+      ref={callStageRef}
+      className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-stage px-2 pb-[env(safe-area-inset-bottom)] pt-2 text-stage-foreground sm:px-3 sm:pb-3 sm:pt-3"
+    >
       <p className="mb-2 shrink-0 text-sm opacity-80">
         {transport === "checking"
           ? "通話方式を確認しています…"
@@ -1375,6 +1424,16 @@ function CallPage() {
             {screenSharing ? <MonitorOff /> : <MonitorUp />}
           </Button>
         )}
+        <Button
+          size="lg"
+          variant="secondary"
+          className="rounded-full"
+          onClick={() => void toggleCallFullscreen()}
+          aria-label={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
+          title={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
+        >
+          {callFullscreen ? <Minimize2 /> : <Maximize2 />}
+        </Button>
         <Button
           size="lg"
           variant="secondary"

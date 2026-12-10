@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.40",
+    date: "2026-12-10",
+    title: "通話全体の全画面表示と接続エラー案内を修正しました",
+    items: [
+      "通話全体をブラウザーの全画面表示に切り替えられるようにしました。",
+      "通話参加権限・パスコード確認の通信エラーを通知し、確認中のまま止まる状態を防ぎます。",
+    ],
+    details: [
+      {
+        text: "通話操作バーに全画面表示ボタンを追加し、1対1・グループ通話の映像領域を広げます。",
+        category: "改善",
+        usage: "通話中に全画面アイコンを押すと切り替わります。対応ブラウザーで利用できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "通話参加権限またはパスコード確認の要求が失敗した場合、エラーを表示して通話一覧へ戻します。",
+        category: "不具合修正",
+        usage: "確認エラーが起きたときに自動で案内します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.39",
     date: "2026-12-10",
     title: "通話中のデバイス設定を追加しました",
