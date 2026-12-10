@@ -22,6 +22,8 @@ import {
   getCallParticipantPage,
   getCameraSwitchConstraints,
   CALL_VIDEO_RESOLUTION,
+  CALL_VIDEO_MAX_BITRATE,
+  CALL_SCREEN_SHARE_MAX_BITRATE,
   getNextCameraDevice,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -223,9 +225,12 @@ function CallPage() {
         frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
       },
       publishDefaults: {
-        videoEncoding: { maxBitrate: 35_000_000, maxFramerate: CALL_VIDEO_RESOLUTION.frameRate },
+        videoEncoding: {
+          maxBitrate: CALL_VIDEO_MAX_BITRATE,
+          maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,
+        },
         screenShareEncoding: {
-          maxBitrate: 35_000_000,
+          maxBitrate: CALL_SCREEN_SHARE_MAX_BITRATE,
           maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,
         },
       },

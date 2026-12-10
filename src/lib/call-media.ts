@@ -6,6 +6,9 @@ export const CALL_VIDEO_RESOLUTION = {
   frameRate: 30,
 } as const;
 
+export const CALL_VIDEO_MAX_BITRATE = 25_000_000;
+export const CALL_SCREEN_SHARE_MAX_BITRATE = 15_000_000;
+
 export function getNextCameraDevice<T extends { deviceId: string }>(
   devices: readonly T[],
   activeDeviceId: string | null | undefined,

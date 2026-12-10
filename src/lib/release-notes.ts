@@ -80,6 +80,24 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.37",
+    date: "2026-12-10",
+    title: "8K通話時の回線混雑を抑えました",
+    items: [
+      "8K/30fpsの映像設定は維持したまま、カメラと画面共有の送信上限を分けて、同時利用時の帯域競合を抑えます。",
+    ],
+    details: [
+      {
+        text: "カメラは最大25Mbps、画面共有は最大15Mbpsに調整しました。8K解像度を要求しつつ、同時送信時の回線占有を抑えます。",
+        category: "性能・安全性",
+        usage:
+          "ビデオ通話中に自動で適用されます。実際の解像度・画質はカメラ、ブラウザー、端末性能、回線状況に依存します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.36",
     date: "2026-12-10",
     title: "通話画面とQRコードの表示・起動を安全性優先で改善しました",

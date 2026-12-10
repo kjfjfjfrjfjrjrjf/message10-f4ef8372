@@ -6,6 +6,8 @@ import {
   getCallParticipantPage,
   getNextCameraDevice,
   CALL_VIDEO_RESOLUTION,
+  CALL_VIDEO_MAX_BITRATE,
+  CALL_SCREEN_SHARE_MAX_BITRATE,
   MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -113,6 +115,11 @@ describe("call track subscriptions", () => {
 
   it("targets 8K 30fps capture without requiring unsupported device constraints", () => {
     expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 7680, height: 4320, frameRate: 30 });
+  });
+
+  it("limits simultaneous 8K camera and screen-share bandwidth", () => {
+    expect(CALL_VIDEO_MAX_BITRATE).toBe(25_000_000);
+    expect(CALL_SCREEN_SHARE_MAX_BITRATE).toBe(15_000_000);
   });
 
   it("does not resend an unchanged subscription request", () => {
