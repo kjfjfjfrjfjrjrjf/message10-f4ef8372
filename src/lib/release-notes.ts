@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.10",
+    date: "2026-12-10",
+    title: "届かない通知の端末情報を自動で片づけるようにしました",
+    items: [
+      "送信先が「この端末はもう無い」と返したとき、その端末の通知購読を自動で消します。",
+      "消えた購読は、アプリで通知設定を開いたときに新しい購読として作り直します。",
+      "購読を消したとき・消せなかったときは、サーバーのログに記録します。",
+    ],
+  },
+  {
     version: "3.4.9",
     date: "2026-12-10",
     title: "閉じているときの通知が届かない原因を扱えるようにしました",

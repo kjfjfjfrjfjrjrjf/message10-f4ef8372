@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), getPushServerConfiguration: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  from: vi.fn(),
+  getPushServerConfiguration: vi.fn(),
+}));
 
 vi.mock("@/integrations/supabase/client", () => ({
-  supabase: { rpc: mocks.rpc },
+  supabase: { rpc: mocks.rpc, from: mocks.from },
 }));
+
+/** The saved-subscription lookup chain used by the client. */
+function savedSubscription(result: { data: unknown; error: unknown }) {
+  const q = {
+    select: vi.fn(() => q),
+    eq: vi.fn(() => q),
+    maybeSingle: vi.fn(() => Promise.resolve(result)),
+  };
+  return q;
+}
 vi.mock("@/lib/notify.functions", () => ({
   getPushServerConfiguration: mocks.getPushServerConfiguration,
 }));
@@ -52,6 +66,7 @@ describe("browser push subscription persistence", () => {
     vi.stubGlobal("Notification", notification);
     vi.stubGlobal("PushManager", class PushManager {});
     mocks.rpc.mockResolvedValue({ data: null, error: null });
+    mocks.from.mockImplementation(() => savedSubscription({ data: { id: "sub-1" }, error: null }));
     pushClient = await import("@/lib/push-client");
   });
 
@@ -99,6 +114,35 @@ describe("browser push subscription persistence", () => {
       expect.objectContaining({ userVisibleOnly: true }),
     );
     expect(mocks.rpc).toHaveBeenCalledOnce();
+  });
+
+  it("replaces a subscription the server no longer has", async () => {
+    mocks.from.mockImplementationOnce(() => savedSubscription({ data: null, error: null }));
+    const renewedEndpoint = "https://push.test/renewed";
+    const renewed = {
+      endpoint: renewedEndpoint,
+      toJSON: () => ({ endpoint: renewedEndpoint, keys: { p256dh: "p", auth: "a" } }),
+      unsubscribe: vi.fn(),
+    } as unknown as PushSubscription;
+    pushManager.subscribe.mockResolvedValueOnce(renewed);
+
+    await expect(pushClient.getPushState()).resolves.toBe("on");
+    expect(subscription.unsubscribe).toHaveBeenCalledOnce();
+    expect(pushManager.subscribe).toHaveBeenCalledOnce();
+    expect(mocks.rpc).toHaveBeenCalledWith("save_push_subscription", {
+      _endpoint: renewedEndpoint,
+      _p256dh: "p",
+      _auth: "a",
+    });
+  });
+
+  it("keeps the subscription when the saved state cannot be read", async () => {
+    mocks.from.mockImplementationOnce(() =>
+      savedSubscription({ data: null, error: { message: "offline" } }),
+    );
+
+    await expect(pushClient.getPushState()).resolves.toBe("on");
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
   });
 
   it("does not try to synchronize when browser permission is not granted", async () => {

@@ -48,6 +48,35 @@ async function currentSubscription(reg: ServiceWorkerRegistration): Promise<Push
   });
 }
 
+/**
+ * The server deletes a subscription that the push service rejects with 404 or 410.
+ * Such a subscription can still look valid in the browser, so keep it only when the
+ * server still has it; otherwise make a new one with a working endpoint.
+ */
+async function isRegisteredOnServer(endpoint: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("push_subscriptions")
+    .select("id")
+    .eq("endpoint", endpoint)
+    .maybeSingle();
+  if (error) return true;
+  return Boolean(data);
+}
+
+async function ensureLiveSubscription(reg: ServiceWorkerRegistration): Promise<PushSubscription> {
+  const sub = await currentSubscription(reg);
+  if (await isRegisteredOnServer(sub.endpoint)) return sub;
+  try {
+    await sub.unsubscribe();
+  } catch (error) {
+    console.error("dead push subscription removal failed", error);
+  }
+  return reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: VAPID_PUBLIC_BYTES,
+  });
+}
+
 function isIos() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
 }
@@ -69,7 +98,7 @@ export async function getPushState(): Promise<PushState> {
   if (Notification.permission === "denied") return "denied";
   const reg = await navigator.serviceWorker.getRegistration("/push-sw.js");
   if (Notification.permission !== "granted") return "off";
-  const sub = reg ? await currentSubscription(reg).catch(() => null) : null;
+  const sub = reg ? await ensureLiveSubscription(reg).catch(() => null) : null;
   if (!sub) return "off";
   try {
     await save(sub);
@@ -99,7 +128,7 @@ export async function enablePush(): Promise<PushState> {
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
   const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
-  await save(await currentSubscription(reg));
+  await save(await ensureLiveSubscription(reg));
   return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
 }
 

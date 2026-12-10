@@ -13,6 +13,7 @@ vi.mock("@pushforge/builder", () => ({ buildPushHTTPRequest: mocks.buildPushHTTP
 type QueryResult = { data?: unknown; error?: unknown };
 
 let insertedKeys: Set<string>;
+let removedSubIds: Set<string>;
 
 function query(table: string, result: QueryResult) {
   let currentResult = result;
@@ -53,6 +54,10 @@ function query(table: string, result: QueryResult) {
         insertedKeys.delete(String(equality[1]));
         currentResult = { data: null, error: null };
       }
+      if (deleting && table === "push_subscriptions" && equality?.[0] === "id") {
+        removedSubIds.add(String(equality[1]));
+        currentResult = { data: null, error: null };
+      }
       return Promise.resolve(currentResult).then(resolve, reject);
     }),
   };
@@ -66,6 +71,7 @@ beforeEach(async () => {
   vi.resetModules();
   vi.resetAllMocks();
   insertedKeys = new Set();
+  removedSubIds = new Set();
   vi.stubEnv("VAPID_PRIVATE_JWK", "test-jwk");
   queryResults = {
     notification_settings: { data: null, error: null },
@@ -202,6 +208,27 @@ describe("push preference read failures", () => {
     expect(await push.sendPushToUser(options)).toBe(0);
     expect(mocks.buildPushHTTPRequest).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("removes the device subscription when the push service reports it gone", async () => {
+    const logWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 410 }));
+
+    expect(await push.sendPushToUser(options)).toBe(0);
+    expect(removedSubIds.has("sub-1")).toBe(true);
+    expect(insertedKeys.has("call-event-1:device:sub-1")).toBe(false);
+    expect(logWarn).toHaveBeenCalledOnce();
+  });
+
+  it("does not remove a subscription for a temporary server failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({ ok: false, status: 500, text: async () => "busy" }),
+    );
+
+    expect(await push.sendPushToUser(options)).toBe(0);
+    expect(removedSubIds.size).toBe(0);
   });
 
   it("retries only the device whose previous delivery failed", async () => {

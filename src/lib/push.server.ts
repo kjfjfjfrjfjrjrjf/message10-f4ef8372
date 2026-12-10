@@ -113,9 +113,16 @@ export async function sendPushToUser(opts: {
           },
         });
         const res = await fetch(endpoint, { method: "POST", headers, body });
-        if (res.status === 404 || res.status === 410)
-          await supabaseAdmin.from("push_subscriptions").delete().eq("id", s.id);
-        else if (res.ok) {
+        if (res.status === 404 || res.status === 410) {
+          // The push service says this device is gone. Drop the row so the next send
+          // does not repeat the same failure; the app makes a new subscription.
+          const { error: removalError } = await supabaseAdmin
+            .from("push_subscriptions")
+            .delete()
+            .eq("id", s.id);
+          if (removalError) console.error("push subscription removal failed", removalError.message);
+          else console.warn("push subscription removed", res.status, s.id);
+        } else if (res.ok) {
           sent++;
           delivered = true;
         } else {
