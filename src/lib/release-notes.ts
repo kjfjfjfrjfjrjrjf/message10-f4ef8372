@@ -13,16 +13,126 @@ export type ReleaseCategory = "新機能" | "改善" | "不具合修正" | "性�
 export type ReleaseDetail = {
   text: string;
   category: ReleaseCategory;
-  usage: string;
-  platforms: Partial<Record<DeviceKind, string>>;
+  usage?: string;
+  platforms?: Partial<Record<DeviceKind, string>>;
   new?: boolean;
   important?: boolean;
 };
 
 export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 
+const historicalCategories: Record<string, ReleaseCategory[]> = {
+  "3.4.24": ["改善", "性能・安全性", "改善"],
+  "3.4.22": ["改善", "性能・安全性", "性能・安全性"],
+  "3.4.21": ["性能・安全性", "改善", "不具合修正"],
+  "3.4.19": ["不具合修正", "不具合修正", "不具合修正"],
+  "3.4.17": ["性能・安全性", "性能・安全性"],
+  "3.4.16": ["改善", "改善"],
+  "3.4.14": ["性能・安全性", "不具合修正", "不具合修正", "性能・安全性"],
+  "3.4.13": ["不具合修正", "不具合修正", "改善"],
+  "3.4.12": ["改善", "改善"],
+  "3.4.11": ["新機能", "性能・安全性", "性能・安全性", "新機能", "性能・安全性", "改善"],
+  "3.4.10": ["不具合修正", "改善", "性能・安全性"],
+  "3.4.9": ["不具合修正", "性能・安全性"],
+  "3.4.6": ["不具合修正", "不具合修正", "改善"],
+  "3.4.5": ["性能・安全性", "不具合修正", "改善"],
+  "3.4.4": ["不具合修正", "改善"],
+  "3.4.3": ["不具合修正", "改善"],
+  "3.4.2": ["新機能", "改善"],
+  "3.4.1": ["改善", "改善"],
+  "2.3.20": ["性能・安全性", "性能・安全性", "性能・安全性", "新機能"],
+  "2.2.11": ["新機能", "新機能", "改善", "改善", "改善"],
+  "2.2.10": ["性能・安全性", "不具合修正", "改善"],
+  "2.2.8": ["性能・安全性", "新機能", "性能・安全性", "改善"],
+  "1.0.8": ["性能・安全性", "性能・安全性", "新機能"],
+  "1.0.7": ["性能・安全性", "性能・安全性", "改善"],
+  "1.0.6": ["新機能", "新機能", "改善"],
+  "1.0.5": ["新機能", "性能・安全性", "性能・安全性", "改善"],
+  "1.0.4": ["改善", "改善", "改善"],
+  "1.0.3": ["新機能", "新機能", "性能・安全性"],
+  "1.0.2": ["新機能", "新機能", "改善", "性能・安全性"],
+  "1.0.1": ["改善", "改善", "改善"],
+  "1.0.0": ["新機能", "新機能", "改善", "性能・安全性", "改善"],
+};
+
+const historicalImportantItems: Record<string, number[]> = {
+  "2.3.20": [0, 2],
+  "2.2.10": [0],
+  "1.0.8": [0, 1],
+  "1.0.7": [1],
+};
+
+export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
+  if (release.details?.length) return release.details;
+  const categories = historicalCategories[release.version];
+  if (!categories || categories.length !== release.items.length) {
+    throw new Error(`Release details are missing for v${release.version}`);
+  }
+  const importantItems = new Set(historicalImportantItems[release.version] ?? []);
+  return release.items.map((text, index) => {
+    const category = categories[index];
+    if (!category)
+      throw new Error(`Release category is missing for v${release.version} item ${index}`);
+    return importantItems.has(index) ? { text, category, important: true } : { text, category };
+  });
+}
+
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
+  {
+    version: "3.4.36",
+    date: "2026-12-10",
+    title: "通話画面とQRコードの表示・起動を安全性優先で改善しました",
+    items: [
+      "通話画面は端末ごとの機種余白をなくし、空の通話でも利用可能な領域を画面いっぱいに広げました。",
+      "QRリーダーの読み込みとカメラの起動を並行し、QR読み取りを速めました。",
+      "QR招待は同一オリジンと高い誤り訂正レベルで検証し、外部サイトの偽招待URLを表示しにくくしました。",
+      "通話カメラとマイクを並行して初期化し、映像が表示されるまでの待ち時間を短縮しました。",
+      "通話はLiveKit SFUのみを使い、接続失敗時も直結方式へ切り替えません。",
+    ],
+    details: [
+      {
+        text: "通話中はヘッダー・下部メニューを隠し、通話タイルと操作ボタンを画面領域いっぱいに配置します。",
+        category: "改善",
+        usage: "通話画面を開くと端末の表示領域に合わせて自動で広がります。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "QRリーダーの読み込みとカメラ取得を並行し、読み取り開始までの待ち時間を短縮します。",
+        category: "性能・安全性",
+        usage: "QRコード読み取り時に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "QR招待は同じサイトの /add/ フレンドIDだけを受け付け、外部オリジンや認証情報付きURLを拒否します。",
+        category: "不具合修正",
+        usage: "そらトーク以外のQRから読み取った内容は申請せず、正しい招待か確認します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+      {
+        text: "表示するQRコードは高い誤り訂正レベルと余白を設定し、画面越しでも読み取りやすくします。",
+        category: "改善",
+        usage: "フレンド画面のQRコード表示を利用してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "通話カメラをマイクと並行して初期化し、通話画面の映像表示を早めます。",
+        category: "性能・安全性",
+        usage: "ビデオ通話開始時に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "通話方式はLiveKit SFUを必須とし、接続失敗時に直結へ切り替えません。",
+        category: "性能・安全性",
+        usage:
+          "LIVEKIT_URL、LIVEKIT_API_KEY、LIVEKIT_API_SECRETをサーバー環境に設定し、SFUを再試行します。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        important: true,
+      },
+    ],
+  },
   {
     version: "3.4.34",
     date: "2026-12-10",

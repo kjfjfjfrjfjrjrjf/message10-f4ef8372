@@ -58,7 +58,12 @@ describe("FriendQrScanner", () => {
     await waitFor(() => expect(decodeFromStreamMock).toHaveBeenCalledOnce());
     expect(getUserMedia).toHaveBeenCalledWith({
       audio: false,
-      video: { facingMode: { ideal: "environment" } },
+      video: {
+        facingMode: { ideal: "environment" },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 30, max: 30 },
+      },
     });
 
     unmount();

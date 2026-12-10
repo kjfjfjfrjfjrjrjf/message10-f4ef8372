@@ -39,6 +39,7 @@ export function FriendQrScanner({ open, onOpenChange, onRead }: FriendQrScannerP
   const sessionRef = useRef(0);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<ScannerStatus>("idle");
+  const readerModuleRef = useRef<typeof import("@zxing/browser") | null>(null);
   onReadRef.current = onRead;
 
   const stopCamera = useCallback(() => {
@@ -80,13 +81,22 @@ export function FriendQrScanner({ open, onOpenChange, onRead }: FriendQrScannerP
     setError(null);
     setStatus("starting");
     let stream: MediaStream | undefined;
+    const readerModulePromise = readerModuleRef.current
+      ? Promise.resolve(readerModuleRef.current)
+      : import("@zxing/browser");
+    void readerModulePromise.catch(() => {});
 
     try {
       // Request permission directly from the user's button press. This works more
       // reliably in mobile browsers than requesting after an asynchronous import.
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: { ideal: "environment" } },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          frameRate: { ideal: 30, max: 30 },
+        },
       });
       if (session !== sessionRef.current) {
         stream.getTracks().forEach((track) => track.stop());
@@ -97,7 +107,9 @@ export function FriendQrScanner({ open, onOpenChange, onRead }: FriendQrScannerP
       videoElement.srcObject = stream;
       await videoElement.play();
 
-      const { BrowserMultiFormatReader } = await import("@zxing/browser");
+      const browserModule = await readerModulePromise;
+      readerModuleRef.current = browserModule;
+      const { BrowserMultiFormatReader } = browserModule;
       if (session !== sessionRef.current) return;
 
       const reader = new BrowserMultiFormatReader();

@@ -3,6 +3,7 @@ import { CalendarDays, CheckCircle2, Megaphone, Sparkles } from "lucide-react";
 import {
   APP_VERSION,
   detectDeviceKind,
+  getReleaseDetails,
   releaseSeenKey,
   RELEASE_NOTES,
   type DeviceKind,
@@ -48,13 +49,7 @@ function markReleaseSeen(device: DeviceKind) {
 }
 
 function detailsFor(release: (typeof RELEASE_NOTES)[number]): ReleaseDetail[] {
-  if (release.details?.length) return release.details;
-  return release.items.map((text) => ({
-    text,
-    category: "改善" as const,
-    usage: `${release.title}の変更は自動で反映されるため、追加の設定や操作は不要です。`,
-    platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
-  }));
+  return getReleaseDetails(release);
 }
 
 function ReleaseDetailList({
@@ -120,16 +115,20 @@ function ReleaseDetailList({
                     )}
                   </div>
                   <p className="mt-2 leading-relaxed">{detail.text}</p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    <span className="font-bold">使い方：</span>
-                    {detail.usage}
-                  </p>
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    <span className="font-bold">対応端末：</span>
-                    {Object.entries(detail.platforms)
-                      .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
-                      .join("・")}
-                  </p>
+                  {detail.usage && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      <span className="font-bold">使い方：</span>
+                      {detail.usage}
+                    </p>
+                  )}
+                  {detail.platforms && (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      <span className="font-bold">対応端末：</span>
+                      {Object.entries(detail.platforms)
+                        .map(([key, value]) => `${deviceName[key as DeviceKind]} ${value}`)
+                        .join("・")}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

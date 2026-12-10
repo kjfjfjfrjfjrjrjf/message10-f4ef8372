@@ -38,7 +38,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/UserAvatar";
 import { FriendQrScanner } from "@/components/FriendQrScanner";
-import { isFriendCode, normalizeFriendCodeInput, parseFriendCodeFromQr } from "@/lib/friend-add";
+import {
+  isFriendCode,
+  normalizeFriendCodeInput,
+  parseFriendCodeFromQr,
+  parseFriendCodeInput,
+} from "@/lib/friend-add";
 import { shrinkPhoto, uploadStorageFile } from "@/lib/chat-media";
 import {
   DropdownMenu,
@@ -132,8 +137,8 @@ function FriendsPage() {
     try {
       if (!navigator.clipboard?.readText) throw new Error("clipboard unavailable");
       const text = await navigator.clipboard.readText();
-      const pastedCode = parseFriendCodeFromQr(text) ?? normalizeFriendCodeInput(text);
-      if (!isFriendCode(pastedCode)) {
+      const pastedCode = parseFriendCodeInput(text, window.location.origin);
+      if (!pastedCode || !isFriendCode(pastedCode)) {
         toast.error("貼り付けた内容から10桁または15桁のフレンドIDを読み取れません");
         return;
       }
@@ -400,7 +405,8 @@ function FriendsPage() {
                   <QRCodeSVG
                     value={`${window.location.origin}/add/${me.data.friend_code}`}
                     size={180}
-                    marginSize={0}
+                    marginSize={4}
+                    level="H"
                     title="フレンド追加用QRコード"
                   />
                 </div>
@@ -462,10 +468,9 @@ function FriendsPage() {
               onChange={(e) => setCode(normalizeFriendCodeInput(e.target.value).slice(0, 15))}
               onPaste={(event) => {
                 const pastedText = event.clipboardData.getData("text");
-                const pastedCode =
-                  parseFriendCodeFromQr(pastedText) ?? normalizeFriendCodeInput(pastedText);
+                const pastedCode = parseFriendCodeInput(pastedText, window.location.origin);
                 event.preventDefault();
-                if (!isFriendCode(pastedCode)) {
+                if (!pastedCode || !isFriendCode(pastedCode)) {
                   toast.error("10桁または15桁のフレンドIDを貼り付けてください");
                   return;
                 }
@@ -511,7 +516,7 @@ function FriendsPage() {
           open={scanOpen}
           onOpenChange={setScanOpen}
           onRead={(value) => {
-            const scannedCode = parseFriendCodeFromQr(value);
+            const scannedCode = parseFriendCodeFromQr(value, window.location.origin);
             if (!scannedCode) {
               toast.error("フレンド追加用のQRコードではありません");
               return;

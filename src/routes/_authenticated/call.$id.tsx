@@ -40,6 +40,7 @@ import { UserAvatar } from "@/components/UserAvatar";
 import { LiveCallCaptions } from "@/components/LiveCallCaptions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { setChatConversationActive } from "@/lib/chat-layout-preferences";
 
 export const Route = createFileRoute("/_authenticated/call/$id")({
   head: () => ({
@@ -144,6 +145,11 @@ function CallPage() {
   useEffect(() => {
     setCameraSwitchReady(false);
   }, [access, transport]);
+
+  useEffect(() => {
+    setChatConversationActive(true);
+    return () => setChatConversationActive(false);
+  }, []);
 
   useEffect(() => {
     supabase.rpc("call_access", { c: id }).then(({ data }) => {
@@ -406,23 +412,23 @@ function CallPage() {
             );
           }
         }
-        try {
-          await room.localParticipant.setMicrophoneEnabled(true);
-        } catch {
+        const microphoneSetup = room.localParticipant.setMicrophoneEnabled(true).catch(() => {
           setMic(false);
           toast.error("マイクを利用できません。ブラウザーの許可を確認してください");
-        }
-        if (call.kind !== "audio") {
-          try {
-            await room.localParticipant.setCameraEnabled(true, {
-              resolution: CALL_VIDEO_RESOLUTION,
-              frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
-            });
-          } catch {
-            setCam(false);
-            toast.error("カメラを利用できません。ブラウザーの許可を確認してください");
-          }
-        }
+        });
+        const cameraSetup =
+          call.kind === "audio"
+            ? Promise.resolve()
+            : room.localParticipant
+                .setCameraEnabled(true, {
+                  resolution: CALL_VIDEO_RESOLUTION,
+                  frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
+                })
+                .catch(() => {
+                  setCam(false);
+                  toast.error("カメラを利用できません。ブラウザーの許可を確認してください");
+                });
+        await Promise.all([microphoneSetup, cameraSetup]);
         updateLocal();
         cameraSwitchControl.current = async () => {
           const device = getNextCameraDevice(
@@ -1065,7 +1071,7 @@ function CallPage() {
   const visiblePeers = list.slice(participantPageInfo.start, participantPageInfo.end);
   const tiles = visiblePeers.length + 1;
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden bg-stage px-2 pb-[env(safe-area-inset-bottom)] pt-2 text-stage-foreground sm:px-3 sm:pb-3 sm:pt-3">
       <p className="mb-2 shrink-0 text-sm opacity-80">
         {transport === "checking"
           ? "通話方式を確認しています…"

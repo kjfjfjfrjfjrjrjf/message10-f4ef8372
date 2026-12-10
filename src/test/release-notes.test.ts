@@ -4,6 +4,7 @@ import {
   APP_VERSION,
   LATEST_RELEASE_VERSION,
   detectDeviceKind,
+  getReleaseDetails,
   releaseSeenKey,
   RELEASE_NOTES,
 } from "@/lib/release-notes";
@@ -43,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.36",
       "3.4.34",
       "3.4.33",
       "3.4.32",
@@ -101,18 +103,21 @@ describe("Release notes and device targeting", () => {
       ...existingVersions,
     ]);
     expect(RELEASE_NOTES.every((release) => release.items.length > 0)).toBe(true);
+    for (const release of RELEASE_NOTES) {
+      expect(getReleaseDetails(release).length).toBeGreaterThan(0);
+    }
   });
 
   it("categorizes latest update items by their actual effect", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["新機能", "改善", "不具合修正", "性能・安全性"]),
+      new Set(["改善", "不具合修正", "性能・安全性"]),
     );
-    expect(latest?.items[0]).toContain("カテゴリごと");
-    expect(latest?.items[1]).toContain("実際の項目数");
+    expect(latest?.items[0]).toContain("画面いっぱい");
+    expect(latest?.items[1]).toContain("並行");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
-    expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
+    expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(2);
   });
 
   it("detects iPad, including desktop-mode iPadOS", () => {
