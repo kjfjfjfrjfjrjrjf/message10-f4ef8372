@@ -124,6 +124,7 @@ function CallPage() {
     { enabled: true }
   > | null>(null);
   const [sfuConnected, setSfuConnected] = useState(false);
+  const [localMediaReady, setLocalMediaReady] = useState(false);
   const [networkStats, setNetworkStats] = useState<CallNetworkStats>({
     roundTripTimeMs: null,
     packetLossPercent: null,
@@ -267,7 +268,7 @@ function CallPage() {
 
   async function switchCallDevice(kind: "videoinput" | "audioinput", deviceId: string) {
     const room = sfuRoom.current;
-    if (!room) {
+    if (!room || !localMediaReady) {
       toast.error("通話デバイスを切り替えられません。通話接続を確認してください");
       return;
     }
@@ -306,6 +307,8 @@ function CallPage() {
     if (access !== "ok") {
       setTransport("checking");
       setSfuConnection(null);
+      setSfuConnected(false);
+      setLocalMediaReady(false);
       retryConnections.current = null;
       return;
     }
@@ -340,6 +343,7 @@ function CallPage() {
     let statsTimer: ReturnType<typeof setInterval> | undefined;
     let statsInFlight = false;
     let statsCursor = 0;
+    setLocalMediaReady(false);
     setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
     const room = new Room({
       adaptiveStream: true,
@@ -433,6 +437,7 @@ function CallPage() {
     room.on(RoomEvent.LocalTrackUnpublished, updateLocal);
     room.on(RoomEvent.Reconnecting, () => {
       setSfuConnected(false);
+      setLocalMediaReady(false);
       setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
       setPeers((current) =>
         Object.fromEntries(
@@ -442,11 +447,13 @@ function CallPage() {
     });
     room.on(RoomEvent.Reconnected, () => {
       setSfuConnected(true);
+      setLocalMediaReady(true);
       for (const participant of room.remoteParticipants.values()) updateRemote(participant);
     });
     room.on(RoomEvent.Disconnected, () => {
       if (closed) return;
       setSfuConnected(false);
+      setLocalMediaReady(false);
       setTransport("unavailable");
       setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
       setPeers((current) =>
@@ -459,11 +466,13 @@ function CallPage() {
 
     const connect = async () => {
       try {
-        const me = await getMe();
-        const [{ data: call, error: callError }, { data: parts, error: partsError }] =
+        const [me, [{ data: call, error: callError }, { data: parts, error: partsError }]] =
           await Promise.all([
-            supabase.from("calls").select("kind").eq("id", id).maybeSingle(),
-            supabase.rpc("call_participants", { c: id }),
+            getMe(),
+            Promise.all([
+              supabase.from("calls").select("kind").eq("id", id).maybeSingle(),
+              supabase.rpc("call_participants", { c: id }),
+            ]),
           ]);
         if (closed) return;
         const allowed = new Set<string>((parts ?? []) as string[]);
@@ -560,6 +569,7 @@ function CallPage() {
                 });
         await Promise.all([microphoneSetup, cameraSetup]);
         updateLocal();
+        setLocalMediaReady(true);
         cameraSwitchControl.current = async () => {
           const device = getNextCameraDevice(
             cameraDevicesRef.current,
@@ -600,6 +610,7 @@ function CallPage() {
         console.error("LiveKit room connection failed", error);
         toast.error("SFUに接続できません。LiveKitのサーバー状態を確認してください");
         setSfuConnected(false);
+        setLocalMediaReady(false);
         setSfuConnection(null);
         setTransport("unavailable");
       }
@@ -1131,6 +1142,7 @@ function CallPage() {
 
   const toggle = (type: "audio" | "video") => {
     const room = sfuRoom.current;
+    if (!localMediaReady) return;
     if (room) {
       const enabled = type === "audio" ? !mic : !cam;
       void applySfuDeviceToggle(type, enabled, room.localParticipant, () => {
@@ -1139,6 +1151,7 @@ function CallPage() {
       });
       return;
     }
+    if (transport !== "mesh") return;
     local
       ?.getTracks()
       .filter((t) => t.kind === type)
@@ -1379,6 +1392,7 @@ function CallPage() {
           className="rounded-full"
           onClick={() => toggle("audio")}
           aria-label={mic ? "マイクをオフ" : "マイクをオン"}
+          disabled={!localMediaReady}
         >
           {mic ? <Mic /> : <MicOff />}
         </Button>
@@ -1389,7 +1403,7 @@ function CallPage() {
             className="rounded-full"
             onClick={() => toggle("video")}
             aria-label={cam ? "カメラをオフ" : "カメラをオン"}
-            disabled={screenSharing}
+            disabled={!localMediaReady || screenSharing}
           >
             {cam ? <Video /> : <VideoOff />}
           </Button>
@@ -1407,7 +1421,9 @@ function CallPage() {
                   "カメラを切り替え")
                 : "カメラを切り替え"
             }
-            disabled={!cam || screenSharing || cameraSwitching || !cameraSwitchReady}
+            disabled={
+              !localMediaReady || !cam || screenSharing || cameraSwitching || !cameraSwitchReady
+            }
           >
             <SwitchCamera />
           </Button>
@@ -1420,6 +1436,7 @@ function CallPage() {
             onClick={() => void screenControl.current?.()}
             aria-label={screenSharing ? "画面共有を停止" : "画面共有を開始"}
             title={screenSharing ? "画面共有を停止" : "画面共有"}
+            disabled={!localMediaReady}
           >
             {screenSharing ? <MonitorOff /> : <MonitorUp />}
           </Button>
@@ -1469,7 +1486,7 @@ function CallPage() {
                 <Select
                   value={activeCameraId || undefined}
                   onValueChange={(deviceId) => void switchCallDevice("videoinput", deviceId)}
-                  disabled={!sfuConnected || cameraDevices.length === 0}
+                  disabled={!localMediaReady || cameraDevices.length === 0}
                 >
                   <SelectTrigger aria-label="カメラ">
                     <SelectValue placeholder="カメラを選択" />
@@ -1489,7 +1506,7 @@ function CallPage() {
               <Select
                 value={activeMicrophoneId || undefined}
                 onValueChange={(deviceId) => void switchCallDevice("audioinput", deviceId)}
-                disabled={!sfuConnected || microphoneDevices.length === 0}
+                disabled={!localMediaReady || microphoneDevices.length === 0}
               >
                 <SelectTrigger aria-label="マイク">
                   <SelectValue placeholder="マイクを選択" />
@@ -1509,7 +1526,7 @@ function CallPage() {
                 <Select
                   value={activeSpeakerId || undefined}
                   onValueChange={(deviceId) => void switchCallSpeaker(deviceId)}
-                  disabled={!sfuConnected || speakerDevices.length === 0}
+                  disabled={!localMediaReady || speakerDevices.length === 0}
                 >
                   <SelectTrigger aria-label="スピーカー">
                     <SelectValue placeholder="スピーカーを選択" />

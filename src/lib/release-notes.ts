@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.41",
+    date: "2026-12-10",
+    title: "通話開始の待ち時間と接続中の操作を修正しました",
+    items: [
+      "通話種別・参加者情報を並行して取得し、接続開始までの待ち時間を短縮します。",
+      "カメラ・マイクの準備中は切替操作を無効にし、表示と実際の状態がずれる不具合を修正しました。",
+    ],
+    details: [
+      {
+        text: "通話種別・参加者情報の取得を並行化し、通話接続の準備にかかる待ち時間を短縮します。",
+        category: "性能・安全性",
+        usage: "通話開始時に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "SFU接続とカメラ・マイクの準備が終わるまで操作を無効にし、接続前の操作で状態表示がずれる問題を防ぎます。",
+        category: "不具合修正",
+        usage: "準備中は通話操作ボタンが利用不可になり、準備完了後に操作できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.40",
     date: "2026-12-10",
     title: "通話全体の全画面表示と接続エラー案内を修正しました",
