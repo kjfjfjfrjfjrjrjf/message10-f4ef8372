@@ -83,7 +83,7 @@ export const CHAT_PHOTO_PRESETS: ReadonlyArray<{
 }> = [
   { value: "data-saver", label: "容量優先（1280px）", maxDimension: 1280, quality: 0.68 },
   { value: "standard", label: "標準（1920px）", maxDimension: 1920, quality: 0.82 },
-  { value: "high-quality", label: "高画質（2560px）", maxDimension: 2560, quality: 0.9 },
+  { value: "high-quality", label: "高画質（2K・2048px）", maxDimension: 2048, quality: 0.9 },
 ];
 const CHAT_PHOTO_PRESET_PREFIX = "soratalk-chat-photo-preset:";
 
@@ -125,20 +125,30 @@ export async function shrinkPhoto(
   file: File,
   options: { maxDimension?: number; quality?: number } = {},
 ): Promise<File> {
-  if (!SHRINK_TYPES.includes(file.type.toLowerCase()) || file.size < 1.5 * 1024 * 1024) return file;
+  if (!SHRINK_TYPES.includes(file.type.toLowerCase())) return file;
   try {
     const bmp = await createImageBitmap(file);
-    const maxDimension = options.maxDimension ?? CHAT_PHOTO_PRESETS[2]!.maxDimension;
-    const quality = options.quality ?? CHAT_PHOTO_PRESETS[2]!.quality;
-    const scale = Math.min(1, maxDimension / Math.max(bmp.width, bmp.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bmp.width * scale);
-    canvas.height = Math.round(bmp.height * scale);
-    canvas.getContext("2d")?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
-    bmp.close();
-    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
-    if (!blob || blob.size >= file.size) return file;
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    try {
+      if (bmp.width < 1 || bmp.height < 1) return file;
+      const maxDimension = options.maxDimension ?? CHAT_PHOTO_PRESETS[2]!.maxDimension;
+      const scale = Math.min(1, maxDimension / Math.max(bmp.width, bmp.height));
+      if (scale === 1) return file;
+
+      const quality = options.quality ?? CHAT_PHOTO_PRESETS[2]!.quality;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(bmp.width * scale));
+      canvas.height = Math.max(1, Math.round(bmp.height * scale));
+      const context = canvas.getContext("2d");
+      if (!context) return file;
+      context.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", quality),
+      );
+      if (!blob) return file;
+      return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
+    } finally {
+      bmp.close();
+    }
   } catch {
     return file;
   }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AppVersion } from "@/components/AppVersion";
 import { UpdateNotice } from "@/components/UpdateNotice";
 import { APP_VERSION } from "@/lib/app-version";
@@ -68,5 +68,19 @@ describe("App version display", () => {
     fireEvent.click(screen.getByRole("button", { name: "詳細を閉じる" }));
     expect(historyButton).toHaveAttribute("aria-expanded", "false");
     expect(document.getElementById(historyDetailsId)).not.toBeVisible();
+  });
+
+  it("shows the latest update details under the bug-fix category", () => {
+    render(<UpdateNotice />);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: new RegExp(`最新の更新情報 v${LATEST_RELEASE_VERSION}`),
+      }),
+    );
+    fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[0]!);
+
+    const details = screen.getByLabelText(`v${LATEST_RELEASE_VERSION}の詳細`);
+    expect(within(details).getAllByText("不具合修正")).toHaveLength(3);
+    expect(within(details).queryByText("改善")).not.toBeInTheDocument();
   });
 });

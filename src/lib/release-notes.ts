@@ -23,6 +23,36 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.27",
+    date: "2026-12-10",
+    title: "画像サイズと更新内容の表示不具合を修正しました",
+    items: [
+      "送信画像を最大2K（2048px）に統一し、小さいファイルでも大きな画像は正しく縮小します。",
+      "画像縮小に失敗した場合に空の画像を送ってしまう問題を防ぎます。",
+      "今回の修正を更新内容で「不具合修正」として表示します。",
+    ],
+    details: [
+      {
+        text: "送信画像を最大2K（2048px）に統一し、ファイルサイズが小さくても画像寸法を確認して縮小します。",
+        category: "不具合修正",
+        usage: "個人・グループチャットで写真を送信すると自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "画像処理用の描画領域が利用できない場合、壊れた画像を作らず元画像を維持します。",
+        category: "不具合修正",
+        usage: "画像送信時に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "今回の更新詳細の分類を「改善」ではなく「不具合修正」にしました。",
+        category: "不具合修正",
+        usage: "更新情報を開いて「詳しく見る」を選ぶと確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.24",
     date: "2026-12-10",
     title: "通話映像の滑らかさと安定性を高めました",
