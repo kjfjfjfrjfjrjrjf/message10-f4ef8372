@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { RemoteTrackPublication, Room, RoomEvent, Track, type Participant } from "livekit-client";
 import {
@@ -43,7 +43,6 @@ import {
   PendingIceCandidates,
 } from "@/lib/ice-candidates";
 import { UserAvatar } from "@/components/UserAvatar";
-import { LiveCallCaptions } from "@/components/LiveCallCaptions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -1132,10 +1131,6 @@ function CallPage() {
   }, [local, screen, cam]);
 
   const list = Object.values(peers);
-  const captionStreams = useMemo(
-    () => [local, ...Object.values(peers).map((peer) => peer.stream)],
-    [local, peers],
-  );
   const participantPageInfo = getCallParticipantPage(list.length, participantPage);
 
   useEffect(() => {
@@ -1410,7 +1405,6 @@ function CallPage() {
           ))}
         </div>
       )}
-      <LiveCallCaptions callId={id} streams={captionStreams} />
       <div className="mt-2 flex shrink-0 flex-wrap justify-center gap-2 sm:mt-3 sm:gap-3">
         <Button
           size="lg"

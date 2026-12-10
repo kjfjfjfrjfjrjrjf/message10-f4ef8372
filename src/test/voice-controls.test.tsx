@@ -1,12 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { VoiceRecorder } from "@/components/MessageTools";
-import { VoiceMessage } from "@/components/VoiceTranscript";
-
-vi.mock("@/lib/transcribe", () => ({
-  cachedTranscript: vi.fn(() => null),
-  transcribeVoice: vi.fn(),
-}));
+import { VoiceAudioPlayer } from "@/components/VoiceAudioPlayer";
 
 class MockMediaRecorder {
   static instances: MockMediaRecorder[] = [];
@@ -110,14 +105,10 @@ describe("VoiceRecorder", () => {
   });
 });
 
-describe("VoiceMessage playback speed", () => {
+describe("VoiceAudioPlayer playback speed", () => {
   it("offers accessible 1x, 1.5x and 2x choices and applies the selected rate", async () => {
     const { container } = render(
-      <VoiceMessage
-        path="voice.webm"
-        url="https://storage.example/voice.webm"
-        onBroken={vi.fn()}
-      />,
+      <VoiceAudioPlayer url="https://storage.example/voice.webm" onBroken={vi.fn()} />,
     );
     const rate = screen.getByRole("combobox", { name: "再生速度" });
     const audio = container.querySelector("audio");

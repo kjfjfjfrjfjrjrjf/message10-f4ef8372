@@ -1,4 +1,4 @@
-import { VoiceMessage } from "@/components/VoiceTranscript";
+import { VoiceAudioPlayer } from "@/components/VoiceAudioPlayer";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { QuickReplies } from "@/components/QuickReplies";
 import {
@@ -1923,7 +1923,7 @@ function Attachment({
   if (!broken && type.startsWith("audio/"))
     return (
       <AttachmentActions url={url} name={name} kind="audio" mimeType={type}>
-        <VoiceMessage path={path} url={url} onBroken={() => setBroken(true)} />
+        <VoiceAudioPlayer url={url} onBroken={() => setBroken(true)} />
       </AttachmentActions>
     );
   return (

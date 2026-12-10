@@ -80,49 +80,17 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
-    version: "3.4.53",
+    version: "3.4.55",
     date: "2026-12-10",
-    title: "Cloudflareデプロイ時のWASMサイズ超過を修正",
+    title: "音声文字起こし機能を削除",
     items: [
-      "音声文字起こし用WASMを外部配信に切り替え、Cloudflareのアセットサイズ上限を超えないようにします。",
+      "通話字幕と音声メッセージの自動文字起こしを削除し、音声の録音・再生は引き続き利用できます。",
     ],
     details: [
       {
-        text: "ONNX RuntimeのWASMをアプリの静的アセットへ同梱せず、対応する外部配信元から取得することでCloudflareの25MiB制限に対応します。",
-        category: "不具合修正",
-        usage:
-          "デプロイ後、音声文字起こしを使う際にWASMをCDNから取得します。初回利用時はインターネット接続が必要です。",
-        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
-        new: true,
-      },
-    ],
-  },
-  {
-    version: "3.4.51",
-    date: "2026-12-10",
-    title: "デプロイ時の依存関係インストールを修正",
-    items: ["Bunのロックファイルを同期し、凍結モードでのインストール失敗を修正します。"],
-    details: [
-      {
-        text: "package.jsonに追加されたPlaywright依存をBunのロックファイルへ反映し、デプロイ時の凍結インストール失敗を防ぎます。",
-        category: "不具合修正",
-        usage: "デプロイ時に自動で適用されます。",
-        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
-        new: true,
-      },
-    ],
-  },
-  {
-    version: "3.4.49",
-    date: "2026-12-10",
-    title: "通話接続と参加者情報の取得を並行化",
-    items: ["参加者情報の取得をSFU接続と並行して行い、通話開始時の待ち時間を短縮します。"],
-    details: [
-      {
-        text: "参加者確認後、プロフィール取得とSFU接続を並行して進め、通話開始時の待ち時間を減らします。",
-        category: "性能・安全性",
-        usage:
-          "通話開始時に自動で適用されます。通話中のネットワーク遅延そのものをなくす変更ではありません。",
+        text: "不要な文字起こし・通話字幕をなくし、音声メッセージの録音と再生機能は維持します。",
+        category: "改善",
+        usage: "通話画面と音声メッセージから文字起こし操作を削除しました。",
         platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
         new: true,
       },

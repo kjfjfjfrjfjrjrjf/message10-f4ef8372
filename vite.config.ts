@@ -10,12 +10,6 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
-  vite: {
-    resolve: {
-      // Avoid bundling ONNX Runtime's >25 MiB WASM asset into Cloudflare static assets.
-      conditions: ["onnxruntime-web-use-extern-wasm"],
-    },
-  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

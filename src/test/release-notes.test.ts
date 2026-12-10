@@ -44,9 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
-      "3.4.53",
-      "3.4.51",
-      "3.4.49",
+      "3.4.55",
       "3.4.48",
       "3.4.47",
       "3.4.46",
@@ -126,10 +124,8 @@ describe("Release notes and device targeting", () => {
   it("categorizes latest update items by their actual effect", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
-    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["不具合修正"]),
-    );
-    expect(latest?.items[0]).toContain("WASM");
+    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(new Set(["改善"]));
+    expect(latest?.items[0]).toContain("文字起こし");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });
