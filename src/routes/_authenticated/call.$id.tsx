@@ -1228,7 +1228,7 @@ function CallPage() {
           autoPlay
           playsInline
           muted
-          className={`h-full w-full bg-black object-contain ${screenSharing ? "" : "-scale-x-100"}`}
+          className={`h-full w-full bg-black ${screenSharing ? "object-contain" : "object-cover -scale-x-100"}`}
         />
       )}
     </Tile>
@@ -1654,7 +1654,7 @@ function Remote({
         </span>
       )}
       {hasVideo && peer.stream ? (
-        <video ref={ref} autoPlay playsInline className="h-full w-full bg-black object-contain" />
+        <video ref={ref} autoPlay playsInline className="h-full w-full bg-black object-cover" />
       ) : (
         <>
           {peer.stream && <audio ref={ref} autoPlay />}

@@ -80,6 +80,21 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.42",
+    date: "2026-12-10",
+    title: "通話中のカメラ映像を大きく表示",
+    items: ["通話画面の黒帯を減らし、カメラ映像を画面いっぱいに拡大して表示します。"],
+    details: [
+      {
+        text: "通話中のカメラ映像をタイルいっぱいに表示し、人物が見やすい大きさになるようにしました。画面共有は全体が見える表示を維持します。",
+        category: "改善",
+        usage: "通話中に自動で適用されます。タイル右上のボタンから大画面表示にも切り替えられます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.41",
     date: "2026-12-10",
     title: "通話開始の待ち時間と接続中の操作を修正しました",
