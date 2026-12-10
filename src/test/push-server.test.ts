@@ -241,6 +241,29 @@ describe("push preference read failures", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("uses no application four-week TTL limit for messages while calls expire in 60 seconds", async () => {
+    expect(
+      await push.sendPushToUser({
+        ...options,
+        category: "messages",
+        dedupeKey: "message-ttl",
+      }),
+    ).toBe(1);
+    const messageTtl = mocks.buildPushHTTPRequest.mock.calls[0]?.[0]?.message?.options?.ttl;
+    expect(messageTtl).toBeGreaterThan(2419200);
+
+    mocks.buildPushHTTPRequest.mockClear();
+    expect(
+      await push.sendPushToUser({
+        ...options,
+        category: "calls",
+        dedupeKey: "call-ttl",
+      }),
+    ).toBe(1);
+    const callTtl = mocks.buildPushHTTPRequest.mock.calls[0]?.[0]?.message?.options?.ttl;
+    expect(callTtl).toBe(60);
+  });
+
   it("sends generic message text when the recipient hides notification content", async () => {
     queryResults["notification_settings"] = {
       data: { hide_content: true, ringtone: true, messages: true },
