@@ -12,7 +12,9 @@ export type NotificationHistoryItem = {
 
 const STORAGE_PREFIX = "soratalk:notification-history";
 const CHANGE_EVENT = "soratalk:notification-history-changed";
-const MAX_ITEMS = 100;
+// Keep a long list so an old message is not announced twice just because its
+// history entry was dropped. This is still small for localStorage.
+const MAX_ITEMS = 1000;
 
 function storage(): Storage | null {
   return typeof window === "undefined" ? null : window.localStorage;

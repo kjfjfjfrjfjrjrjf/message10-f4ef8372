@@ -36,7 +36,12 @@ import {
   getNotificationHistory,
 } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
-import { readNotifiedCursor, writeNotifiedCursor } from "@/lib/push-catchup";
+import {
+  isGroupMessageUnread,
+  newestCursor,
+  readNotifiedCursor,
+  writeNotifiedCursor,
+} from "@/lib/push-catchup";
 import { getPushState } from "@/lib/push-client";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { createRealtimeReconnectHandler } from "@/lib/realtime-recovery";
@@ -498,50 +503,75 @@ export function AppShell({ children }: { children: ReactNode }) {
     // return, look for unread messages that arrived after the last check and notify
     // them in the app, so a missed push does not hide a message.
     const CATCHUP_LIMIT = 20;
+    let catchingUp = false;
     const catchUp = async () => {
-      if (disposed) return;
-      const since = readNotifiedCursor(userId);
-      if (!since) {
-        // First run: start now, so an old backlog does not flood the screen.
-        writeNotifiedCursor(userId);
-        return;
+      // Two triggers (online and visible) can fire together; one run is enough.
+      if (disposed || catchingUp) return;
+      catchingUp = true;
+      try {
+        const since = readNotifiedCursor(userId);
+        if (!since) {
+          // First run: start now, so an old backlog does not flood the screen.
+          writeNotifiedCursor(userId);
+          return;
+        }
+        // Read messages are never announced. Announcements already shown for the same
+        // message are skipped by its history entry inside processDirect/processGroup.
+        const { data: direct, error: directError } = await supabase
+          .from("messages")
+          .select("id, sender_id, body, file_type, created_at")
+          .eq("receiver_id", userId)
+          .is("read_at", null)
+          .gt("created_at", since)
+          .order("created_at", { ascending: true })
+          .limit(CATCHUP_LIMIT);
+        if (directError) return;
+
+        const { data: memberships, error: membershipError } = await supabase
+          .from("group_members")
+          .select("group_id, last_read_at")
+          .eq("user_id", userId);
+        if (membershipError) return;
+        const lastRead = new Map(
+          (memberships ?? []).map((membership) => [membership.group_id, membership.last_read_at]),
+        );
+        const groupIds = [...lastRead.keys()];
+        const { data: fetchedGroupMessages, error: groupError } = groupIds.length
+          ? await supabase
+              .from("group_messages")
+              .select("id, group_id, sender_id, body, file_type, created_at")
+              .in("group_id", groupIds)
+              .neq("sender_id", userId)
+              .is("deleted_at", null)
+              .gt("created_at", since)
+              .order("created_at", { ascending: true })
+              .limit(CATCHUP_LIMIT)
+          : { data: [], error: null };
+        if (groupError) return;
+        const groupMessages = (fetchedGroupMessages ?? []).filter((message) =>
+          isGroupMessageUnread(message.created_at, lastRead.get(message.group_id) ?? null),
+        );
+        if (disposed) return;
+        for (const message of direct ?? []) await processDirect(message);
+        for (const message of groupMessages) await processGroup(message);
+        // Move to the newest fetched message, not to "now": a message that arrives
+        // during this run stays above the cursor and is handled next time.
+        const newest = newestCursor([...(direct ?? []), ...(fetchedGroupMessages ?? [])]);
+        writeNotifiedCursor(userId, newest ? new Date(newest) : new Date());
+      } finally {
+        catchingUp = false;
       }
-      const { data: direct } = await supabase
-        .from("messages")
-        .select("id, sender_id, body, file_type, created_at")
-        .eq("receiver_id", userId)
-        .is("read_at", null)
-        .gt("created_at", since)
-        .order("created_at", { ascending: true })
-        .limit(CATCHUP_LIMIT);
-      const groupIds = [...prefs.current.groups.keys()];
-      const { data: groupMessages } = groupIds.length
-        ? await supabase
-            .from("group_messages")
-            .select("id, group_id, sender_id, body, file_type, created_at")
-            .in("group_id", groupIds)
-            .neq("sender_id", userId)
-            .is("deleted_at", null)
-            .gt("created_at", since)
-            .order("created_at", { ascending: true })
-            .limit(CATCHUP_LIMIT)
-        : { data: [] };
-      if (disposed) return;
-      for (const message of direct ?? []) await processDirect(message);
-      for (const message of groupMessages ?? []) await processGroup(message);
-      writeNotifiedCursor(userId);
     };
     const onOnline = () => {
       refreshAfterReconnect();
       void catchUp();
     };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") {
-        refreshAfterReconnect();
-        void catchUp();
-      } else {
-        writeNotifiedCursor(userId);
-      }
+      // Do not move the cursor when leaving: messages that arrive while the tab is
+      // hidden would otherwise be skipped on return.
+      if (document.visibilityState !== "visible") return;
+      refreshAfterReconnect();
+      void catchUp();
     };
     const handleStatus = createRealtimeReconnectHandler(refreshAfterReconnect);
     window.addEventListener("online", onOnline);

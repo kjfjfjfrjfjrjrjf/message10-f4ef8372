@@ -24,3 +24,26 @@ export function writeNotifiedCursor(userId: string, at = new Date(), store?: Sto
     // Storage can be full or disabled; catching up again later is harmless.
   }
 }
+
+/** A group message is unread only when it came after the group was last read. */
+export function isGroupMessageUnread(createdAt: string, lastReadAt: string | null): boolean {
+  if (!lastReadAt) return true;
+  const created = new Date(createdAt).getTime();
+  const read = new Date(lastReadAt).getTime();
+  if (!Number.isFinite(created)) return false;
+  if (!Number.isFinite(read)) return true;
+  return created > read;
+}
+
+/**
+ * The newest timestamp among the fetched messages. The next catch-up starts there,
+ * so a message is never announced twice and none are skipped.
+ */
+export function newestCursor(messages: { created_at: string }[]): string | null {
+  let newest: number | null = null;
+  for (const message of messages) {
+    const at = new Date(message.created_at).getTime();
+    if (Number.isFinite(at) && (newest === null || at > newest)) newest = at;
+  }
+  return newest === null ? null : new Date(newest).toISOString();
+}

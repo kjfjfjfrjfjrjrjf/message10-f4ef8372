@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.13",
+    date: "2026-12-10",
+    title: "取りこぼしの知らせを正確にしました",
+    items: [
+      "アプリに戻ったときの知らせで、同じ通知が二重に出ないようにしました。",
+      "グループで読んだメッセージは、もう一度知らせません。",
+      "通知履歴の保存件数を1000件に増やしました。",
+    ],
+  },
+  {
     version: "3.4.12",
     date: "2026-12-10",
     title: "通知を保持する時間を広げました",
