@@ -43,6 +43,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.29",
       "3.4.27",
       "3.4.24",
       "3.4.22",
@@ -102,7 +103,7 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(latest?.details?.every((detail) => detail.category === "不具合修正")).toBe(true);
-    expect(latest?.items[0]).toContain("2K（2048px）");
+    expect(latest?.items[0]).toContain("8K（7680px）");
   });
 
   it("detects iPad, including desktop-mode iPadOS", () => {

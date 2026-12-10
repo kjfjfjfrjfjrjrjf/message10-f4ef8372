@@ -110,9 +110,9 @@ type ImageTransform = NonNullable<
   >["transform"]
 >;
 
-export const CHAT_IMAGE_2K = {
-  width: 2048,
-  height: 2048,
+export const CHAT_IMAGE_8K = {
+  width: 7680,
+  height: 7680,
   resize: "contain" as const,
   quality: 80,
 };

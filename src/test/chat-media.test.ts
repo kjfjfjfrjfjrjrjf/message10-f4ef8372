@@ -19,7 +19,7 @@ afterEach(() => {
 describe("attachment rules", () => {
   it("stores photo quality separately per account and defaults to high quality", () => {
     expect(getChatPhotoPreset("user-a")).toBe("high-quality");
-    expect(getChatPhotoOptions("user-a")).toEqual({ maxDimension: 2048, quality: 0.9 });
+    expect(getChatPhotoOptions("user-a")).toEqual({ maxDimension: 7680, quality: 0.9 });
 
     saveChatPhotoPreset("user-a", "data-saver");
     saveChatPhotoPreset("user-b", "standard");
@@ -44,7 +44,7 @@ describe("attachment rules", () => {
   });
 
   it("compresses oversized chat photos to the fast-transfer display target", async () => {
-    const bitmap = { width: 4000, height: 3000, close: vi.fn() } as ImageBitmap;
+    const bitmap = { width: 10000, height: 7500, close: vi.fn() } as ImageBitmap;
     const drawImage = vi.fn();
     let outputQuality: number | undefined;
     vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
@@ -66,15 +66,15 @@ describe("attachment rules", () => {
       quality: CHAT_PHOTO_QUALITY,
     });
 
-    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 2048, 1536);
-    expect(outputQuality).toBe(0.82);
+    expect(drawImage).toHaveBeenCalledWith(bitmap, 0, 0, 7680, 5760);
+    expect(outputQuality).toBe(0.9);
     expect(optimized.name).toBe("large.jpg");
     expect(optimized.size).toBeGreaterThan(0);
     expect(bitmap.close).toHaveBeenCalledOnce();
   });
 
-  it("keeps an image at 2K even if a small source file is larger than the resized output", async () => {
-    const bitmap = { width: 4000, height: 3000, close: vi.fn() } as ImageBitmap;
+  it("keeps an image at 8K even if a small source file is larger than the resized output", async () => {
+    const bitmap = { width: 10000, height: 7500, close: vi.fn() } as ImageBitmap;
     vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
       drawImage: vi.fn(),
@@ -103,8 +103,8 @@ describe("attachment rules", () => {
     await expect(shrinkPhoto(original)).resolves.toBe(original);
   });
 
-  it("preserves the source image if a 2K canvas cannot be created", async () => {
-    const bitmap = { width: 4000, height: 3000, close: vi.fn() } as ImageBitmap;
+  it("preserves the source image if an 8K canvas cannot be created", async () => {
+    const bitmap = { width: 10000, height: 7500, close: vi.fn() } as ImageBitmap;
     vi.stubGlobal("createImageBitmap", vi.fn().mockResolvedValue(bitmap));
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     const original = new File([new Uint8Array(100)], "large.png", { type: "image/png" });

@@ -72,8 +72,8 @@ const SHRINK_TYPES = [
   "image/heif",
   "image/bmp",
 ];
-export const CHAT_PHOTO_MAX_DIMENSION = 2048;
-export const CHAT_PHOTO_QUALITY = 0.82;
+export const CHAT_PHOTO_MAX_DIMENSION = 7680;
+export const CHAT_PHOTO_QUALITY = 0.9;
 export type ChatPhotoPreset = "data-saver" | "standard" | "high-quality";
 export const CHAT_PHOTO_PRESETS: ReadonlyArray<{
   value: ChatPhotoPreset;
@@ -83,7 +83,7 @@ export const CHAT_PHOTO_PRESETS: ReadonlyArray<{
 }> = [
   { value: "data-saver", label: "容量優先（1280px）", maxDimension: 1280, quality: 0.68 },
   { value: "standard", label: "標準（1920px）", maxDimension: 1920, quality: 0.82 },
-  { value: "high-quality", label: "高画質（2K・2048px）", maxDimension: 2048, quality: 0.9 },
+  { value: "high-quality", label: "高画質（8K・7680px）", maxDimension: 7680, quality: 0.9 },
 ];
 const CHAT_PHOTO_PRESET_PREFIX = "soratalk-chat-photo-preset:";
 

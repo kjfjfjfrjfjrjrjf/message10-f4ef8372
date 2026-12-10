@@ -15,8 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
 import { decodeAlbumMetadata, encodeAlbumMetadata } from "@/lib/group-board";
-import { FILE_MAX_BYTES, uploadChatFile } from "@/lib/chat-media";
-import { CHAT_IMAGE_2K, IMAGE_TYPES, signedUrl } from "@/lib/data";
+import { FILE_MAX_BYTES, shrinkPhoto, uploadChatFile } from "@/lib/chat-media";
+import { CHAT_IMAGE_8K, IMAGE_TYPES, signedUrl } from "@/lib/data";
 import { notifyEvent } from "@/lib/notify.functions";
 
 type Photo = {
@@ -58,7 +58,7 @@ async function loadPhotos(userId: string, friendId: string): Promise<Photo[]> {
     ];
   });
   const urls = await Promise.all(
-    rows.map((row) => signedUrl("chat-images", row.path, CHAT_IMAGE_2K)),
+    rows.map((row) => signedUrl("chat-images", row.path, CHAT_IMAGE_8K)),
   );
   return rows.map((row, index) => ({ ...row, url: urls[index] ?? null }));
 }
@@ -118,7 +118,9 @@ export function FriendAlbumDialog({
     const path = `${userId}/${friendId}/${crypto.randomUUID()}`;
     let uploaded = false;
     try {
-      await uploadChatFile(file, path, setProgress, new AbortController().signal);
+      const photo = await shrinkPhoto(file);
+      if (photo.size > FILE_MAX_BYTES) throw new Error("1つのファイルは5GBまでです");
+      await uploadChatFile(photo, path, setProgress, new AbortController().signal);
       uploaded = true;
       const { data, error } = await supabase
         .from("messages")
@@ -127,9 +129,9 @@ export function FriendAlbumDialog({
           receiver_id: friendId,
           body,
           image_path: path,
-          file_name: file.name,
-          file_type: file.type,
-          file_size: file.size,
+          file_name: photo.name,
+          file_type: photo.type,
+          file_size: photo.size,
         })
         .select("id")
         .single();

@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
-import { CHAT_IMAGE_2K, IMAGE_TYPES, signedUrl } from "@/lib/data";
+import { CHAT_IMAGE_8K, IMAGE_TYPES, signedUrl } from "@/lib/data";
 import {
   decodeAlbumMetadata,
   decodeNoteEvent,
@@ -27,7 +27,7 @@ import {
   MAX_NOTE_BODY_LENGTH,
   MAX_NOTE_TITLE_LENGTH,
 } from "@/lib/group-board";
-import { FILE_MAX_BYTES, uploadChatFile } from "@/lib/chat-media";
+import { FILE_MAX_BYTES, shrinkPhoto, uploadChatFile } from "@/lib/chat-media";
 import type { AlbumMetadata, Note } from "@/lib/group-board";
 
 type BoardMessage = {
@@ -127,7 +127,7 @@ function getBoardContent(messages: BoardMessage[], groupId: string) {
 function BoardPhoto({ groupId, album }: { groupId: string; album: AlbumEntry }) {
   const photo = useQuery({
     queryKey: ["group-board-photo", groupId, album.imagePath],
-    queryFn: () => signedUrl("chat-images", album.imagePath, CHAT_IMAGE_2K),
+    queryFn: () => signedUrl("chat-images", album.imagePath, CHAT_IMAGE_8K),
     staleTime: 45 * 60 * 1000,
   });
   return (
@@ -308,12 +308,14 @@ export function GroupBoardDialog({
     let inserted = false;
     const controller = new AbortController();
     try {
-      await uploadChatFile(file, path, setUploadProgress, controller.signal);
+      const photo = await shrinkPhoto(file);
+      if (photo.size > FILE_MAX_BYTES) throw new Error("1つのファイルは5GBまでです");
+      await uploadChatFile(photo, path, setUploadProgress, controller.signal);
       await insertBoardEvent(groupId, userId, encoded, {
         image_path: path,
-        file_name: file.name,
-        file_type: file.type,
-        file_size: file.size,
+        file_name: photo.name,
+        file_type: photo.type,
+        file_size: photo.size,
       });
       inserted = true;
       await queryClient.invalidateQueries({ queryKey: ["group-board", groupId] });

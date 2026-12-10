@@ -211,15 +211,24 @@ describe("friend/profile query performance", () => {
 });
 
 describe("account-isolated signed URL LRU", () => {
+  it("uses the full 8K transform for chat photo previews", () => {
+    expect(data.CHAT_IMAGE_8K).toEqual({
+      width: 7680,
+      height: 7680,
+      resize: "contain",
+      quality: 80,
+    });
+  });
+
   it("coalesces concurrent identical requests and preserves the original URL and signing TTL", async () => {
     const signing = deferred<{ data: { signedUrl: string } }>();
     mocks.createSignedUrl.mockReturnValue(signing.promise);
-    const first = data.signedUrl("chat-images", "me/photo.png", data.CHAT_IMAGE_2K);
-    const second = data.signedUrl("chat-images", "me/photo.png", { ...data.CHAT_IMAGE_2K });
+    const first = data.signedUrl("chat-images", "me/photo.png", data.CHAT_IMAGE_8K);
+    const second = data.signedUrl("chat-images", "me/photo.png", { ...data.CHAT_IMAGE_8K });
     await flush();
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(1);
     expect(mocks.createSignedUrl).toHaveBeenCalledWith("me/photo.png", 3600, {
-      transform: data.CHAT_IMAGE_2K,
+      transform: data.CHAT_IMAGE_8K,
     });
     signing.resolve({
       data: { signedUrl: "https://storage.test/original-signature?token=unchanged" },
@@ -228,7 +237,7 @@ describe("account-isolated signed URL LRU", () => {
       "https://storage.test/original-signature?token=unchanged",
       "https://storage.test/original-signature?token=unchanged",
     ]);
-    expect(await data.signedUrl("chat-images", "me/photo.png", data.CHAT_IMAGE_2K)).toBe(
+    expect(await data.signedUrl("chat-images", "me/photo.png", data.CHAT_IMAGE_8K)).toBe(
       "https://storage.test/original-signature?token=unchanged",
     );
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(1);
@@ -239,13 +248,13 @@ describe("account-isolated signed URL LRU", () => {
 
   it("keys every transform option, original variant, bucket, and path without property-order collisions", async () => {
     await data.signedUrl("chat-images", "photo");
-    const base = { width: 2048, height: 2048, resize: "contain" as const, quality: 80 };
+    const base = { width: 7680, height: 7680, resize: "contain" as const, quality: 80 };
     await data.signedUrl("chat-images", "photo", base);
     await data.signedUrl("chat-images", "photo", {
       quality: 80,
       resize: "contain",
-      height: 2048,
-      width: 2048,
+      height: 7680,
+      width: 7680,
     });
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(2);
     await data.signedUrl("chat-images", "photo", { ...base, width: 1024 });
@@ -260,14 +269,14 @@ describe("account-isolated signed URL LRU", () => {
   });
 
   it("snapshots transforms before asynchronous work so caller mutation cannot poison cache keys", async () => {
-    const transform = { ...data.CHAT_IMAGE_2K };
+    const transform = { ...data.CHAT_IMAGE_8K };
     const request = data.signedUrl("chat-images", "photo", transform);
     transform.width = 512;
     await request;
     expect(mocks.createSignedUrl).toHaveBeenCalledWith("photo", 3600, {
-      transform: data.CHAT_IMAGE_2K,
+      transform: data.CHAT_IMAGE_8K,
     });
-    await data.signedUrl("chat-images", "photo", data.CHAT_IMAGE_2K);
+    await data.signedUrl("chat-images", "photo", data.CHAT_IMAGE_8K);
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(1);
     await data.signedUrl("chat-images", "photo", transform);
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(2);

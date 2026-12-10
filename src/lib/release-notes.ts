@@ -23,6 +23,36 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.29",
+    date: "2026-12-10",
+    title: "高画質の写真を送信・表示できない不具合を修正しました",
+    items: [
+      "個人・グループチャットの高画質設定を8K（7680px）にし、送信前の縮小上限を統一しました。",
+      "フレンドアルバムとグループアルバムも8Kまでの写真表示・保存に対応しました。",
+      "今回の更新詳細は「改善」ではなく「不具合修正」に分類しています。",
+    ],
+    details: [
+      {
+        text: "写真の高画質設定と表示上限を8K（7680px）に統一し、8Kを超える写真は送信前に縮小します。",
+        category: "不具合修正",
+        usage: "個人・グループチャットで高画質設定を選ぶと自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "フレンドアルバムとグループアルバムの写真も8K表示に対応しました。",
+        category: "不具合修正",
+        usage: "アルバムへの写真追加と閲覧に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+      {
+        text: "今回の更新詳細の分類を「改善」ではなく「不具合修正」にしました。",
+        category: "不具合修正",
+        usage: "更新情報を開いて「詳しく見る」を選ぶと確認できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.27",
     date: "2026-12-10",
     title: "画像サイズと更新内容の表示不具合を修正しました",

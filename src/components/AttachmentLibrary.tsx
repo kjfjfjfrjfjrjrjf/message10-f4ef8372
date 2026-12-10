@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { CHAT_IMAGE_2K, getGroups, signedUrl } from "@/lib/data";
+import { CHAT_IMAGE_8K, getGroups, signedUrl } from "@/lib/data";
 import { AttachmentActions } from "@/components/AttachmentActions";
 import { ImageLightbox } from "@/components/ImageLightbox";
 import { extractSharedLinks } from "@/lib/shared-links";
@@ -272,7 +272,7 @@ export function AttachmentLibrary({ userId }: { userId: string }) {
           signedUrl(
             "chat-images",
             row.image_path,
-            row.file_type?.startsWith("image/") ? CHAT_IMAGE_2K : undefined,
+            row.file_type?.startsWith("image/") ? CHAT_IMAGE_8K : undefined,
           ),
         ),
       );

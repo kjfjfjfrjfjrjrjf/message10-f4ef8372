@@ -55,7 +55,7 @@ import {
   setMuted,
   startCall,
   signedUrl,
-  CHAT_IMAGE_2K,
+  CHAT_IMAGE_8K,
   chatState,
   getGroups,
   getGroupUnread,
@@ -1841,7 +1841,7 @@ function Attachment({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   useEffect(() => {
     let alive = true;
-    signedUrl("chat-images", path, type.startsWith("image/") ? CHAT_IMAGE_2K : undefined).then(
+    signedUrl("chat-images", path, type.startsWith("image/") ? CHAT_IMAGE_8K : undefined).then(
       (u) => {
         if (alive) setUrl(u);
       },
