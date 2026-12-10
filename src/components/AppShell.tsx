@@ -36,6 +36,8 @@ import {
   getNotificationHistory,
 } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
+import { readNotifiedCursor, writeNotifiedCursor } from "@/lib/push-catchup";
+import { getPushState } from "@/lib/push-client";
 import { createQueryRefresh } from "@/lib/query-refresh";
 import { createRealtimeReconnectHandler } from "@/lib/realtime-recovery";
 import {
@@ -239,6 +241,14 @@ export function AppShell({ children }: { children: ReactNode }) {
     [groups, groupsQuery.isSuccess, mutes, mutesQuery.isSuccess, settings, settingsQuery.isSuccess],
   );
   prefs.current = notificationPrefs;
+
+  useEffect(() => {
+    // Check this device when the app starts, so a removed or stale subscription
+    // cannot fail silently until the user happens to open the settings.
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    getPushState().catch(() => {});
+  }, [userId]);
 
   const pendingPushMessages = useRef(new Map<string, ForegroundMessagePush>());
   const pendingDirectMessages = useRef(new Map<string, DirectMessageNotice>());
@@ -484,9 +494,54 @@ export function AppShell({ children }: { children: ReactNode }) {
       refresh.invalidate(["friends"]);
       refresh.invalidate(["groups", userId]);
     };
-    const onOnline = () => refreshAfterReconnect();
+    // A push can be lost while the device sleeps or loses its subscription. On each
+    // return, look for unread messages that arrived after the last check and notify
+    // them in the app, so a missed push does not hide a message.
+    const CATCHUP_LIMIT = 20;
+    const catchUp = async () => {
+      if (disposed) return;
+      const since = readNotifiedCursor(userId);
+      if (!since) {
+        // First run: start now, so an old backlog does not flood the screen.
+        writeNotifiedCursor(userId);
+        return;
+      }
+      const { data: direct } = await supabase
+        .from("messages")
+        .select("id, sender_id, body, file_type, created_at")
+        .eq("receiver_id", userId)
+        .is("read_at", null)
+        .gt("created_at", since)
+        .order("created_at", { ascending: true })
+        .limit(CATCHUP_LIMIT);
+      const groupIds = [...prefs.current.groups.keys()];
+      const { data: groupMessages } = groupIds.length
+        ? await supabase
+            .from("group_messages")
+            .select("id, group_id, sender_id, body, file_type, created_at")
+            .in("group_id", groupIds)
+            .neq("sender_id", userId)
+            .is("deleted_at", null)
+            .gt("created_at", since)
+            .order("created_at", { ascending: true })
+            .limit(CATCHUP_LIMIT)
+        : { data: [] };
+      if (disposed) return;
+      for (const message of direct ?? []) await processDirect(message);
+      for (const message of groupMessages ?? []) await processGroup(message);
+      writeNotifiedCursor(userId);
+    };
+    const onOnline = () => {
+      refreshAfterReconnect();
+      void catchUp();
+    };
     const onVisibility = () => {
-      if (document.visibilityState === "visible") refreshAfterReconnect();
+      if (document.visibilityState === "visible") {
+        refreshAfterReconnect();
+        void catchUp();
+      } else {
+        writeNotifiedCursor(userId);
+      }
     };
     const handleStatus = createRealtimeReconnectHandler(refreshAfterReconnect);
     window.addEventListener("online", onOnline);

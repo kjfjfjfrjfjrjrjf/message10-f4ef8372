@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   from: vi.fn(),
   getPushServerConfiguration: vi.fn(),
+  getPushDeliveryHealth: vi.fn(),
 }));
 
 vi.mock("@/integrations/supabase/client", () => ({
@@ -21,6 +22,7 @@ function savedSubscription(result: { data: unknown; error: unknown }) {
 }
 vi.mock("@/lib/notify.functions", () => ({
   getPushServerConfiguration: mocks.getPushServerConfiguration,
+  getPushDeliveryHealth: mocks.getPushDeliveryHealth,
 }));
 
 const endpoint = "https://push.test/subscription";
@@ -61,6 +63,7 @@ describe("browser push subscription persistence", () => {
       requestPermission: vi.fn().mockResolvedValue("granted"),
     };
     mocks.getPushServerConfiguration.mockResolvedValue({ configured: true });
+    mocks.getPushDeliveryHealth.mockResolvedValue({ failures: 0, paused: false });
 
     vi.stubGlobal("navigator", { userAgent: "Mozilla/5.0", serviceWorker });
     vi.stubGlobal("Notification", notification);
@@ -90,6 +93,12 @@ describe("browser push subscription persistence", () => {
 
     await expect(pushClient.getPushState()).resolves.toBe("sync-error");
     expect(logError).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a new subscription when the server paused this device", async () => {
+    mocks.getPushDeliveryHealth.mockResolvedValue({ failures: 5, paused: true });
+
+    await expect(pushClient.getPushState()).resolves.toBe("needs-resubscribe");
   });
 
   it("reports an unconfigured server instead of claiming closed-site push is ready", async () => {

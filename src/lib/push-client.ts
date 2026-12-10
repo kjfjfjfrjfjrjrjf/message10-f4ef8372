@@ -1,11 +1,18 @@
 import { supabase } from "@/integrations/supabase/client";
-import { getPushServerConfiguration } from "@/lib/notify.functions";
+import { getPushDeliveryHealth, getPushServerConfiguration } from "@/lib/notify.functions";
 
 export const VAPID_PUBLIC_KEY =
   "BL1BlxdPXR-NOj15DCdGlu9CuGRAhMFD1YBaAUND6ZMIpOqkVzEW6SHzilB4VM64gmqyUBUQIdByPTPWQ13NroU";
 
 export type PushState =
-  "unsupported" | "ios-install" | "denied" | "off" | "on" | "server-unconfigured" | "sync-error";
+  | "unsupported"
+  | "ios-install"
+  | "denied"
+  | "off"
+  | "on"
+  | "server-unconfigured"
+  | "sync-error"
+  | "needs-resubscribe";
 
 function b64ToBytes(b64: string): Uint8Array<ArrayBuffer> {
   const pad = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -23,8 +30,9 @@ const VAPID_PUBLIC_BYTES = b64ToBytes(VAPID_PUBLIC_KEY);
  * key are treated as a match to avoid needless re-subscribing.
  */
 function usesCurrentApplicationServerKey(sub: PushSubscription): boolean {
-  const key = (sub.options as { applicationServerKey?: ArrayBuffer | Uint8Array | null } | undefined)
-    ?.applicationServerKey;
+  const key = (
+    sub.options as { applicationServerKey?: ArrayBuffer | Uint8Array | null } | undefined
+  )?.applicationServerKey;
   if (!key) return true;
   const bytes = new Uint8Array(key as ArrayBuffer);
   if (bytes.length !== VAPID_PUBLIC_BYTES.length) return false;
@@ -101,12 +109,23 @@ export async function getPushState(): Promise<PushState> {
   const sub = reg ? await ensureLiveSubscription(reg).catch(() => null) : null;
   if (!sub) return "off";
   try {
-    await save(sub);
-    return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
+    return await stateAfterSave(sub);
   } catch (error) {
     console.error("push subscription sync failed", error);
     return "sync-error";
   }
+}
+
+/** Saves the subscription, then reports why the site cannot reach this device. */
+async function stateAfterSave(sub: PushSubscription): Promise<PushState> {
+  await save(sub);
+  if (!(await getPushServerConfiguration()).configured) return "server-unconfigured";
+  // A device that failed many times in a row is paused on the server. Only a new
+  // subscription clears that, so ask the user to switch notifications off and on.
+  const health = await getPushDeliveryHealth({ data: { endpoint: sub.endpoint } }).catch(
+    () => null,
+  );
+  return health?.paused ? "needs-resubscribe" : "on";
 }
 
 async function save(sub: PushSubscription) {
@@ -128,8 +147,7 @@ export async function enablePush(): Promise<PushState> {
   if (perm !== "granted") return perm === "denied" ? "denied" : "off";
   const reg = await navigator.serviceWorker.register("/push-sw.js", { scope: "/" });
   await navigator.serviceWorker.ready;
-  await save(await ensureLiveSubscription(reg));
-  return (await getPushServerConfiguration()).configured ? "on" : "server-unconfigured";
+  return stateAfterSave(await ensureLiveSubscription(reg));
 }
 
 export async function disablePush(): Promise<PushState> {

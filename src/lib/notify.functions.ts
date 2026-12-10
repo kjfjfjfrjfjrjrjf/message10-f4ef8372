@@ -11,6 +11,23 @@ export const getPushServerConfiguration = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async () => ({ configured: Boolean(process.env["VAPID_PRIVATE_JWK"]) }));
 
+/** Sends one test push to the caller's own devices so they can see that push works. */
+export const sendTestNotification = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const push = await import("@/lib/push.server");
+    return push.sendTestPushToUser(context.userId);
+  });
+
+/** Tells the app whether this device is paused after repeated push failures. */
+export const getPushDeliveryHealth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) => z.object({ endpoint: z.string().max(2000) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const push = await import("@/lib/push.server");
+    return push.deviceDeliveryHealth(context.userId, data.endpoint);
+  });
+
 /** Called by the sender's app right after an event so the other side gets a push notification. */
 export const notifyEvent = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])

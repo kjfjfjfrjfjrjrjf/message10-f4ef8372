@@ -23,6 +23,7 @@ import {
   type NotifSettings,
 } from "@/lib/data";
 import { disablePush, enablePush, getPushState, type PushState } from "@/lib/push-client";
+import { sendTestNotification } from "@/lib/notify.functions";
 import { UserAvatar } from "@/components/UserAvatar";
 import {
   DEFAULT_QUIET_HOURS,
@@ -52,6 +53,8 @@ const PUSH_HELP: Record<PushState, string> = {
     "この端末の購読は保存済みですが、サーバーのVAPID_PRIVATE_JWKが未設定です。管理者が公開鍵と対になる秘密鍵を登録するまで、サイトを閉じた通知は届きません。",
   "ios-install":
     "iPhoneでは、共有ボタンから「ホーム画面に追加」をして、ホーム画面のアイコンから開くとオンにできます。",
+  "needs-resubscribe":
+    "この端末の通知が続けて失敗しています。スイッチをいったんオフにして、もう一度オンにしてください。",
   unsupported: "このブラウザはバックグラウンド通知に対応していません。",
 };
 
@@ -80,6 +83,7 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
   const open = true;
   const [push, setPush] = useState<PushState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [, setSoundRevision] = useState(0);
   const [timeZoneDraft, setTimeZoneDraft] = useState("");
   const [quiet, setQuiet] = useState<QuietHours>(() => getQuietHours(userId));
@@ -149,6 +153,28 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
     }
     setBusy(false);
   }
+  async function testNotification() {
+    setTesting(true);
+    try {
+      const result = await sendTestNotification();
+      if (result.sent > 0) {
+        toast.success(
+          "テスト通知を送りました。数秒待っても出ないときは、端末の通知設定を確認してください。",
+        );
+      } else if (result.removed > 0) {
+        toast.error(
+          "この端末の通知購読は無効だったため消しました。スイッチをオフにして、もう一度オンにしてください。",
+        );
+      } else if (result.failed > 0) {
+        toast.error("テスト通知を送れませんでした。時間をおいてもう一度お試しください。");
+      } else {
+        toast.error("この端末の通知がオンになっていません。スイッチをオンにしてください。");
+      }
+    } catch {
+      toast.error("テスト通知を送れませんでした");
+    }
+    setTesting(false);
+  }
   async function toggleFriend(id: string, notify: boolean) {
     await setMuted(userId, id, !notify);
     qc.invalidateQueries({ queryKey: ["mutes"] });
@@ -162,7 +188,9 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         <label className="flex items-center justify-between gap-3">
           <span className="font-bold">サイトを閉じていても通知する</span>
           <Switch
-            checked={push === "on" || push === "server-unconfigured"}
+            checked={
+              push === "on" || push === "server-unconfigured" || push === "needs-resubscribe"
+            }
             disabled={
               busy ||
               push === null ||
@@ -175,6 +203,20 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
           />
         </label>
         {push && <p className="mt-2 text-xs text-muted-foreground">{PUSH_HELP[push]}</p>}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mt-3"
+          disabled={testing || busy || push === null}
+          onClick={() => void testNotification()}
+        >
+          {testing ? "送信中…" : "テスト通知を送る"}
+        </Button>
+        <p className="mt-1 text-xs text-muted-foreground">
+          押すと、このアカウントの端末に通知を 1
+          つ送ります。出ないときは、端末の通知設定を確認してください。
+        </p>
       </section>
       <section className="space-y-3">
         <h3 className="text-sm font-bold">通知の種類</h3>

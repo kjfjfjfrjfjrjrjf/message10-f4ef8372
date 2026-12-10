@@ -16,6 +16,167 @@ export type PushPayload = {
   groupId?: string;
 };
 
+/** How long the push service keeps an undelivered message, per category. */
+const PUSH_TTL_SECONDS: Record<PushCategory, number> = {
+  messages: 86400,
+  calls: 60,
+  friend_requests: 3600,
+};
+
+/** After this many failures in a row, a device is paused until it subscribes again. */
+export const MAX_CONSECUTIVE_FAILURES = 5;
+
+const DEVICE_KEY_PREFIX = "pushdev";
+const okKey = (subId: string) => `${DEVICE_KEY_PREFIX}:${subId}:ok`;
+const failPrefix = (subId: string) => `${DEVICE_KEY_PREFIX}:${subId}:fail:`;
+const failKey = (subId: string, count: number, status: number | null) =>
+  `${failPrefix(subId)}${String(count).padStart(4, "0")}:${status ?? 0}`;
+
+/** The newest recorded failure of a device: consecutive count and status code. */
+async function lastDeviceFailure(subId: string): Promise<{ count: number; status: number | null }> {
+  const { data, error } = await supabaseAdmin
+    .from("push_sent")
+    .select("key")
+    .like("key", `${failPrefix(subId)}%`)
+    .order("key", { ascending: false })
+    .limit(1);
+  if (error) return { count: 0, status: null };
+  const key = (data ?? [])[0]?.key;
+  if (!key) return { count: 0, status: null };
+  const parts = key.split(":");
+  return { count: Number(parts[3] ?? 0) || 0, status: Number(parts[4] ?? 0) || null };
+}
+
+/** Remembers the last successful delivery of a device and clears its failure count. */
+async function recordSuccess(subId: string) {
+  await supabaseAdmin
+    .from("push_sent")
+    .delete()
+    .like("key", `${failPrefix(subId)}%`);
+  await supabaseAdmin.from("push_sent").delete().eq("key", okKey(subId));
+  await supabaseAdmin.from("push_sent").insert({ key: okKey(subId) });
+}
+
+/** Counts one more failure for a device and warns once it is paused. */
+async function recordFailure(subId: string, status: number | null) {
+  const { count } = await lastDeviceFailure(subId);
+  const next = count + 1;
+  await supabaseAdmin
+    .from("push_sent")
+    .delete()
+    .like("key", `${failPrefix(subId)}%`);
+  await supabaseAdmin.from("push_sent").insert({ key: failKey(subId, next, status) });
+  if (next >= MAX_CONSECUTIVE_FAILURES)
+    console.error("push device paused after repeated failures", subId, next, status);
+}
+
+type Device = { id: string; endpoint: string; p256dh: string; auth: string };
+type DeliveryOutcome =
+  { outcome: "sent" } | { outcome: "gone" } | { outcome: "failed"; status: number | null };
+
+/** Sends one payload to one device. Retries once on a network or server error. */
+async function deliverToDevice(opts: {
+  sub: Device;
+  jwk: string;
+  payload: PushPayload & { silent?: boolean; badge?: number };
+  ttl: number;
+  urgency: "normal" | "high";
+}): Promise<DeliveryOutcome> {
+  let lastStatus: number | null = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const { endpoint, headers, body } = await buildPushHTTPRequest({
+        privateJWK: opts.jwk,
+        subscription: {
+          endpoint: opts.sub.endpoint,
+          keys: { p256dh: opts.sub.p256dh, auth: opts.sub.auth },
+        },
+        message: {
+          payload: opts.payload,
+          adminContact: "mailto:notify@soratalk.app",
+          options: { ttl: opts.ttl, urgency: opts.urgency },
+        },
+      });
+      const res = await fetch(endpoint, { method: "POST", headers, body });
+      if (res.status === 404 || res.status === 410) {
+        // The push service says this device is gone. Drop the row so the next send
+        // does not repeat the same failure; the app makes a new subscription.
+        const { error } = await supabaseAdmin
+          .from("push_subscriptions")
+          .delete()
+          .eq("id", opts.sub.id);
+        if (error) console.error("push subscription removal failed", error.message);
+        else console.warn("push subscription removed", res.status, opts.sub.id);
+        return { outcome: "gone" };
+      }
+      if (res.ok) return { outcome: "sent" };
+      // The push service explains key mismatches and expiry here; without it a
+      // silent failure looks the same as a working setup.
+      const detail = typeof res.text === "function" ? await res.text().catch(() => "") : "";
+      console.error("push failed", res.status, detail.slice(0, 300));
+      lastStatus = res.status;
+      // Only a server-side fault is worth a retry; a rejected request repeats itself.
+      if (res.status < 500) return { outcome: "failed", status: res.status };
+    } catch (e) {
+      console.error("push error", e);
+      lastStatus = null;
+    }
+    if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  return { outcome: "failed", status: lastStatus };
+}
+
+/** Consecutive failures of one saved subscription, and whether it is paused. */
+export async function deviceDeliveryHealth(userId: string, endpoint: string) {
+  const { data: sub } = await supabaseAdmin
+    .from("push_subscriptions")
+    .select("id")
+    .eq("user_id", userId)
+    .eq("endpoint", endpoint)
+    .maybeSingle();
+  if (!sub) return { failures: 0, paused: false };
+  const { count } = await lastDeviceFailure(sub.id);
+  return { failures: count, paused: count >= MAX_CONSECUTIVE_FAILURES };
+}
+
+/** Sends one test notification to every device of a user. Ignores quiet hours. */
+export async function sendTestPushToUser(
+  userId: string,
+): Promise<{ sent: number; failed: number; removed: number }> {
+  const jwk = process.env["VAPID_PRIVATE_JWK"];
+  if (!jwk) return { sent: 0, failed: 0, removed: 0 };
+  const { data: subs, error } = await supabaseAdmin
+    .from("push_subscriptions")
+    .select("id, endpoint, p256dh, auth")
+    .eq("user_id", userId);
+  if (error || !subs?.length) return { sent: 0, failed: 0, removed: 0 };
+
+  const result = { sent: 0, failed: 0, removed: 0 };
+  for (const sub of subs) {
+    const outcome = await deliverToDevice({
+      sub,
+      jwk,
+      payload: {
+        title: "そらトーク",
+        body: "テスト通知です。この通知が見えたら、通知は動いています。",
+        url: "/settings",
+        tag: "test-notification",
+      },
+      ttl: 300,
+      urgency: "normal",
+    });
+    if (outcome.outcome === "sent") {
+      result.sent++;
+      await recordSuccess(sub.id);
+    } else if (outcome.outcome === "gone") result.removed++;
+    else {
+      result.failed++;
+      await recordFailure(sub.id, outcome.status);
+    }
+  }
+  return result;
+}
+
 /**
  * Sends a push notification to every device of `userId`, honouring their
  * notification settings and per-friend mutes. Successful device deliveries
@@ -83,9 +244,18 @@ export async function sendPushToUser(opts: {
   if (legacyClaimError || legacyClaim) return 0;
 
   const badge = opts.category === "messages" ? await unreadCount(opts.userId).catch(() => 0) : 0;
+  const ttl = PUSH_TTL_SECONDS[opts.category];
   let sent = 0;
   await Promise.all(
     subs.map(async (s) => {
+      const failure = await lastDeviceFailure(s.id);
+      if (failure.count >= MAX_CONSECUTIVE_FAILURES) {
+        // The device failed the same way many times; sending again only repeats the
+        // failure. The app asks the user to turn notifications off and on again.
+        console.warn("push paused for a device until it subscribes again", s.id, failure.count);
+        return;
+      }
+
       const deliveryKey = `${opts.dedupeKey}:device:${s.id}`;
       const { error: claimError } = await supabaseAdmin
         .from("push_sent")
@@ -94,42 +264,26 @@ export async function sendPushToUser(opts: {
 
       let delivered = false;
       try {
-        const { endpoint, headers, body } = await buildPushHTTPRequest({
-          privateJWK: jwk,
-          subscription: { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          message: {
-            payload: {
-              ...(opts.category === "messages" && settings?.hide_content
-                ? { ...opts.payload, title: "新しいメッセージ", body: "メッセージが届きました" }
-                : opts.payload),
-              ...(badge ? { badge } : {}),
-              silent: settings?.ringtone === false,
-            },
-            adminContact: "mailto:notify@soratalk.app",
-            options: {
-              ttl: opts.category === "calls" ? 60 : 86400,
-              urgency: opts.urgency ?? "normal",
-            },
-          },
+        const payload = {
+          ...(opts.category === "messages" && settings?.hide_content
+            ? { ...opts.payload, title: "新しいメッセージ", body: "メッセージが届きました" }
+            : opts.payload),
+          ...(badge ? { badge } : {}),
+          silent: settings?.ringtone === false,
+        };
+        const result = await deliverToDevice({
+          sub: s,
+          jwk,
+          payload,
+          ttl,
+          urgency: opts.urgency ?? "normal",
         });
-        const res = await fetch(endpoint, { method: "POST", headers, body });
-        if (res.status === 404 || res.status === 410) {
-          // The push service says this device is gone. Drop the row so the next send
-          // does not repeat the same failure; the app makes a new subscription.
-          const { error: removalError } = await supabaseAdmin
-            .from("push_subscriptions")
-            .delete()
-            .eq("id", s.id);
-          if (removalError) console.error("push subscription removal failed", removalError.message);
-          else console.warn("push subscription removed", res.status, s.id);
-        } else if (res.ok) {
+        if (result.outcome === "sent") {
           sent++;
           delivered = true;
-        } else {
-          // The push service explains key mismatches and expiry here; without it a
-          // silent failure looks the same as a working setup.
-          const detail = typeof res.text === "function" ? await res.text().catch(() => "") : "";
-          console.error("push failed", res.status, detail.slice(0, 300));
+          await recordSuccess(s.id);
+        } else if (result.outcome === "failed") {
+          await recordFailure(s.id, result.status);
         }
       } catch (e) {
         console.error("push error", e);

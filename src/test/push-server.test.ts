@@ -19,6 +19,7 @@ function query(table: string, result: QueryResult) {
   let currentResult = result;
   let equality: [string, unknown] | null = null;
   let deleting = false;
+  let likePattern: string | null = null;
   const q = {
     select: vi.fn(() => q),
     eq: vi.fn((column: string, value: unknown) => {
@@ -46,12 +47,31 @@ function query(table: string, result: QueryResult) {
       deleting = true;
       return q;
     }),
+    like: vi.fn((_column: string, pattern: string) => {
+      likePattern = pattern;
+      return q;
+    }),
+    order: vi.fn(() => q),
+    limit: vi.fn(() => q),
     is: vi.fn(() => q),
     neq: vi.fn(() => q),
     gt: vi.fn(() => q),
     then: vi.fn((resolve, reject) => {
+      if (!deleting && likePattern && table === "push_sent") {
+        const prefix = likePattern.replace(/%$/, "");
+        const keys = [...insertedKeys]
+          .filter((key) => key.startsWith(prefix))
+          .sort()
+          .reverse();
+        currentResult = { data: keys.slice(0, 1).map((key) => ({ key })), error: null };
+      }
       if (deleting && table === "push_sent" && equality?.[0] === "key") {
         insertedKeys.delete(String(equality[1]));
+        currentResult = { data: null, error: null };
+      }
+      if (deleting && likePattern && table === "push_sent") {
+        const prefix = likePattern.replace(/%$/, "");
+        for (const key of [...insertedKeys]) if (key.startsWith(prefix)) insertedKeys.delete(key);
         currentResult = { data: null, error: null };
       }
       if (deleting && table === "push_subscriptions" && equality?.[0] === "id") {
@@ -85,11 +105,13 @@ beforeEach(async () => {
   mocks.from.mockImplementation((table: string) =>
     query(table, queryResults[table] ?? { data: null, error: null }),
   );
-  mocks.buildPushHTTPRequest.mockResolvedValue({
-    endpoint: "https://push.test/endpoint",
-    headers: {},
-    body: "payload",
-  });
+  mocks.buildPushHTTPRequest.mockImplementation(
+    async (request: { subscription: { endpoint: string } }) => ({
+      endpoint: request.subscription.endpoint,
+      headers: {},
+      body: "payload",
+    }),
+  );
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 201 }));
   push = await import("@/lib/push.server");
 });
@@ -150,11 +172,10 @@ describe("push preference read failures", () => {
 
   it("claims a per-device dedupe key only after required reads succeed", async () => {
     expect(await push.sendPushToUser(options)).toBe(1);
-    expect(mocks.from.mock.calls.map(([table]) => table)).toEqual([
+    expect(mocks.from.mock.calls.slice(0, 4).map(([table]) => table)).toEqual([
       "notification_settings",
       "friend_mutes",
       "push_subscriptions",
-      "push_sent",
       "push_sent",
     ]);
     expect(insertedKeys.has("call-event-1:device:sub-1")).toBe(true);
@@ -231,6 +252,36 @@ describe("push preference read failures", () => {
     expect(removedSubIds.size).toBe(0);
   });
 
+  it("pauses a device after five failures in a row", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const rejected = vi.fn().mockResolvedValue({ ok: false, status: 400, text: async () => "bad" });
+    vi.stubGlobal("fetch", rejected);
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      expect(await push.sendPushToUser(options)).toBe(0);
+    }
+    expect(rejected).toHaveBeenCalledTimes(5);
+
+    // The sixth send must not hit the push service again for this device.
+    expect(await push.sendPushToUser(options)).toBe(0);
+    expect(rejected).toHaveBeenCalledTimes(5);
+  });
+
+  it("clears the failure count after a successful delivery", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 400, text: async () => "bad" })
+      .mockResolvedValue({ ok: true, status: 201 });
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await push.sendPushToUser({ ...options, dedupeKey: "first" })).toBe(0);
+    expect(await push.sendPushToUser({ ...options, dedupeKey: "second" })).toBe(1);
+    expect(insertedKeys.has("pushdev:sub-1:ok")).toBe(true);
+    expect([...insertedKeys].some((key) => key.startsWith("pushdev:sub-1:fail:"))).toBe(false);
+  });
+
   it("retries only the device whose previous delivery failed", async () => {
     queryResults["push_subscriptions"] = {
       data: [
@@ -239,11 +290,15 @@ describe("push preference read failures", () => {
       ],
       error: null,
     };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let firstDeviceAttempts = 0;
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockRejectedValueOnce(new Error("temporary network failure")).mockResolvedValue({
-        ok: true,
-        status: 201,
+      vi.fn().mockImplementation(async (url: string) => {
+        // The first device rejects the request once, then accepts it.
+        if (url === "https://push.test/one" && firstDeviceAttempts++ === 0)
+          return { ok: false, status: 400, text: async () => "bad key" };
+        return { ok: true, status: 201 };
       }),
     );
 
