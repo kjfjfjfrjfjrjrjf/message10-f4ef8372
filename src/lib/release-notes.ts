@@ -80,6 +80,23 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.39",
+    date: "2026-12-10",
+    title: "通話中のデバイス設定を追加しました",
+    items: [
+      "通話設定からカメラ・マイクを選択でき、対応ブラウザーではスピーカーの出力先も切り替えられます。",
+    ],
+    details: [
+      {
+        text: "通話画面の設定ボタンから使用するカメラとマイクを選択できます。スピーカー選択はブラウザーが対応している場合に表示されます。",
+        category: "新機能",
+        usage: "通話中に設定アイコンを開き、切り替えるデバイスを選択してください。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.38",
     date: "2026-12-10",
     title: "通話の回線状況表示と1対1画面を修正しました",

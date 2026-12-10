@@ -8,6 +8,7 @@ import {
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
+  setCallAudioOutput,
   MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -132,6 +133,28 @@ describe("call track subscriptions", () => {
     updateCallTrackSubscription(publication, false, desiredSubscriptions);
 
     expect(setSubscribed.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
+describe("call audio output", () => {
+  it("switches unmuted media elements to the selected speaker", async () => {
+    const setSinkId = vi.fn().mockResolvedValue(undefined);
+    const element = {
+      muted: false,
+      setSinkId,
+    } as unknown as HTMLMediaElement;
+
+    await expect(setCallAudioOutput(element, "speaker-1")).resolves.toBeUndefined();
+    expect(setSinkId).toHaveBeenCalledWith("speaker-1");
+  });
+
+  it("leaves muted local preview untouched and rejects unsupported output selection", async () => {
+    await expect(
+      setCallAudioOutput({ muted: true } as HTMLMediaElement, "speaker-1"),
+    ).resolves.toBeUndefined();
+    await expect(
+      setCallAudioOutput({ muted: false } as HTMLMediaElement, "speaker-1"),
+    ).rejects.toThrow("Audio output switching is unsupported");
   });
 });
 

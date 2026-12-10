@@ -10,6 +10,7 @@ import {
   MonitorOff,
   MonitorUp,
   PhoneOff,
+  Settings2,
   SwitchCamera,
   Video,
   VideoOff,
@@ -25,6 +26,7 @@ import {
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
   getNextCameraDevice,
+  setCallAudioOutput,
   requestCallMedia,
   shouldSubscribeCallTrack,
   updateCallTrackSubscription,
@@ -41,7 +43,21 @@ import {
 import { UserAvatar } from "@/components/UserAvatar";
 import { LiveCallCaptions } from "@/components/LiveCallCaptions";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { setChatConversationActive } from "@/lib/chat-layout-preferences";
 
 export const Route = createFileRoute("/_authenticated/call/$id")({
@@ -76,15 +92,22 @@ function CallPage() {
   const [screenSharing, setScreenSharing] = useState(false);
   const screenControl = useRef<(() => Promise<void>) | null>(null);
   const cameraSwitchControl = useRef<(() => Promise<void>) | null>(null);
+  const localPreviewUpdate = useRef<(() => void) | null>(null);
   const [peers, setPeers] = useState<Record<string, CallPeer>>({});
   const [participantPage, setParticipantPage] = useState(0);
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const [microphoneDevices, setMicrophoneDevices] = useState<MediaDeviceInfo[]>([]);
+  const [speakerDevices, setSpeakerDevices] = useState<MediaDeviceInfo[]>([]);
   const cameraDevicesRef = useRef<MediaDeviceInfo[]>([]);
   const [activeCameraId, setActiveCameraId] = useState("");
   const activeCameraIdRef = useRef("");
+  const [activeMicrophoneId, setActiveMicrophoneId] = useState("");
+  const [activeSpeakerId, setActiveSpeakerId] = useState("");
+  const [audioOutputSupported, setAudioOutputSupported] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [cameraSwitching, setCameraSwitching] = useState(false);
   const [cameraSwitchReady, setCameraSwitchReady] = useState(false);
   const [access, setAccess] = useState<"checking" | "passcode" | "ok">("checking");
@@ -110,28 +133,46 @@ function CallPage() {
   const retryConnections = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (access !== "ok" || kind !== "video" || !navigator.mediaDevices?.enumerateDevices) return;
+    if (access !== "ok" || !navigator.mediaDevices?.enumerateDevices) return;
     let active = true;
     const refreshDevices = async () => {
       try {
-        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
-          (device) => device.kind === "videoinput",
-        );
+        const devices = await navigator.mediaDevices.enumerateDevices();
         if (!active) return;
-        cameraDevicesRef.current = devices;
-        setCameraDevices(devices);
-        const roomDeviceId = sfuRoom.current?.getActiveDevice("videoinput");
+        const cameras = devices.filter((device) => device.kind === "videoinput");
+        const microphones = devices.filter((device) => device.kind === "audioinput");
+        const supportsAudioOutput =
+          typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+        const speakers = supportsAudioOutput
+          ? devices.filter((device) => device.kind === "audiooutput")
+          : [];
+        cameraDevicesRef.current = cameras;
+        setCameraDevices(cameras);
+        setMicrophoneDevices(microphones);
+        setSpeakerDevices(speakers);
+        setAudioOutputSupported(supportsAudioOutput);
+        const room = sfuRoom.current;
+        const roomDeviceId = room?.getActiveDevice("videoinput");
         const trackDeviceId = local?.getVideoTracks()[0]?.getSettings().deviceId;
         const currentDeviceId = roomDeviceId ?? trackDeviceId ?? activeCameraIdRef.current;
-        if (currentDeviceId && devices.some((device) => device.deviceId === currentDeviceId)) {
+        if (currentDeviceId && cameras.some((device) => device.deviceId === currentDeviceId)) {
           activeCameraIdRef.current = currentDeviceId;
           setActiveCameraId(currentDeviceId);
-        } else if (devices[0]) {
-          activeCameraIdRef.current = devices[0].deviceId;
-          setActiveCameraId(devices[0].deviceId);
+        } else if (cameras[0]) {
+          activeCameraIdRef.current = cameras[0].deviceId;
+          setActiveCameraId(cameras[0].deviceId);
         }
+        const microphoneId =
+          room?.getActiveDevice("audioinput") ??
+          local?.getAudioTracks()[0]?.getSettings().deviceId ??
+          "";
+        setActiveMicrophoneId(microphoneId);
+        const speakerId = speakers.some((device) => device.deviceId === activeSpeakerId)
+          ? activeSpeakerId
+          : "";
+        setActiveSpeakerId(speakerId);
       } catch (error) {
-        console.error("Could not enumerate call cameras", error);
+        console.error("Could not enumerate call media devices", error);
       }
     };
     const mediaDevices = navigator.mediaDevices;
@@ -142,7 +183,7 @@ function CallPage() {
       active = false;
       mediaDevices.removeEventListener("devicechange", onDeviceChange);
     };
-  }, [access, kind, local, sfuConnected, transport]);
+  }, [access, activeSpeakerId, local, sfuConnected, transport]);
 
   useEffect(() => {
     setCameraSwitchReady(false);
@@ -176,6 +217,43 @@ function CallPage() {
       return;
     }
     setAccess("ok");
+  }
+
+  async function switchCallDevice(kind: "videoinput" | "audioinput", deviceId: string) {
+    const room = sfuRoom.current;
+    if (!room) {
+      toast.error("通話デバイスを切り替えられません。通話接続を確認してください");
+      return;
+    }
+    try {
+      const switched = await room.switchActiveDevice(kind, deviceId, true);
+      if (!switched) throw new Error(`Could not activate ${kind} device`);
+      if (kind === "videoinput") {
+        activeCameraIdRef.current = deviceId;
+        setActiveCameraId(deviceId);
+      } else {
+        setActiveMicrophoneId(deviceId);
+      }
+      localPreviewUpdate.current?.();
+    } catch (error) {
+      console.error(`Could not switch call ${kind}`, error);
+      toast.error(
+        kind === "videoinput"
+          ? "カメラを切り替えられませんでした"
+          : "マイクを切り替えられませんでした",
+      );
+    }
+  }
+
+  async function switchCallSpeaker(deviceId: string) {
+    try {
+      const elements = Array.from(document.querySelectorAll<HTMLMediaElement>("audio, video"));
+      await Promise.all(elements.map((element) => setCallAudioOutput(element, deviceId)));
+      setActiveSpeakerId(deviceId);
+    } catch (error) {
+      console.error("Could not switch call audio output", error);
+      toast.error("スピーカーを切り替えられませんでした");
+    }
   }
 
   useEffect(() => {
@@ -273,6 +351,7 @@ function CallPage() {
       setScreen(screenTracks.length ? new MediaStream(screenTracks) : null);
       setScreenSharing(screenTracks.length > 0);
     };
+    localPreviewUpdate.current = updateLocal;
     const removeRemote = (participant: Participant) => {
       for (const publication of participant.getTrackPublications()) {
         if (publication instanceof RemoteTrackPublication)
@@ -487,6 +566,7 @@ function CallPage() {
       visibleParticipants.clear();
       if (statsTimer !== undefined) clearInterval(statsTimer);
       if (sfuRoom.current === room) sfuRoom.current = null;
+      localPreviewUpdate.current = null;
       screenControl.current = null;
       cameraSwitchControl.current = null;
       void room.disconnect();
@@ -1219,6 +1299,7 @@ function CallPage() {
               peer={visiblePeers[0]!}
               video={kind === "video"}
               avatar={faces[visiblePeers[0]!.userId ?? visiblePeers[0]!.id]?.avatar ?? null}
+              audioOutputDeviceId={activeSpeakerId}
             />
           </div>
           <div className="absolute right-3 top-3 z-10 aspect-video w-28 overflow-hidden rounded-2xl border border-white/30 shadow-xl sm:w-48">
@@ -1236,6 +1317,7 @@ function CallPage() {
               peer={p}
               video={kind === "video"}
               avatar={faces[p.userId ?? p.id]?.avatar ?? null}
+              audioOutputDeviceId={activeSpeakerId}
             />
           ))}
         </div>
@@ -1295,6 +1377,16 @@ function CallPage() {
         )}
         <Button
           size="lg"
+          variant="secondary"
+          className="rounded-full"
+          onClick={() => setSettingsOpen(true)}
+          aria-label="通話設定"
+          title="通話設定"
+        >
+          <Settings2 />
+        </Button>
+        <Button
+          size="lg"
           variant="destructive"
           className="rounded-full"
           onClick={() => navigate({ to: "/chats" })}
@@ -1303,6 +1395,80 @@ function CallPage() {
           <PhoneOff /> 退出
         </Button>
       </div>
+      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
+        <DialogContent className="max-h-[85dvh] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>通話設定</DialogTitle>
+            <DialogDescription>
+              通話で使用するカメラ・マイク・スピーカーを選択します。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            {kind === "video" && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">カメラ</label>
+                <Select
+                  value={activeCameraId || undefined}
+                  onValueChange={(deviceId) => void switchCallDevice("videoinput", deviceId)}
+                  disabled={!sfuConnected || cameraDevices.length === 0}
+                >
+                  <SelectTrigger aria-label="カメラ">
+                    <SelectValue placeholder="カメラを選択" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {cameraDevices.map((device, index) => (
+                      <SelectItem key={device.deviceId} value={device.deviceId}>
+                        {device.label || `カメラ ${index + 1}`}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+            <div className="space-y-2">
+              <label className="text-sm font-medium">マイク</label>
+              <Select
+                value={activeMicrophoneId || undefined}
+                onValueChange={(deviceId) => void switchCallDevice("audioinput", deviceId)}
+                disabled={!sfuConnected || microphoneDevices.length === 0}
+              >
+                <SelectTrigger aria-label="マイク">
+                  <SelectValue placeholder="マイクを選択" />
+                </SelectTrigger>
+                <SelectContent>
+                  {microphoneDevices.map((device, index) => (
+                    <SelectItem key={device.deviceId} value={device.deviceId}>
+                      {device.label || `マイク ${index + 1}`}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {audioOutputSupported && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">スピーカー</label>
+                <Select
+                  value={activeSpeakerId || undefined}
+                  onValueChange={(deviceId) => void switchCallSpeaker(deviceId)}
+                  disabled={!sfuConnected || speakerDevices.length === 0}
+                >
+                  <SelectTrigger aria-label="スピーカー">
+                    <SelectValue placeholder="スピーカーを選択" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {speakerDevices.map((device, index) => (
+                      <SelectItem key={device.deviceId} value={device.deviceId}>
+                        {device.label ||
+                          (device.deviceId === "default" ? "既定" : `スピーカー ${index + 1}`)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -1378,15 +1544,23 @@ function Remote({
   peer,
   video,
   avatar,
+  audioOutputDeviceId,
 }: {
   peer: CallPeer;
   video: boolean;
   avatar: string | null;
+  audioOutputDeviceId: string;
 }) {
   const ref = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   useEffect(() => {
     if (ref.current) ref.current.srcObject = peer.stream;
   }, [peer.stream]);
+  useEffect(() => {
+    if (!audioOutputDeviceId) return;
+    void setCallAudioOutput(ref.current, audioOutputDeviceId).catch((error) => {
+      console.error("Could not apply call audio output", error);
+    });
+  }, [audioOutputDeviceId, peer.stream]);
   const hasVideo = video && (peer.stream?.getVideoTracks().length ?? 0) > 0;
   const statusLabel =
     peer.status === "connecting"

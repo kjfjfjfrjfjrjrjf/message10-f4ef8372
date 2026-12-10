@@ -9,6 +9,17 @@ export const CALL_VIDEO_RESOLUTION = {
 export const CALL_VIDEO_MAX_BITRATE = 25_000_000;
 export const CALL_SCREEN_SHARE_MAX_BITRATE = 15_000_000;
 
+type MediaElementWithSinkId = HTMLMediaElement & {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
+
+export async function setCallAudioOutput(element: HTMLMediaElement | null, deviceId: string) {
+  if (!element || element.muted) return;
+  const setSinkId = (element as MediaElementWithSinkId).setSinkId;
+  if (typeof setSinkId !== "function") throw new Error("Audio output switching is unsupported");
+  await setSinkId.call(element, deviceId);
+}
+
 export function getNextCameraDevice<T extends { deviceId: string }>(
   devices: readonly T[],
   activeDeviceId: string | null | undefined,
