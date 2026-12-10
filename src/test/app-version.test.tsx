@@ -70,7 +70,7 @@ describe("App version display", () => {
     expect(document.getElementById(historyDetailsId)).not.toBeVisible();
   });
 
-  it("shows the latest nearest-edge call improvement", () => {
+  it("shows the latest deployment dependency fix", () => {
     render(<UpdateNotice />);
     fireEvent.click(
       screen.getByRole("button", {
@@ -80,8 +80,8 @@ describe("App version display", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[0]!);
 
     const details = screen.getByLabelText(`v${LATEST_RELEASE_VERSION}の詳細`);
-    expect(within(details).getByLabelText("性能・安全性")).toBeInTheDocument();
-    expect(within(details).queryByLabelText("改善")).not.toBeInTheDocument();
+    expect(within(details).getByLabelText("不具合修正")).toBeInTheDocument();
+    expect(within(details).queryByLabelText("性能・安全性")).not.toBeInTheDocument();
     expect(within(details).queryByLabelText("新機能")).not.toBeInTheDocument();
     expect(within(details).queryByText("主な変更点")).not.toBeInTheDocument();
   });

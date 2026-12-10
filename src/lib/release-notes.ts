@@ -80,6 +80,21 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.51",
+    date: "2026-12-10",
+    title: "デプロイ時の依存関係インストールを修正",
+    items: ["Bunのロックファイルを同期し、凍結モードでのインストール失敗を修正します。"],
+    details: [
+      {
+        text: "package.jsonに追加されたPlaywright依存をBunのロックファイルへ反映し、デプロイ時の凍結インストール失敗を防ぎます。",
+        category: "不具合修正",
+        usage: "デプロイ時に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.49",
     date: "2026-12-10",
     title: "通話接続と参加者情報の取得を並行化",
