@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.46",
       "3.4.45",
       "3.4.44",
       "3.4.43",
@@ -122,7 +123,6 @@ describe("Release notes and device targeting", () => {
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(new Set(["改善"]));
     expect(latest?.items[0]).toContain("アイコン");
-    expect(latest?.items[1]).toContain("背景");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });

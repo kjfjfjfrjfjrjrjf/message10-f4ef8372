@@ -70,7 +70,7 @@ describe("App version display", () => {
     expect(document.getElementById(historyDetailsId)).not.toBeVisible();
   });
 
-  it("shows the latest call screen contrast improvements", () => {
+  it("shows the latest app icon improvement", () => {
     render(<UpdateNotice />);
     fireEvent.click(
       screen.getByRole("button", {

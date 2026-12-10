@@ -80,6 +80,23 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.46",
+    date: "2026-12-10",
+    title: "アプリアイコンの青色を濃く調整",
+    items: [
+      "ホーム画面やブラウザーに表示されるアイコンの青色を濃くし、白い雲とのコントラストを高めました。",
+    ],
+    details: [
+      {
+        text: "favicon、ホーム画面用アイコン、アプリ用アイコンの背景色を濃い青に調整し、小さい表示でも雲が見分けやすいようにしました。",
+        category: "改善",
+        usage: "ブラウザーやホーム画面のアイコンに自動で反映されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.45",
     date: "2026-12-10",
     title: "通話画面の操作アイコンと待機表示を見やすく調整",
