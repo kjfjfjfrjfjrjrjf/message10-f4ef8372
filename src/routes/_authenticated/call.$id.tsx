@@ -1,7 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Room, RoomEvent, Track, VideoPresets, type Participant } from "livekit-client";
+import {
+  RemoteTrackPublication,
+  Room,
+  RoomEvent,
+  Track,
+  VideoPresets,
+  type Participant,
+} from "livekit-client";
 import {
   Maximize2,
   Minimize2,
@@ -18,6 +25,8 @@ import { applySfuDeviceToggle } from "@/lib/call-toggle";
 import { getMe, getProfiles } from "@/lib/data";
 import {
   getScreenShareConstraints,
+  getCallParticipantPage,
+  MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
   summarizeCallNetworkStats,
   type CallNetworkStats,
@@ -64,6 +73,7 @@ function CallPage() {
   const [screenSharing, setScreenSharing] = useState(false);
   const screenControl = useRef<(() => Promise<void>) | null>(null);
   const [peers, setPeers] = useState<Record<string, CallPeer>>({});
+  const [participantPage, setParticipantPage] = useState(0);
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
@@ -256,12 +266,22 @@ function CallPage() {
         }
         setSfuConnected(true);
         const refreshNetworkStats = async () => {
-          const publications = [
+          const allPublications = [
             ...room.localParticipant.getTrackPublications(),
             ...[...room.remoteParticipants.values()].flatMap((participant) =>
               participant.getTrackPublications(),
             ),
           ];
+          const batchSize = Math.min(12, allPublications.length);
+          const offset =
+            (Math.floor(Date.now() / 5_000) * batchSize) % Math.max(1, allPublications.length);
+          const publications = Array.from(
+            { length: batchSize },
+            (_, index) => allPublications[(offset + index) % allPublications.length],
+          ).filter(
+            (publication): publication is (typeof allPublications)[number] =>
+              publication !== undefined,
+          );
           const reports = (
             await Promise.all(
               publications.map(async (publication) => {
@@ -275,7 +295,7 @@ function CallPage() {
           ).filter((report): report is RTCStatsReport => !!report);
           if (!closed) setNetworkStats(summarizeCallNetworkStats(reports));
         };
-        statsTimer = setInterval(() => void refreshNetworkStats(), 3_000);
+        statsTimer = setInterval(() => void refreshNetworkStats(), 5_000);
         void refreshNetworkStats();
         for (const participant of room.remoteParticipants.values()) updateRemote(participant);
         try {
@@ -345,18 +365,26 @@ function CallPage() {
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
     setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
+    let statsCursor = 0;
     const statsTimer = setInterval(() => {
-      void Promise.all([...pcs.values()].map((pc) => pc.getStats().catch(() => null))).then(
-        (reports) => {
-          if (!closed)
-            setNetworkStats(
-              summarizeCallNetworkStats(
-                reports.filter((report): report is RTCStatsReport => !!report),
-              ),
-            );
-        },
-      );
-    }, 3_000);
+      const connections = [...pcs.values()];
+      if (!connections.length) return;
+      const batchSize = Math.min(6, connections.length);
+      const start = statsCursor % connections.length;
+      statsCursor = (start + batchSize) % connections.length;
+      const batch = Array.from(
+        { length: batchSize },
+        (_, index) => connections[(start + index) % connections.length],
+      ).filter((pc): pc is RTCPeerConnection => pc !== undefined);
+      void Promise.all(batch.map((pc) => pc.getStats().catch(() => null))).then((reports) => {
+        if (!closed)
+          setNetworkStats(
+            summarizeCallNetworkStats(
+              reports.filter((report): report is RTCStatsReport => !!report),
+            ),
+          );
+      });
+    }, 5_000);
     const incomingCandidates = new Map<string, PendingIceCandidates>();
     const outgoingCandidates = new Map<string, RTCIceCandidateInit[]>();
     const localDescriptionAnnounced = new Set<string>();
@@ -751,6 +779,33 @@ function CallPage() {
     if (localRef.current) localRef.current.srcObject = screen ?? local;
   }, [local, screen, cam]);
 
+  const list = Object.values(peers);
+  const participantPageInfo = getCallParticipantPage(list.length, participantPage);
+
+  useEffect(() => {
+    const pageCount = getCallParticipantPage(list.length, participantPage).pageCount;
+    if (participantPage >= pageCount) setParticipantPage(pageCount - 1);
+  }, [list.length, participantPage]);
+
+  useEffect(() => {
+    if (transport !== "sfu" || !sfuRoom.current) return;
+    const room = sfuRoom.current;
+    const pageIds = new Set(
+      list.slice(participantPageInfo.start, participantPageInfo.end).map((peer) => peer.id),
+    );
+    for (const participant of room.remoteParticipants.values()) {
+      const active = pageIds.has(participant.identity);
+      for (const publication of participant.getTrackPublications()) {
+        if (!(publication instanceof RemoteTrackPublication)) continue;
+        if (publication.kind !== Track.Kind.Video) continue;
+        publication.setSubscribed(active);
+        if (active) {
+          publication.setVideoDimensions({ width: 1920, height: 1080 });
+        }
+      }
+    }
+  }, [participantPageInfo.start, participantPageInfo.end, list, peers, transport]);
+
   const toggle = (type: "audio" | "video") => {
     const room = sfuRoom.current;
     if (room) {
@@ -769,7 +824,6 @@ function CallPage() {
     else setCam((v) => !v);
   };
 
-  const list = Object.values(peers);
   const isConnecting =
     transport === "checking" ||
     (transport === "sfu" && !sfuConnected) ||
@@ -815,7 +869,8 @@ function CallPage() {
         )}
       </div>
     );
-  const tiles = list.length + 1;
+  const visiblePeers = list.slice(participantPageInfo.start, participantPageInfo.end);
+  const tiles = visiblePeers.length + 1;
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-3xl bg-stage p-3 text-stage-foreground sm:p-4">
       <p className="mb-2 shrink-0 text-sm opacity-80">
@@ -825,7 +880,7 @@ function CallPage() {
             ? "SFUに接続しています…"
             : list.length === 0
               ? "相手の参加を待っています…"
-              : `${tiles}人が参加中`}
+              : `${list.length + 1}人が参加中`}
         <span className="ml-2 rounded-full bg-background/20 px-2 py-0.5 text-xs">
           {transport === "sfu" ? "SFU中継" : transport === "mesh" ? "直結通話" : "方式確認中"}
         </span>
@@ -863,6 +918,35 @@ function CallPage() {
         >
           回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。映像は高画質優先（1080p
           ideal）のまま維持し、自動で解像度を下げません。
+        </div>
+      )}
+      {participantPageInfo.pageCount > 1 && (
+        <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl bg-background/10 px-3 py-2 text-xs">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            disabled={participantPage === 0}
+            onClick={() => setParticipantPage((page) => Math.max(0, page - 1))}
+          >
+            前の参加者
+          </Button>
+          <span>
+            {participantPage + 1} / {participantPageInfo.pageCount}ページ
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="rounded-full"
+            disabled={participantPage + 1 >= participantPageInfo.pageCount}
+            onClick={() =>
+              setParticipantPage((page) => Math.min(participantPageInfo.pageCount - 1, page + 1))
+            }
+          >
+            次の参加者
+          </Button>
         </div>
       )}
       {hasFailedPeer && (
@@ -905,7 +989,7 @@ function CallPage() {
             />
           )}
         </Tile>
-        {list.map((p) => (
+        {visiblePeers.map((p) => (
           <Remote
             key={p.id}
             peer={p}

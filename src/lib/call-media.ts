@@ -60,6 +60,22 @@ export type CallNetworkStats = {
   quality: "good" | "fair" | "weak" | "unknown";
 };
 
+export const MAX_VISIBLE_CALL_TILES = 9;
+
+export function getCallParticipantPage(
+  participantCount: number,
+  page: number,
+): { pageCount: number; start: number; end: number } {
+  const pageCount = Math.max(1, Math.ceil(Math.max(0, participantCount) / MAX_VISIBLE_CALL_TILES));
+  const safePage = Math.min(Math.max(0, page), pageCount - 1);
+  const start = safePage * MAX_VISIBLE_CALL_TILES;
+  return {
+    pageCount,
+    start,
+    end: Math.min(start + MAX_VISIBLE_CALL_TILES, participantCount),
+  };
+}
+
 /** Extract only metrics exposed by browser RTCStatsReport; missing stats remain unknown. */
 export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetworkStats {
   let roundTripTimeMs: number | null = null;

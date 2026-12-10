@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   getCallMediaConstraints,
   getScreenShareConstraints,
+  getCallParticipantPage,
+  MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
   summarizeCallNetworkStats,
 } from "@/lib/call-media";
@@ -58,6 +60,19 @@ describe("getScreenShareConstraints", () => {
         frameRate: { ideal: 30 },
       },
       audio: false,
+    });
+  });
+
+  describe("getCallParticipantPage", () => {
+    it("keeps a bounded number of remote tiles per page", () => {
+      expect(MAX_VISIBLE_CALL_TILES).toBe(9);
+      expect(getCallParticipantPage(21, 0)).toEqual({ pageCount: 3, start: 0, end: 9 });
+      expect(getCallParticipantPage(21, 1)).toEqual({ pageCount: 3, start: 9, end: 18 });
+      expect(getCallParticipantPage(21, 9)).toEqual({ pageCount: 3, start: 18, end: 21 });
+    });
+
+    it("returns one safe empty page for a call without remote participants", () => {
+      expect(getCallParticipantPage(0, 0)).toEqual({ pageCount: 1, start: 0, end: 0 });
     });
   });
 });
