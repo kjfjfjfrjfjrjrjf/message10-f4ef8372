@@ -1403,7 +1403,7 @@ function CallPage() {
         <Button
           size="lg"
           variant="secondary"
-          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+          className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => toggle("audio")}
           aria-label={mic ? "マイクをオフ" : "マイクをオン"}
           disabled={!localMediaReady}
@@ -1414,7 +1414,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+            className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => toggle("video")}
             aria-label={cam ? "カメラをオフ" : "カメラをオン"}
             disabled={!localMediaReady || screenSharing}
@@ -1426,7 +1426,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+            className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => void cameraSwitchControl.current?.()}
             aria-label="カメラを切り替え"
             title={
@@ -1446,7 +1446,7 @@ function CallPage() {
           <Button
             size="lg"
             variant="secondary"
-            className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+            className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
             onClick={() => void screenControl.current?.()}
             aria-label={screenSharing ? "画面共有を停止" : "画面共有を開始"}
             title={screenSharing ? "画面共有を停止" : "画面共有"}
@@ -1458,7 +1458,7 @@ function CallPage() {
         <Button
           size="lg"
           variant="secondary"
-          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+          className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => void toggleCallFullscreen()}
           aria-label={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
           title={callFullscreen ? "全画面表示を終了" : "通話を全画面表示"}
@@ -1468,7 +1468,7 @@ function CallPage() {
         <Button
           size="lg"
           variant="secondary"
-          className="h-11 w-11 rounded-full p-0 sm:h-10 sm:w-auto sm:px-8"
+          className="h-11 w-11 rounded-full p-0 text-slate-950 dark:text-slate-100 sm:h-10 sm:w-auto sm:px-8"
           onClick={() => setSettingsOpen(true)}
           aria-label="通話設定"
           title="通話設定"
@@ -1603,7 +1603,7 @@ function Tile({
   return (
     <div
       ref={tileRef}
-      className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl bg-foreground/40"
+      className="relative flex h-full min-h-0 w-full items-center justify-center overflow-hidden rounded-2xl bg-black/35"
     >
       {children}
       {!children && (

@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.45",
+    date: "2026-12-10",
+    title: "通話画面の操作アイコンと待機表示を見やすく調整",
+    items: [
+      "通話操作アイコンの色を濃くし、ライト・ダーク両方の表示で見分けやすくしました。",
+      "カメラ映像がない時のタイル背景を暗くし、アバターを見やすくしました。",
+    ],
+    details: [
+      {
+        text: "通話操作アイコンのコントラストを高め、背景に埋もれにくくしました。",
+        category: "改善",
+        usage: "通話画面に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "映像が表示されていないタイルの背景を暗くし、参加者のアバターに目が向きやすくしました。",
+        category: "改善",
+        usage: "カメラオフ・映像待機中に適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.44",
     date: "2026-12-10",
     title: "回線状況に応じて通話映像の遅延を抑制",
