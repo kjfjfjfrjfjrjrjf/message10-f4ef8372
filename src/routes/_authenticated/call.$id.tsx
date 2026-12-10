@@ -25,6 +25,8 @@ import {
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
+  CALL_CAMERA_DEGRADATION_PREFERENCE,
+  CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
   getNextCameraDevice,
   setCallAudioOutput,
   requestCallMedia,
@@ -559,10 +561,16 @@ function CallPage() {
           call.kind === "audio"
             ? Promise.resolve()
             : room.localParticipant
-                .setCameraEnabled(true, {
-                  resolution: CALL_VIDEO_RESOLUTION,
-                  frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
-                })
+                .setCameraEnabled(
+                  true,
+                  {
+                    resolution: CALL_VIDEO_RESOLUTION,
+                    frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
+                  },
+                  {
+                    degradationPreference: CALL_CAMERA_DEGRADATION_PREFERENCE,
+                  },
+                )
                 .catch(() => {
                   setCam(false);
                   toast.error("カメラを利用できません。ブラウザーの許可を確認してください");
@@ -595,10 +603,16 @@ function CallPage() {
             if (room.localParticipant.isScreenShareEnabled) {
               await room.localParticipant.setScreenShareEnabled(false);
             } else {
-              await room.localParticipant.setScreenShareEnabled(true, {
-                resolution: CALL_VIDEO_RESOLUTION,
-                audio: false,
-              });
+              await room.localParticipant.setScreenShareEnabled(
+                true,
+                {
+                  resolution: CALL_VIDEO_RESOLUTION,
+                  audio: false,
+                },
+                {
+                  degradationPreference: CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
+                },
+              );
             }
             updateLocal();
           } catch {

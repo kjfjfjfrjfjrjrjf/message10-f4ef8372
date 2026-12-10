@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.44",
+    date: "2026-12-10",
+    title: "回線状況に応じて通話映像の遅延を抑制",
+    items: [
+      "カメラ映像は回線が混雑したときもフレームレートを優先し、解像度を調整して遅延の蓄積を抑えます。",
+      "画面共有は文字や画面の見やすさを優先します。",
+    ],
+    details: [
+      {
+        text: "回線が厳しいとき、カメラ映像はフレームレートを保つために解像度を下げる方式を明示し、映像の滞留を抑えます。回線と端末が対応する場合は高画質のまま動作します。",
+        category: "性能・安全性",
+        usage: "通話中に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "画面共有では解像度を優先し、文字やUIが読める状態を保つ設定にしました。",
+        category: "改善",
+        usage: "画面共有中に自動で適用されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+      },
+    ],
+  },
+  {
     version: "3.4.43",
     date: "2026-12-10",
     title: "スマートフォンの通話映像と操作を修正",

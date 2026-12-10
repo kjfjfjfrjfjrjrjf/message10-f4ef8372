@@ -8,6 +8,8 @@ export const CALL_VIDEO_RESOLUTION = {
 
 export const CALL_VIDEO_MAX_BITRATE = 25_000_000;
 export const CALL_SCREEN_SHARE_MAX_BITRATE = 15_000_000;
+export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
+export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
 type MediaElementWithSinkId = HTMLMediaElement & {
   setSinkId?: (sinkId: string) => Promise<void>;

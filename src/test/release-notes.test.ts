@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.44",
       "3.4.43",
       "3.4.42",
       "3.4.41",
@@ -119,10 +120,10 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["不具合修正", "改善"]),
+      new Set(["性能・安全性", "改善"]),
     );
-    expect(latest?.items[0]).toContain("映像");
-    expect(latest?.items[1]).toContain("退出");
+    expect(latest?.items[0]).toContain("フレームレート");
+    expect(latest?.items[1]).toContain("画面共有");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
   });
