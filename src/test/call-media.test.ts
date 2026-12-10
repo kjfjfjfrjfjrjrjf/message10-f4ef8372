@@ -3,8 +3,11 @@ import {
   getCallMediaConstraints,
   getScreenShareConstraints,
   getCallParticipantPage,
+  CALL_VIDEO_RESOLUTION,
   MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
+  shouldSubscribeCallTrack,
+  updateCallTrackSubscription,
   summarizeCallNetworkStats,
 } from "@/lib/call-media";
 
@@ -18,7 +21,7 @@ describe("getCallMediaConstraints", () => {
       video: {
         width: { ideal: 1920 },
         height: { ideal: 1080 },
-        frameRate: { ideal: 30 },
+        frameRate: { ideal: 60 },
       },
     });
   });
@@ -57,23 +60,47 @@ describe("getScreenShareConstraints", () => {
       video: {
         width: { ideal: 1920 },
         height: { ideal: 1080 },
-        frameRate: { ideal: 30 },
+        frameRate: { ideal: 60 },
       },
       audio: false,
     });
   });
+});
 
-  describe("getCallParticipantPage", () => {
-    it("keeps a bounded number of remote tiles per page", () => {
-      expect(MAX_VISIBLE_CALL_TILES).toBe(9);
-      expect(getCallParticipantPage(21, 0)).toEqual({ pageCount: 3, start: 0, end: 9 });
-      expect(getCallParticipantPage(21, 1)).toEqual({ pageCount: 3, start: 9, end: 18 });
-      expect(getCallParticipantPage(21, 9)).toEqual({ pageCount: 3, start: 18, end: 21 });
-    });
+describe("getCallParticipantPage", () => {
+  it("keeps a bounded number of remote tiles per page", () => {
+    expect(MAX_VISIBLE_CALL_TILES).toBe(9);
+    expect(getCallParticipantPage(21, 0)).toEqual({ pageCount: 3, start: 0, end: 9 });
+    expect(getCallParticipantPage(21, 1)).toEqual({ pageCount: 3, start: 9, end: 18 });
+    expect(getCallParticipantPage(21, 9)).toEqual({ pageCount: 3, start: 18, end: 21 });
+  });
 
-    it("returns one safe empty page for a call without remote participants", () => {
-      expect(getCallParticipantPage(0, 0)).toEqual({ pageCount: 1, start: 0, end: 0 });
-    });
+  it("returns one safe empty page for a call without remote participants", () => {
+    expect(getCallParticipantPage(0, 0)).toEqual({ pageCount: 1, start: 0, end: 0 });
+  });
+});
+
+describe("call track subscriptions", () => {
+  it("keeps every participant audio subscribed but only subscribes visible video", () => {
+    expect(shouldSubscribeCallTrack("audio", false)).toBe(true);
+    expect(shouldSubscribeCallTrack("video", true)).toBe(true);
+    expect(shouldSubscribeCallTrack("video", false)).toBe(false);
+  });
+
+  it("targets 1080p 60fps capture without requiring unsupported device constraints", () => {
+    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 1920, height: 1080, frameRate: 60 });
+  });
+
+  it("does not resend an unchanged subscription request", () => {
+    const setSubscribed = vi.fn();
+    const publication = { trackSid: "video-track", setSubscribed };
+    const desiredSubscriptions = new Map<string, boolean>();
+
+    updateCallTrackSubscription(publication, true, desiredSubscriptions);
+    updateCallTrackSubscription(publication, true, desiredSubscriptions);
+    updateCallTrackSubscription(publication, false, desiredSubscriptions);
+
+    expect(setSubscribed.mock.calls).toEqual([[true], [false]]);
   });
 });
 

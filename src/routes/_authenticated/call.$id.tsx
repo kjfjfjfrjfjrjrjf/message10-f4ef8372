@@ -1,14 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import {
-  RemoteTrackPublication,
-  Room,
-  RoomEvent,
-  Track,
-  VideoPresets,
-  type Participant,
-} from "livekit-client";
+import { RemoteTrackPublication, Room, RoomEvent, Track, type Participant } from "livekit-client";
 import {
   Maximize2,
   Minimize2,
@@ -26,8 +19,10 @@ import { getMe, getProfiles } from "@/lib/data";
 import {
   getScreenShareConstraints,
   getCallParticipantPage,
-  MAX_VISIBLE_CALL_TILES,
+  CALL_VIDEO_RESOLUTION,
   requestCallMedia,
+  shouldSubscribeCallTrack,
+  updateCallTrackSubscription,
   summarizeCallNetworkStats,
   type CallNetworkStats,
 } from "@/lib/call-media";
@@ -93,6 +88,8 @@ function CallPage() {
     quality: "unknown",
   });
   const sfuRoom = useRef<Room | null>(null);
+  const visibleParticipantIds = useRef(new Set<string>());
+  const desiredTrackSubscriptions = useRef(new Map<string, boolean>());
   const retryConnections = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -158,9 +155,18 @@ function CallPage() {
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
-      videoCaptureDefaults: { resolution: VideoPresets.h1080.resolution },
+      videoCaptureDefaults: {
+        resolution: CALL_VIDEO_RESOLUTION,
+        frameRate: { ideal: 60 },
+      },
+      publishDefaults: {
+        videoEncoding: { maxBitrate: 5_000_000, maxFramerate: 60 },
+        screenShareEncoding: { maxBitrate: 5_000_000, maxFramerate: 60 },
+      },
     });
     sfuRoom.current = room;
+    const subscriptions = desiredTrackSubscriptions.current;
+    const visibleParticipants = visibleParticipantIds.current;
     const profiles = new Map<string, Face>();
     const updateRemote = (participant: Participant, status: PeerConnectionStatus = "connected") => {
       const separator = participant.identity.indexOf(":");
@@ -197,6 +203,10 @@ function CallPage() {
       setScreenSharing(screenTracks.length > 0);
     };
     const removeRemote = (participant: Participant) => {
+      for (const publication of participant.getTrackPublications()) {
+        if (publication instanceof RemoteTrackPublication)
+          subscriptions.delete(publication.trackSid);
+      }
       setPeers((current) => {
         const next = { ...current };
         delete next[participant.identity];
@@ -205,6 +215,17 @@ function CallPage() {
     };
 
     room.on(RoomEvent.ParticipantConnected, (participant) => updateRemote(participant));
+    room.on(RoomEvent.TrackPublished, (publication, participant) => {
+      if (!(publication instanceof RemoteTrackPublication)) return;
+      updateCallTrackSubscription(
+        publication,
+        shouldSubscribeCallTrack(
+          publication.kind === Track.Kind.Audio ? "audio" : "video",
+          visibleParticipants.has(participant.identity),
+        ),
+        subscriptions,
+      );
+    });
     room.on(RoomEvent.ParticipantDisconnected, removeRemote);
     room.on(RoomEvent.TrackSubscribed, (_track, _publication, participant) =>
       updateRemote(participant),
@@ -259,7 +280,7 @@ function CallPage() {
         setFaces(Object.fromEntries(profiles));
         setMyId(me.id);
         setKind(call.kind === "audio" ? "audio" : "video");
-        await room.connect(sfuConnection.serverUrl, sfuConnection.token, { autoSubscribe: true });
+        await room.connect(sfuConnection.serverUrl, sfuConnection.token, { autoSubscribe: false });
         if (closed) {
           void room.disconnect();
           return;
@@ -297,7 +318,20 @@ function CallPage() {
         };
         statsTimer = setInterval(() => void refreshNetworkStats(), 5_000);
         void refreshNetworkStats();
-        for (const participant of room.remoteParticipants.values()) updateRemote(participant);
+        for (const participant of room.remoteParticipants.values()) {
+          updateRemote(participant);
+          for (const publication of participant.getTrackPublications()) {
+            if (!(publication instanceof RemoteTrackPublication)) continue;
+            updateCallTrackSubscription(
+              publication,
+              shouldSubscribeCallTrack(
+                publication.kind === Track.Kind.Audio ? "audio" : "video",
+                visibleParticipants.has(participant.identity),
+              ),
+              subscriptions,
+            );
+          }
+        }
         try {
           await room.localParticipant.setMicrophoneEnabled(true);
         } catch {
@@ -307,7 +341,8 @@ function CallPage() {
         if (call.kind !== "audio") {
           try {
             await room.localParticipant.setCameraEnabled(true, {
-              resolution: VideoPresets.h1080.resolution,
+              resolution: CALL_VIDEO_RESOLUTION,
+              frameRate: { ideal: 60 },
             });
           } catch {
             setCam(false);
@@ -352,6 +387,8 @@ function CallPage() {
 
     return () => {
       closed = true;
+      subscriptions.clear();
+      visibleParticipants.clear();
       if (statsTimer !== undefined) clearInterval(statsTimer);
       if (sfuRoom.current === room) sfuRoom.current = null;
       screenControl.current = null;
@@ -791,20 +828,24 @@ function CallPage() {
     if (transport !== "sfu" || !sfuRoom.current) return;
     const room = sfuRoom.current;
     const pageIds = new Set(
-      list.slice(participantPageInfo.start, participantPageInfo.end).map((peer) => peer.id),
+      Object.values(peers)
+        .slice(participantPageInfo.start, participantPageInfo.end)
+        .map((peer) => peer.id),
     );
+    visibleParticipantIds.current = pageIds;
     for (const participant of room.remoteParticipants.values()) {
       const active = pageIds.has(participant.identity);
       for (const publication of participant.getTrackPublications()) {
         if (!(publication instanceof RemoteTrackPublication)) continue;
         if (publication.kind !== Track.Kind.Video) continue;
-        publication.setSubscribed(active);
-        if (active) {
-          publication.setVideoDimensions({ width: 1920, height: 1080 });
-        }
+        updateCallTrackSubscription(
+          publication,
+          shouldSubscribeCallTrack("video", active),
+          desiredTrackSubscriptions.current,
+        );
       }
     }
-  }, [participantPageInfo.start, participantPageInfo.end, list, peers, transport]);
+  }, [participantPageInfo.start, participantPageInfo.end, peers, transport]);
 
   const toggle = (type: "audio" | "video") => {
     const room = sfuRoom.current;
@@ -916,8 +957,7 @@ function CallPage() {
           role="status"
           className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
         >
-          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。映像は高画質優先（1080p
-          ideal）のまま維持し、自動で解像度を下げません。
+          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。カメラは1080p/60fpsを目標にし、受信映像は表示サイズに合わせて最適な品質を選択します。
         </div>
       )}
       {participantPageInfo.pageCount > 1 && (

@@ -8,8 +8,8 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => vi.fn(),
 }));
 
-import { VideoPresets } from "livekit-client";
 import { applySfuDeviceToggle } from "@/lib/call-toggle";
+import { CALL_VIDEO_RESOLUTION } from "@/lib/call-media";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -60,7 +60,8 @@ describe("applySfuDeviceToggle", () => {
     );
 
     expect(setCameraEnabled).toHaveBeenCalledWith(false, {
-      resolution: VideoPresets.h1080.resolution,
+      resolution: CALL_VIDEO_RESOLUTION,
+      frameRate: { ideal: 60 },
     });
     expect(onSuccess).toHaveBeenCalledOnce();
     expect(toastError).not.toHaveBeenCalled();
@@ -78,7 +79,8 @@ describe("applySfuDeviceToggle", () => {
     );
 
     expect(setCameraEnabled).toHaveBeenCalledWith(false, {
-      resolution: VideoPresets.h1080.resolution,
+      resolution: CALL_VIDEO_RESOLUTION,
+      frameRate: { ideal: 60 },
     });
     expect(onSuccess).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith("通話デバイスを切り替えられませんでした");

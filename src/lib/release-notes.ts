@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.24",
+    date: "2026-12-10",
+    title: "通話映像の滑らかさと安定性を高めました",
+    items: [
+      "カメラと画面共有は60fpsを目標にし、1080pの高画質を維持します。",
+      "SFUは表示している参加者の映像だけを受信し、音声は全参加者分を維持します。",
+      "表示サイズに合わせた適応型映像により、全画面表示では大きく、一覧表示では軽く再生します。",
+    ],
+  },
+  {
     version: "3.4.22",
     date: "2026-12-10",
     title: "人数が多い通話の負荷を抑えました",

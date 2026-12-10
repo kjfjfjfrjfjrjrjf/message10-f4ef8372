@@ -1,5 +1,6 @@
-import { VideoPresets, type VideoCaptureOptions } from "livekit-client";
+import type { VideoCaptureOptions } from "livekit-client";
 import { toast } from "sonner";
+import { CALL_VIDEO_RESOLUTION } from "@/lib/call-media";
 
 export async function applySfuDeviceToggle(
   type: "audio" | "video",
@@ -15,7 +16,8 @@ export async function applySfuDeviceToggle(
       await participant.setMicrophoneEnabled(enabled);
     } else {
       await participant.setCameraEnabled(enabled, {
-        resolution: VideoPresets.h1080.resolution,
+        resolution: CALL_VIDEO_RESOLUTION,
+        frameRate: { ideal: 60 },
       });
     }
     onSuccess();

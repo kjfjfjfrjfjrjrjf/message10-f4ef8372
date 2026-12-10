@@ -1,6 +1,12 @@
 export type CallMediaKind = "audio" | "video";
 
-/** Prefer HD capture for large call tiles; ideal constraints let devices use their best available quality. */
+export const CALL_VIDEO_RESOLUTION = {
+  width: 1920,
+  height: 1080,
+  frameRate: 60,
+} as const;
+
+/** Target 1080p60 where supported without making lower-capability cameras reject the call. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
@@ -9,7 +15,7 @@ export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstra
         ? {
             width: { ideal: 1920 },
             height: { ideal: 1080 },
-            frameRate: { ideal: 30 },
+            frameRate: { ideal: 60 },
           }
         : false,
   };
@@ -21,7 +27,7 @@ export function getScreenShareConstraints(): MediaStreamConstraints {
     video: {
       width: { ideal: 1920 },
       height: { ideal: 1080 },
-      frameRate: { ideal: 30 },
+      frameRate: { ideal: 60 },
     },
     audio: false,
   };
@@ -61,6 +67,20 @@ export type CallNetworkStats = {
 };
 
 export const MAX_VISIBLE_CALL_TILES = 9;
+
+export function shouldSubscribeCallTrack(kind: "audio" | "video", isVisible: boolean): boolean {
+  return kind === "audio" || isVisible;
+}
+
+export function updateCallTrackSubscription(
+  publication: { trackSid: string; setSubscribed: (subscribed: boolean) => void },
+  subscribed: boolean,
+  desiredSubscriptions: Map<string, boolean>,
+): void {
+  if (desiredSubscriptions.get(publication.trackSid) === subscribed) return;
+  desiredSubscriptions.set(publication.trackSid, subscribed);
+  publication.setSubscribed(subscribed);
+}
 
 export function getCallParticipantPage(
   participantCount: number,
