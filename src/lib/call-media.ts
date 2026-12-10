@@ -6,6 +6,15 @@ export const CALL_VIDEO_RESOLUTION = {
   frameRate: 30,
 } as const;
 
+export function getNextCameraDevice<T extends { deviceId: string }>(
+  devices: readonly T[],
+  activeDeviceId: string | null | undefined,
+): T | null {
+  if (devices.length < 2) return null;
+  const activeIndex = devices.findIndex((device) => device.deviceId === activeDeviceId);
+  return devices[(activeIndex + 1 + devices.length) % devices.length] ?? null;
+}
+
 /** Request 8K30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
@@ -18,6 +27,18 @@ export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstra
             frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
           }
         : false,
+  };
+}
+
+export function getCameraSwitchConstraints(deviceId: string): MediaStreamConstraints {
+  return {
+    audio: false,
+    video: {
+      deviceId: { exact: deviceId },
+      width: { ideal: CALL_VIDEO_RESOLUTION.width },
+      height: { ideal: CALL_VIDEO_RESOLUTION.height },
+      frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
+    },
   };
 }
 
@@ -119,20 +140,17 @@ export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetwor
         roundTripTimeMs = roundTripTimeMs === null ? value : Math.max(roundTripTimeMs, value);
       }
       if (stat.type === "inbound-rtp") {
-        if (typeof stat["packetsReceived"] === "number") {
+        if (
+          typeof stat["packetsReceived"] === "number" &&
+          typeof stat["packetsLost"] === "number"
+        ) {
           received += stat["packetsReceived"] as number;
-          hasInboundCounters = true;
-        }
-        if (typeof stat["packetsLost"] === "number") {
           lost += Math.max(0, stat["packetsLost"] as number);
           hasInboundCounters = true;
         }
       } else if (stat.type === "remote-inbound-rtp") {
-        if (typeof stat["packetsSent"] === "number") {
+        if (typeof stat["packetsSent"] === "number" && typeof stat["packetsLost"] === "number") {
           fallbackSent += stat["packetsSent"] as number;
-          hasRemoteInboundCounters = true;
-        }
-        if (typeof stat["packetsLost"] === "number") {
           fallbackLost += Math.max(0, stat["packetsLost"] as number);
           hasRemoteInboundCounters = true;
         }
@@ -157,5 +175,22 @@ export function summarizeCallNetworkStats(reports: RTCStatsReport[]): CallNetwor
           ? "fair"
           : "good";
 
+  return { roundTripTimeMs, packetLossPercent, quality };
+}
+
+export function mergeCallNetworkStats(
+  current: CallNetworkStats,
+  sample: CallNetworkStats,
+): CallNetworkStats {
+  const roundTripTimeMs = sample.roundTripTimeMs ?? current.roundTripTimeMs;
+  const packetLossPercent = sample.packetLossPercent ?? current.packetLossPercent;
+  const quality =
+    roundTripTimeMs === null && packetLossPercent === null
+      ? "unknown"
+      : (roundTripTimeMs ?? 0) > 300 || (packetLossPercent ?? 0) >= 3
+        ? "weak"
+        : (roundTripTimeMs ?? 0) > 150 || (packetLossPercent ?? 0) >= 1
+          ? "fair"
+          : "good";
   return { roundTripTimeMs, packetLossPercent, quality };
 }

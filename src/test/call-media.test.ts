@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   getCallMediaConstraints,
+  getCameraSwitchConstraints,
   getScreenShareConstraints,
   getCallParticipantPage,
+  getNextCameraDevice,
   CALL_VIDEO_RESOLUTION,
   MAX_VISIBLE_CALL_TILES,
   requestCallMedia,
   shouldSubscribeCallTrack,
   updateCallTrackSubscription,
+  mergeCallNetworkStats,
   summarizeCallNetworkStats,
 } from "@/lib/call-media";
 
@@ -15,6 +18,15 @@ const report = (stats: Record<string, unknown>[]): RTCStatsReport =>
   new Map(stats.map((stat, index) => [String(index), stat])) as unknown as RTCStatsReport;
 
 describe("getCallMediaConstraints", () => {
+  it("cycles to the next available camera and handles missing devices", () => {
+    const cameras = [{ deviceId: "front" }, { deviceId: "rear" }];
+
+    expect(getNextCameraDevice(cameras, "front")).toEqual({ deviceId: "rear" });
+    expect(getNextCameraDevice(cameras, "rear")).toEqual({ deviceId: "front" });
+    expect(getNextCameraDevice(cameras, "missing")).toEqual({ deviceId: "front" });
+    expect(getNextCameraDevice(cameras.slice(0, 1), "front")).toBeNull();
+  });
+
   it("requests 8K30 video capture for large call tiles", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
@@ -28,6 +40,18 @@ describe("getCallMediaConstraints", () => {
 
   it("does not request a camera for audio calls", () => {
     expect(getCallMediaConstraints("audio")).toEqual({ audio: true, video: false });
+  });
+
+  it("requests a selected camera while retaining the high-resolution constraints", () => {
+    expect(getCameraSwitchConstraints("rear")).toEqual({
+      audio: false,
+      video: {
+        deviceId: { exact: "rear" },
+        width: { ideal: 7680 },
+        height: { ideal: 4320 },
+        frameRate: { ideal: 30 },
+      },
+    });
   });
 
   it("falls back to audio when video capture fails", async () => {
@@ -128,6 +152,33 @@ describe("summarizeCallNetworkStats", () => {
         ]),
       ]),
     ).toEqual({ roundTripTimeMs: 200, packetLossPercent: 1, quality: "fair" });
+  });
+
+  it("does not treat incomplete inbound counters as zero packet loss", () => {
+    expect(
+      summarizeCallNetworkStats([
+        report([
+          { type: "inbound-rtp", packetsReceived: 500 },
+          { type: "remote-inbound-rtp", packetsSent: 99, packetsLost: 1, roundTripTime: 0.2 },
+        ]),
+      ]),
+    ).toEqual({ roundTripTimeMs: 200, packetLossPercent: 1, quality: "fair" });
+  });
+
+  it("preserves the latest available metric when another sample omits it", () => {
+    const current = {
+      roundTripTimeMs: 240,
+      packetLossPercent: 2,
+      quality: "fair" as const,
+    };
+
+    expect(
+      mergeCallNetworkStats(current, {
+        roundTripTimeMs: 180,
+        packetLossPercent: null,
+        quality: "fair",
+      }),
+    ).toEqual({ roundTripTimeMs: 180, packetLossPercent: 2, quality: "fair" });
   });
 
   it("keeps unavailable metrics unknown rather than inventing values", () => {

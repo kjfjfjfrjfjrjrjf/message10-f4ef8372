@@ -23,6 +23,63 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.32",
+    date: "2026-12-10",
+    title: "通話カメラと回線状況の不具合を修正しました",
+    items: [
+      "通話中に複数のカメラを切り替えられるようにしました。切替時も8K（7680px）/30fpsの画質設定を維持します。",
+      "接続前は回線統計を測定できないことを明示し、接続後は取得できた往復遅延・packet lossを表示します。",
+      "大人数のSFU通話でも自分の音声・映像統計を優先して取得し、参加者数に応じた無制限な統計ポーリングを避けます。",
+    ],
+    details: [
+      {
+        text: "通話中のカメラ切替に対応し、切替に失敗した場合は既存カメラへ復旧します。",
+        category: "不具合修正",
+        usage: "複数のカメラがあるビデオ通話で、カメラ切替ボタンを押します。",
+        platforms: {
+          ipad: "対応端末",
+          iphone: "対応端末",
+          android: "対応端末",
+          desktop: "対応端末",
+        },
+      },
+      {
+        text: "接続確立前の回線状況を測定待ちと表示し、利用可能なWebRTC統計から往復遅延とpacket lossを表示します。",
+        category: "不具合修正",
+        usage:
+          "通話画面の「回線状況」で確認できます。ブラウザーが統計値を提供しない場合は未取得と表示します。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+      {
+        text: "統計カウンターが不足している場合、packet lossを誤って0%として扱わないようにしました。",
+        category: "不具合修正",
+        usage: "通話画面の「回線状況」で、ブラウザーから取得できたカウンターのみを集計します。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+      {
+        text: "SFU通話では自分の音声・映像統計を優先して取得し、参加者が増えた場合も統計確認数を制限します。",
+        category: "不具合修正",
+        usage: "通話中に自動で適用されます。",
+        platforms: {
+          ipad: "対応ブラウザー",
+          iphone: "対応ブラウザー",
+          android: "対応ブラウザー",
+          desktop: "対応ブラウザー",
+        },
+      },
+    ],
+  },
+  {
     version: "3.4.31",
     date: "2026-12-10",
     title: "通話・バックアップ・写真送信の不具合を修正しました",

@@ -10,6 +10,7 @@ import {
   MonitorOff,
   MonitorUp,
   PhoneOff,
+  SwitchCamera,
   Video,
   VideoOff,
 } from "lucide-react";
@@ -19,10 +20,13 @@ import { getMe, getProfiles } from "@/lib/data";
 import {
   getScreenShareConstraints,
   getCallParticipantPage,
+  getCameraSwitchConstraints,
   CALL_VIDEO_RESOLUTION,
+  getNextCameraDevice,
   requestCallMedia,
   shouldSubscribeCallTrack,
   updateCallTrackSubscription,
+  mergeCallNetworkStats,
   summarizeCallNetworkStats,
   type CallNetworkStats,
 } from "@/lib/call-media";
@@ -68,11 +72,18 @@ function CallPage() {
   const [screen, setScreen] = useState<MediaStream | null>(null);
   const [screenSharing, setScreenSharing] = useState(false);
   const screenControl = useRef<(() => Promise<void>) | null>(null);
+  const cameraSwitchControl = useRef<(() => Promise<void>) | null>(null);
   const [peers, setPeers] = useState<Record<string, CallPeer>>({});
   const [participantPage, setParticipantPage] = useState(0);
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
+  const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
+  const cameraDevicesRef = useRef<MediaDeviceInfo[]>([]);
+  const [activeCameraId, setActiveCameraId] = useState("");
+  const activeCameraIdRef = useRef("");
+  const [cameraSwitching, setCameraSwitching] = useState(false);
+  const [cameraSwitchReady, setCameraSwitchReady] = useState(false);
   const [access, setAccess] = useState<"checking" | "passcode" | "ok">("checking");
   const [pw, setPw] = useState("");
   const [faces, setFaces] = useState<Record<string, Face>>({});
@@ -92,6 +103,45 @@ function CallPage() {
   const visibleParticipantIds = useRef(new Set<string>());
   const desiredTrackSubscriptions = useRef(new Map<string, boolean>());
   const retryConnections = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (access !== "ok" || kind !== "video" || !navigator.mediaDevices?.enumerateDevices) return;
+    let active = true;
+    const refreshDevices = async () => {
+      try {
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter(
+          (device) => device.kind === "videoinput",
+        );
+        if (!active) return;
+        cameraDevicesRef.current = devices;
+        setCameraDevices(devices);
+        const roomDeviceId = sfuRoom.current?.getActiveDevice("videoinput");
+        const trackDeviceId = local?.getVideoTracks()[0]?.getSettings().deviceId;
+        const currentDeviceId = roomDeviceId ?? trackDeviceId ?? activeCameraIdRef.current;
+        if (currentDeviceId && devices.some((device) => device.deviceId === currentDeviceId)) {
+          activeCameraIdRef.current = currentDeviceId;
+          setActiveCameraId(currentDeviceId);
+        } else if (devices[0]) {
+          activeCameraIdRef.current = devices[0].deviceId;
+          setActiveCameraId(devices[0].deviceId);
+        }
+      } catch (error) {
+        console.error("Could not enumerate call cameras", error);
+      }
+    };
+    const mediaDevices = navigator.mediaDevices;
+    const onDeviceChange = () => void refreshDevices();
+    void refreshDevices();
+    mediaDevices.addEventListener("devicechange", onDeviceChange);
+    return () => {
+      active = false;
+      mediaDevices.removeEventListener("devicechange", onDeviceChange);
+    };
+  }, [access, kind, local, sfuConnected, transport]);
+
+  useEffect(() => {
+    setCameraSwitchReady(false);
+  }, [access, transport]);
 
   useEffect(() => {
     supabase.rpc("call_access", { c: id }).then(({ data }) => {
@@ -153,6 +203,9 @@ function CallPage() {
     if (access !== "ok" || transport !== "sfu" || !sfuConnection) return;
     let closed = false;
     let statsTimer: ReturnType<typeof setInterval> | undefined;
+    let statsInFlight = false;
+    let statsCursor = 0;
+    setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
     const room = new Room({
       adaptiveStream: true,
       dynacast: true,
@@ -241,6 +294,7 @@ function CallPage() {
     room.on(RoomEvent.LocalTrackUnpublished, updateLocal);
     room.on(RoomEvent.Reconnecting, () => {
       setSfuConnected(false);
+      setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
       setPeers((current) =>
         Object.fromEntries(
           Object.entries(current).map(([key, peer]) => [key, { ...peer, status: "reconnecting" }]),
@@ -254,6 +308,7 @@ function CallPage() {
     room.on(RoomEvent.Disconnected, () => {
       if (closed) return;
       setSfuConnected(false);
+      setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
       setPeers((current) =>
         Object.fromEntries(
           Object.entries(current).map(([key, peer]) => [key, { ...peer, status: "failed" }]),
@@ -291,34 +346,45 @@ function CallPage() {
         }
         setSfuConnected(true);
         const refreshNetworkStats = async () => {
-          const allPublications = [
-            ...room.localParticipant.getTrackPublications(),
-            ...[...room.remoteParticipants.values()].flatMap((participant) =>
-              participant.getTrackPublications(),
-            ),
-          ];
-          const batchSize = Math.min(12, allPublications.length);
-          const offset =
-            (Math.floor(Date.now() / 5_000) * batchSize) % Math.max(1, allPublications.length);
-          const publications = Array.from(
-            { length: batchSize },
-            (_, index) => allPublications[(offset + index) % allPublications.length],
-          ).filter(
-            (publication): publication is (typeof allPublications)[number] =>
-              publication !== undefined,
-          );
-          const reports = (
-            await Promise.all(
-              publications.map(async (publication) => {
-                try {
-                  return await publication.track?.getRTCStatsReport();
-                } catch {
-                  return undefined;
-                }
-              }),
-            )
-          ).filter((report): report is RTCStatsReport => !!report);
-          if (!closed) setNetworkStats(summarizeCallNetworkStats(reports));
+          if (statsInFlight) return;
+          statsInFlight = true;
+          try {
+            const localPublications = room.localParticipant
+              .getTrackPublications()
+              .filter((publication) => !!publication.track)
+              .slice(0, 12);
+            const remotePublications = [...room.remoteParticipants.values()]
+              .flatMap((participant) => participant.getTrackPublications())
+              .filter((publication) => !!publication.track);
+            const batchSize = Math.min(12 - localPublications.length, remotePublications.length);
+            const offset = statsCursor % Math.max(1, remotePublications.length);
+            const sampledRemotePublications = Array.from(
+              { length: batchSize },
+              (_, index) => remotePublications[(offset + index) % remotePublications.length],
+            ).filter(
+              (publication): publication is (typeof remotePublications)[number] =>
+                publication !== undefined,
+            );
+            const publications = [...localPublications, ...sampledRemotePublications];
+            statsCursor = (offset + batchSize) % Math.max(1, remotePublications.length);
+            const reports = (
+              await Promise.all(
+                publications.map(async (publication) => {
+                  try {
+                    return await publication.track?.getRTCStatsReport();
+                  } catch {
+                    return undefined;
+                  }
+                }),
+              )
+            ).filter((report): report is RTCStatsReport => !!report);
+            if (!closed) {
+              const sample = summarizeCallNetworkStats(reports);
+              setNetworkStats((current) => mergeCallNetworkStats(current, sample));
+            }
+          } finally {
+            statsInFlight = false;
+          }
         };
         statsTimer = setInterval(() => void refreshNetworkStats(), 5_000);
         void refreshNetworkStats();
@@ -354,6 +420,26 @@ function CallPage() {
           }
         }
         updateLocal();
+        cameraSwitchControl.current = async () => {
+          const device = getNextCameraDevice(
+            cameraDevicesRef.current,
+            room.getActiveDevice("videoinput") ?? activeCameraIdRef.current,
+          );
+          if (!device) return;
+          setCameraSwitching(true);
+          try {
+            await room.switchActiveDevice("videoinput", device.deviceId, true);
+            activeCameraIdRef.current = device.deviceId;
+            setActiveCameraId(device.deviceId);
+            updateLocal();
+          } catch (error) {
+            console.error("LiveKit camera switch failed", error);
+            toast.error("カメラを切り替えられませんでした");
+          } finally {
+            setCameraSwitching(false);
+          }
+        };
+        setCameraSwitchReady(true);
         screenControl.current = async () => {
           try {
             if (room.localParticipant.isScreenShareEnabled) {
@@ -399,6 +485,7 @@ function CallPage() {
       if (statsTimer !== undefined) clearInterval(statsTimer);
       if (sfuRoom.current === room) sfuRoom.current = null;
       screenControl.current = null;
+      cameraSwitchControl.current = null;
       retryConnections.current = null;
       void room.disconnect();
     };
@@ -408,11 +495,17 @@ function CallPage() {
     if (access !== "ok" || transport !== "mesh") return;
     let closed = false;
     const pcs = new Map<string, RTCPeerConnection>();
+    setCameraSwitchReady(false);
     setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
     let statsCursor = 0;
     const statsTimer = setInterval(() => {
-      const connections = [...pcs.values()];
-      if (!connections.length) return;
+      const connections = [...pcs.values()].filter(
+        (pc) => pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed",
+      );
+      if (!connections.length) {
+        setNetworkStats({ roundTripTimeMs: null, packetLossPercent: null, quality: "unknown" });
+        return;
+      }
       const batchSize = Math.min(6, connections.length);
       const start = statsCursor % connections.length;
       statsCursor = (start + batchSize) % connections.length;
@@ -421,12 +514,12 @@ function CallPage() {
         (_, index) => connections[(start + index) % connections.length],
       ).filter((pc): pc is RTCPeerConnection => pc !== undefined);
       void Promise.all(batch.map((pc) => pc.getStats().catch(() => null))).then((reports) => {
-        if (!closed)
-          setNetworkStats(
-            summarizeCallNetworkStats(
-              reports.filter((report): report is RTCStatsReport => !!report),
-            ),
+        if (!closed) {
+          const sample = summarizeCallNetworkStats(
+            reports.filter((report): report is RTCStatsReport => !!report),
           );
+          setNetworkStats((current) => mergeCallNetworkStats(current, sample));
+        }
       });
     }, 5_000);
     const incomingCandidates = new Map<string, PendingIceCandidates>();
@@ -742,6 +835,55 @@ function CallPage() {
         }
       };
 
+      cameraSwitchControl.current = async () => {
+        const device = getNextCameraDevice(cameraDevicesRef.current, activeCameraIdRef.current);
+        const oldTracks = stream?.getVideoTracks() ?? [];
+        const oldTrack = oldTracks[0];
+        if (!device || !stream || !oldTrack) return;
+        setCameraSwitching(true);
+        let nextStream: MediaStream | null = null;
+        const replacedSenders: RTCRtpSender[] = [];
+        try {
+          nextStream = await navigator.mediaDevices.getUserMedia(
+            getCameraSwitchConstraints(device.deviceId),
+          );
+          const nextTrack = nextStream.getVideoTracks()[0];
+          if (!nextTrack) throw new Error("Selected camera returned no video track");
+          nextTrack.enabled = oldTrack.enabled;
+          for (const pc of pcs.values()) {
+            const sender = pc.getSenders().find((item) => item.track?.kind === "video");
+            if (!sender) continue;
+            await sender.replaceTrack(nextTrack);
+            replacedSenders.push(sender);
+          }
+          stream = new MediaStream([...stream.getAudioTracks(), nextTrack]);
+          setLocal(stream);
+          oldTracks.forEach((track) => track.stop());
+          activeCameraIdRef.current = device.deviceId;
+          setActiveCameraId(device.deviceId);
+        } catch (error) {
+          console.error("Mesh camera switch failed", error);
+          let rollbackFailed = false;
+          for (const sender of replacedSenders) {
+            try {
+              await sender.replaceTrack(oldTrack);
+            } catch (rollbackError) {
+              rollbackFailed = true;
+              console.error("Could not restore a peer camera track", rollbackError);
+            }
+          }
+          nextStream?.getTracks().forEach((track) => track.stop());
+          toast.error(
+            rollbackFailed
+              ? "カメラの切替に失敗しました。通話を再接続してください"
+              : "カメラを切り替えられませんでした",
+          );
+        } finally {
+          setCameraSwitching(false);
+        }
+      };
+      setCameraSwitchReady(true);
+
       ch.on("presence", { event: "sync" }, async () => {
         const state = ch.presenceState<{ name: string }>();
         const present = Object.keys(state).filter((k2) => k2 !== me.id && allowed.has(k2));
@@ -805,6 +947,7 @@ function CallPage() {
       closed = true;
       clearInterval(statsTimer);
       screenControl.current = null;
+      cameraSwitchControl.current = null;
       retryConnections.current = null;
       for (const timer of restartTimers.values()) clearTimeout(timer);
       restartTimers.clear();
@@ -882,6 +1025,9 @@ function CallPage() {
     list.some((peer) => peer.status === "connecting");
   const isReconnecting = list.some((peer) => peer.status === "reconnecting");
   const hasFailedPeer = list.some((peer) => peer.status === "failed");
+  const hasCallConnection =
+    transport === "sfu" ? sfuConnected : list.some((peer) => peer.status === "connected");
+  const missingStatsLabel = hasCallConnection ? "取得できません" : "相手の参加後に測定";
   if (access !== "ok")
     return (
       <div className="flex h-full items-center justify-center rounded-3xl bg-stage p-4 text-stage-foreground">
@@ -953,13 +1099,13 @@ function CallPage() {
         <span>
           往復遅延:{" "}
           {networkStats.roundTripTimeMs === null
-            ? "取得できません"
+            ? missingStatsLabel
             : `${networkStats.roundTripTimeMs} ms`}
         </span>
         <span>
           packet loss:{" "}
           {networkStats.packetLossPercent === null
-            ? "取得できません"
+            ? missingStatsLabel
             : `${networkStats.packetLossPercent}%`}
         </span>
       </div>
@@ -1070,6 +1216,24 @@ function CallPage() {
             disabled={screenSharing}
           >
             {cam ? <Video /> : <VideoOff />}
+          </Button>
+        )}
+        {kind === "video" && cameraDevices.length > 1 && (
+          <Button
+            size="lg"
+            variant="secondary"
+            className="rounded-full"
+            onClick={() => void cameraSwitchControl.current?.()}
+            aria-label="カメラを切り替え"
+            title={
+              activeCameraId
+                ? (cameraDevices.find((device) => device.deviceId === activeCameraId)?.label ??
+                  "カメラを切り替え")
+                : "カメラを切り替え"
+            }
+            disabled={!cam || screenSharing || cameraSwitching || !cameraSwitchReady}
+          >
+            <SwitchCamera />
           </Button>
         )}
         {kind === "video" && (
