@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   getCallMediaConstraints,
+  getScreenShareConstraints,
   requestCallMedia,
   summarizeCallNetworkStats,
 } from "@/lib/call-media";
@@ -45,6 +46,19 @@ describe("getCallMediaConstraints", () => {
 
     await expect(requestCallMedia("audio", getUserMedia)).rejects.toThrow("microphone unavailable");
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("getScreenShareConstraints", () => {
+  it("requests high-resolution display capture for a large screen", () => {
+    expect(getScreenShareConstraints()).toEqual({
+      video: {
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+        frameRate: { ideal: 30 },
+      },
+      audio: false,
+    });
   });
 });
 

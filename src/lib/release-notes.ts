@@ -23,6 +23,16 @@ export type DeviceKind = "ipad" | "iphone" | "android" | "desktop";
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.21",
+    date: "2026-12-10",
+    title: "送信と通話の安定性を改善しました",
+    items: [
+      "送信に失敗した個人・グループメッセージも送信待ちに残し、通信復旧後に再試行します。",
+      "画面共有は高画質を優先し、大画面・全画面表示でも細かく表示しにくい設定を外しました。",
+      "ブラウザー保存領域が利用できない場合でも、ログイン確認と送信待ちを無効化せず動作を続けます。",
+    ],
+  },
+  {
     version: "3.4.19",
     date: "2026-12-10",
     title: "通話通知を重複させないようにしました",

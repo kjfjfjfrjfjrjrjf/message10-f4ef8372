@@ -40,7 +40,12 @@ function isItem(value: unknown): value is NotificationHistoryItem {
 }
 
 function readAll(userId: string): NotificationHistoryItem[] {
-  const raw = storage()?.getItem(notificationHistoryStorageKey(userId));
+  let raw: string | null = null;
+  try {
+    raw = storage()?.getItem(notificationHistoryStorageKey(userId)) ?? null;
+  } catch {
+    return [];
+  }
   if (!raw) return [];
   try {
     const value: unknown = JSON.parse(raw);
@@ -55,10 +60,14 @@ function notifyChanged() {
 }
 
 function save(userId: string, items: NotificationHistoryItem[]) {
-  storage()?.setItem(
-    notificationHistoryStorageKey(userId),
-    JSON.stringify(items.slice(0, MAX_ITEMS)),
-  );
+  try {
+    storage()?.setItem(
+      notificationHistoryStorageKey(userId),
+      JSON.stringify(items.slice(0, MAX_ITEMS)),
+    );
+  } catch {
+    // Notification history is best effort; the app must remain usable if storage is blocked.
+  }
   notifyChanged();
 }
 
@@ -94,7 +103,11 @@ export function markAllNotificationsRead(userId: string) {
 }
 
 export function clearNotificationHistory(userId: string) {
-  storage()?.removeItem(notificationHistoryStorageKey(userId));
+  try {
+    storage()?.removeItem(notificationHistoryStorageKey(userId));
+  } catch {
+    // Clearing is best effort when browser storage is unavailable.
+  }
   notifyChanged();
 }
 

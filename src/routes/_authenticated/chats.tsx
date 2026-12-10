@@ -1245,7 +1245,10 @@ function Conversation({
       toast("オフラインのため送信待ちに保存しました");
       return;
     }
-    if (!(await insert({ body }))) setText(body);
+    if (!(await insert({ body }))) {
+      enqueueTextMessage({ senderId: me.id, receiverId: friend.id, body });
+      toast("送信できなかったため、通信復旧後に再試行できる送信待ちへ保存しました");
+    }
   }
 
   async function sendFile(original: File, skipImageEditor = false) {

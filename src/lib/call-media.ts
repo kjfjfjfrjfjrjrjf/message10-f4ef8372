@@ -15,6 +15,18 @@ export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstra
   };
 }
 
+/** Prefer an HD display capture instead of letting a browser silently use a low-resolution preset. */
+export function getScreenShareConstraints(): MediaStreamConstraints {
+  return {
+    video: {
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+      frameRate: { ideal: 30 },
+    },
+    audio: false,
+  };
+}
+
 export type CallMediaResult = {
   stream: MediaStream;
   kind: CallMediaKind;

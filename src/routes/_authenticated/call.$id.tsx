@@ -17,6 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { applySfuDeviceToggle } from "@/lib/call-toggle";
 import { getMe, getProfiles } from "@/lib/data";
 import {
+  getScreenShareConstraints,
   requestCallMedia,
   summarizeCallNetworkStats,
   type CallNetworkStats,
@@ -639,10 +640,7 @@ function CallPage() {
           return;
         }
         try {
-          const display = await navigator.mediaDevices.getDisplayMedia({
-            video: true,
-            audio: false,
-          });
+          const display = await navigator.mediaDevices.getDisplayMedia(getScreenShareConstraints());
           const track = display.getVideoTracks()[0];
           if (!track) {
             display.getTracks().forEach((item) => item.stop());

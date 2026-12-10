@@ -29,6 +29,7 @@ export function AuthSessionMonitor() {
     const onVisible = () => {
       if (document.visibilityState === "visible") void check();
     };
+    void check();
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {

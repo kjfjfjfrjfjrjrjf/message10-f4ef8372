@@ -9,20 +9,33 @@ export type QueuedTextMessage = {
 
 const STORAGE_KEY = "soratalk:pending-text-messages";
 const CHANGE_EVENT = "soratalk:send-queue-changed";
+let inMemoryFallback: QueuedTextMessage[] | null = null;
+let fallbackActive = false;
 
 function storage(): Storage | null {
   return typeof window === "undefined" ? null : window.localStorage;
 }
 
 function readAll(): QueuedTextMessage[] {
-  const raw = storage()?.getItem(STORAGE_KEY);
-  if (!raw) return [];
+  let raw: string | null = null;
+  try {
+    raw = storage()?.getItem(STORAGE_KEY) ?? null;
+  } catch {
+    return fallbackActive && inMemoryFallback ? [...inMemoryFallback] : [];
+  }
+  if (!raw) {
+    if (fallbackActive && inMemoryFallback) return [...inMemoryFallback];
+    return [];
+  }
   try {
     const value: unknown = JSON.parse(raw);
     if (!Array.isArray(value)) return [];
-    return value.filter(isQueuedTextMessage);
+    const items = value.filter(isQueuedTextMessage);
+    inMemoryFallback = null;
+    fallbackActive = false;
+    return items;
   } catch {
-    return [];
+    return fallbackActive && inMemoryFallback ? [...inMemoryFallback] : [];
   }
 }
 
@@ -43,7 +56,14 @@ function notifyChanged() {
 }
 
 function save(items: QueuedTextMessage[]) {
-  storage()?.setItem(STORAGE_KEY, JSON.stringify(items));
+  inMemoryFallback = items;
+  fallbackActive = false;
+  try {
+    storage()?.setItem(STORAGE_KEY, JSON.stringify(items));
+  } catch {
+    // Keep the queue alive for this tab when localStorage is unavailable or full.
+    fallbackActive = true;
+  }
   notifyChanged();
 }
 
