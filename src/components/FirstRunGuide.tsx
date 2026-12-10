@@ -7,17 +7,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-
-export const FIRST_RUN_GUIDE_OPEN_EVENT = "soratalk:open-first-run-guide";
+import { FIRST_RUN_GUIDE_OPEN_EVENT, reopenFirstRunGuide } from "@/lib/first-run-guide";
 
 function storageKey(userId: string) {
   return `soratalk:first-run-guide-seen:${encodeURIComponent(userId)}`;
-}
-
-export function reopenFirstRunGuide(): void {
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event(FIRST_RUN_GUIDE_OPEN_EVENT));
-  }
 }
 
 const steps = [

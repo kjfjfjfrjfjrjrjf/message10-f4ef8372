@@ -27,7 +27,7 @@ import { AppVersion } from "@/components/AppVersion";
 import { ChatDisplaySetting } from "@/components/ChatDisplaySetting";
 import { ExperienceSettings } from "@/components/ExperienceSettings";
 import { PhotoUploadSettings } from "@/components/PhotoUploadSettings";
-import { reopenFirstRunGuide } from "@/components/FirstRunGuide";
+import { reopenFirstRunGuide } from "@/lib/first-run-guide";
 import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";

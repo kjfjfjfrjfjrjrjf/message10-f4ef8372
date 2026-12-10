@@ -14,6 +14,7 @@ import {
   VideoOff,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { applySfuDeviceToggle } from "@/lib/call-toggle";
 import { getMe, getProfiles } from "@/lib/data";
 import {
   requestCallMedia,
@@ -52,26 +53,6 @@ type Peer = { id: string; userId?: string; name: string; stream: MediaStream | n
 type Face = { name: string; avatar: string | null };
 type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
 type CallPeer = Peer & { status: PeerConnectionStatus };
-
-export async function applySfuDeviceToggle(
-  type: "audio" | "video",
-  enabled: boolean,
-  participant: Pick<Room["localParticipant"], "setMicrophoneEnabled" | "setCameraEnabled">,
-  onSuccess: () => void,
-) {
-  try {
-    if (type === "audio") {
-      await participant.setMicrophoneEnabled(enabled);
-    } else {
-      await participant.setCameraEnabled(enabled, {
-        resolution: VideoPresets.h1080.resolution,
-      });
-    }
-    onSuccess();
-  } catch {
-    toast.error("通話デバイスを切り替えられませんでした");
-  }
-}
 
 function CallPage() {
   const { id } = Route.useParams();

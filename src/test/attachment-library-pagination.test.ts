@@ -4,7 +4,7 @@ import {
   filterAttachmentsByGroup,
   isAfterMessageCursor,
   mergeNewestFirstPage,
-} from "@/components/AttachmentLibrary";
+} from "@/lib/attachment-library";
 
 type Row = {
   id: string;

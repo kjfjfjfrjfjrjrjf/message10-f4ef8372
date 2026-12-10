@@ -36,6 +36,7 @@ import {
   getNotificationHistory,
 } from "@/lib/notification-history";
 import { getQuietHours, isQuietHoursNow } from "@/lib/quiet-hours";
+import { clearPendingFriendCodeAfterSuccess } from "@/lib/pending-friend-code";
 import {
   isGroupMessageUnread,
   newestCursor,
@@ -122,16 +123,6 @@ function isNotificationQuiet(userId: string, settings: NotifSettings) {
       settings.quiet_hours_timezone,
     )
   );
-}
-
-export function clearPendingFriendCodeAfterSuccess(
-  code: string,
-  failed: boolean,
-  pendingStorage: Pick<Storage, "getItem" | "removeItem"> = localStorage,
-) {
-  if (!failed && pendingStorage.getItem(PENDING_CODE_KEY) === code) {
-    pendingStorage.removeItem(PENDING_CODE_KEY);
-  }
 }
 
 export function AppShell({ children }: { children: ReactNode }) {

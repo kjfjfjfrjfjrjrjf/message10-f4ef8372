@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { FirstRunGuide, reopenFirstRunGuide } from "@/components/FirstRunGuide";
+import { FirstRunGuide } from "@/components/FirstRunGuide";
+import { reopenFirstRunGuide } from "@/lib/first-run-guide";
 
 beforeEach(() => localStorage.clear());
 

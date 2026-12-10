@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { clearPendingFriendCodeAfterSuccess } from "@/components/AppShell";
+import { clearPendingFriendCodeAfterSuccess } from "@/lib/pending-friend-code";
 import { PENDING_CODE_KEY } from "@/lib/data";
 
 describe("pending friend invitation code", () => {

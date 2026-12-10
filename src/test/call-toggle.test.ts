@@ -9,7 +9,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { VideoPresets } from "livekit-client";
-import { applySfuDeviceToggle } from "@/routes/_authenticated/call.$id";
+import { applySfuDeviceToggle } from "@/lib/call-toggle";
 
 beforeEach(() => {
   vi.clearAllMocks();
