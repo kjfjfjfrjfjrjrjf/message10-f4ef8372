@@ -80,6 +80,33 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.82",
+    date: "2026-12-11",
+    title: "グループ・通知・操作ヘルプの翻訳範囲を拡大",
+    items: [
+      "グループ参加・グループ作成ダイアログを言語設定に対応しました。",
+      "通知設定の主要ラベル、通知方式、通知音選択を英語フォールバック対応にしました。",
+      "チャット操作ヘルプを選択言語で表示し、未翻訳ロケールで日本語が残らないようにしました。",
+    ],
+    details: [
+      {
+        text: "グループ操作の主要ダイアログを共通言語切替へ接続しました。",
+        category: "改善",
+        new: true,
+      },
+      {
+        text: "通知設定の主要な利用者向け表示を英語へ安全にフォールバックします。",
+        category: "不具合修正",
+        new: true,
+      },
+      {
+        text: "チャット操作ヘルプの項目名と説明を選択言語へ切り替えます。",
+        category: "改善",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.81",
     date: "2026-12-11",
     title: "アプリ全体の言語切替を改善",

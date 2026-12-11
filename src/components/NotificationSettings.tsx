@@ -33,6 +33,8 @@ import {
   type QuietHours,
 } from "@/lib/quiet-hours";
 import { getChatSound, saveChatSound, type ChatSound } from "@/lib/sound";
+import { localizedUiText } from "@/lib/app-i18n";
+import { useUiPreferences } from "@/lib/ui-preferences";
 
 const ROWS: { key: keyof NotifSettings; label: string }[] = [
   { key: "messages", label: "新しいメッセージ" },
@@ -41,6 +43,13 @@ const ROWS: { key: keyof NotifSettings; label: string }[] = [
   { key: "friend_requests", label: "フレンド申請" },
   { key: "hide_content", label: "通知内容を隠す" },
 ];
+const rowEnglish: Record<string, string> = {
+  新しいメッセージ: "New messages",
+  "通話・会議の着信": "Incoming calls and meetings",
+  "着信音・通知音": "Ringtones and notification sounds",
+  フレンド申請: "Friend requests",
+  通知内容を隠す: "Hide notification content",
+};
 
 const PUSH_HELP: Record<PushState, string> = {
   on: "この端末では、サイトを閉じていても通知が届きます。",
@@ -58,19 +67,48 @@ const PUSH_HELP: Record<PushState, string> = {
   unsupported: "このブラウザはバックグラウンド通知に対応していません。",
 };
 
+const pushHelpEnglish: Record<PushState, string> = {
+  on: "Notifications arrive on this device even when the site is closed.",
+  off: "Turn this on to receive notifications when the site is closed.",
+  denied:
+    "Browser notifications are blocked. Allow notifications for this site in browser settings.",
+  "sync-error":
+    "This device's notification subscription could not be saved. Check the network and turn the switch on again.",
+  "server-unconfigured":
+    "The subscription is saved, but the server notification key is not configured yet.",
+  "ios-install":
+    "On iPhone, add this site to the Home Screen from the Share menu, then open it from the icon to enable notifications.",
+  "needs-resubscribe":
+    "Notifications on this device have failed repeatedly. Turn the switch off, then on again.",
+  unsupported: "This browser does not support background notifications.",
+};
+
 export function NotificationSettingsButton({ userId }: { userId: string }) {
+  const { language } = useUiPreferences();
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="通知設定">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={localizedUiText(language, "通知設定", "Notification settings")}
+        >
           <Bell className="h-4 w-4" />
         </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>通知設定</DialogTitle>
-          <DialogDescription>どの通知を受け取るか選べます。</DialogDescription>
+          <DialogTitle>
+            {localizedUiText(language, "通知設定", "Notification settings")}
+          </DialogTitle>
+          <DialogDescription>
+            {localizedUiText(
+              language,
+              "どの通知を受け取るか選べます。",
+              "Choose which notifications you receive.",
+            )}
+          </DialogDescription>
         </DialogHeader>
         {open && <NotificationSettingsPanel userId={userId} />}
       </DialogContent>
@@ -79,6 +117,7 @@ export function NotificationSettingsButton({ userId }: { userId: string }) {
 }
 
 export function NotificationSettingsPanel({ userId }: { userId: string }) {
+  const { language } = useUiPreferences();
   const qc = useQueryClient();
   const open = true;
   const [push, setPush] = useState<PushState | null>(null);
@@ -186,7 +225,13 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
     <div className="space-y-4">
       <section className="rounded-2xl bg-muted p-4">
         <label className="flex items-center justify-between gap-3">
-          <span className="font-bold">サイトを閉じていても通知する</span>
+          <span className="font-bold">
+            {localizedUiText(
+              language,
+              "サイトを閉じていても通知する",
+              "Notify when the site is closed",
+            )}
+          </span>
           <Switch
             checked={
               push === "on" || push === "server-unconfigured" || push === "needs-resubscribe"
@@ -199,10 +244,18 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
               push === "denied"
             }
             onCheckedChange={togglePush}
-            aria-label="サイトを閉じていても通知する"
+            aria-label={localizedUiText(
+              language,
+              "サイトを閉じていても通知する",
+              "Notify when the site is closed",
+            )}
           />
         </label>
-        {push && <p className="mt-2 text-xs text-muted-foreground">{PUSH_HELP[push]}</p>}
+        {push && (
+          <p className="mt-2 text-xs text-muted-foreground">
+            {localizedUiText(language, PUSH_HELP[push], pushHelpEnglish[push])}
+          </p>
+        )}
         <Button
           type="button"
           size="sm"
@@ -211,7 +264,9 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
           disabled={testing || busy || push === null}
           onClick={() => void testNotification()}
         >
-          {testing ? "送信中…" : "テスト通知を送る"}
+          {testing
+            ? "Sending…"
+            : localizedUiText(language, "テスト通知を送る", "Send test notification")}
         </Button>
         <p className="mt-1 text-xs text-muted-foreground">
           押すと、このアカウントの端末に通知を 1
@@ -219,11 +274,13 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         </p>
       </section>
       <section className="space-y-3">
-        <h3 className="text-sm font-bold">通知の種類</h3>
+        <h3 className="text-sm font-bold">
+          {localizedUiText(language, "通知の種類", "Notification types")}
+        </h3>
         {ROWS.map((r) => (
           <label key={r.key} className="flex items-center justify-between gap-3">
             <span>
-              {r.label}
+              {localizedUiText(language, r.label, rowEnglish[r.label] ?? r.label)}
               {r.key === "hide_content" && (
                 <span className="block text-xs text-muted-foreground">
                   個人・グループの通知本文と相手名を一般的な文言にします。
@@ -405,7 +462,9 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         </Button>
       </section>
       <section className="space-y-2">
-        <h3 className="text-sm font-bold">フレンドごとの通知</h3>
+        <h3 className="text-sm font-bold">
+          {localizedUiText(language, "フレンドごとの通知", "Notifications by friend")}
+        </h3>
         {friends.data?.length === 0 && (
           <p className="text-sm text-muted-foreground">フレンドがいません</p>
         )}
@@ -440,7 +499,9 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
         ))}
       </section>
       <section className="space-y-2">
-        <h3 className="text-sm font-bold">グループごとの通知音</h3>
+        <h3 className="text-sm font-bold">
+          {localizedUiText(language, "グループごとの通知音", "Notification sounds by group")}
+        </h3>
         {groups.data?.length === 0 && (
           <p className="text-sm text-muted-foreground">参加中のグループがありません</p>
         )}
@@ -455,10 +516,10 @@ export function NotificationSettingsPanel({ userId }: { userId: string }) {
               aria-label={`${group.name}の通知音`}
               className="rounded-md border bg-background px-2 py-1 text-xs text-foreground"
             >
-              <option value="default">標準音</option>
-              <option value="bright">明るい音</option>
-              <option value="soft">控えめな音</option>
-              <option value="off">鳴らさない</option>
+              <option value="default">{localizedUiText(language, "標準音", "Default")}</option>
+              <option value="bright">{localizedUiText(language, "明るい音", "Bright")}</option>
+              <option value="soft">{localizedUiText(language, "控えめな音", "Soft")}</option>
+              <option value="off">{localizedUiText(language, "鳴らさない", "Off")}</option>
             </select>
           </label>
         ))}

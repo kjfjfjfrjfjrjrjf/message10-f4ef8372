@@ -176,6 +176,11 @@ export function intlLocaleForUiLanguage(language: UiLanguage): string {
   return language === "zh-CN" ? "zh-CN" : language === "zh-TW" ? "zh-TW" : language;
 }
 
+/** Returns Japanese only for the Japanese UI; all other locales use English. */
+export function localizedUiText(language: UiLanguage, japaneseText: string, englishText: string) {
+  return language === "ja" ? japaneseText : englishText;
+}
+
 export function appText(
   language: UiLanguage,
   key: AppTranslationKey,

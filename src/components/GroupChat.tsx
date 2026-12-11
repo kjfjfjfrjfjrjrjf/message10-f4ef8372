@@ -122,6 +122,8 @@ import { ChatBackgroundSetting } from "@/components/ChatBackgroundSetting";
 import { getChatBackgroundStyle } from "@/lib/chat-backgrounds";
 import { useChatBackground } from "@/hooks/use-chat-background";
 import { loadChatReadPosition, saveChatReadPosition } from "@/lib/chat-read-positions";
+import { localizedUiText } from "@/lib/app-i18n";
+import { useUiPreferences } from "@/lib/ui-preferences";
 
 type GMsg = {
   edited_at?: string | null;
@@ -143,6 +145,7 @@ const time = (d: string) =>
   new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
 
 export function JoinGroupDialog() {
+  const { language } = useUiPreferences();
   const [open, setOpen] = useState(false);
   const [scanOpen, setScanOpen] = useState(false);
   const [code, setCode] = useState("");
@@ -174,14 +177,20 @@ export function JoinGroupDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline">
-          コードで参加
+          {localizedUiText(language, "コードで参加", "Join with code")}
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>グループコードで参加</DialogTitle>
+          <DialogTitle>
+            {localizedUiText(language, "グループコードで参加", "Join a group with a code")}
+          </DialogTitle>
           <DialogDescription>
-            15桁の英数字を入力すると管理者へ参加申請が届きます。
+            {localizedUiText(
+              language,
+              "15桁の英数字を入力すると管理者へ参加申請が届きます。",
+              "Enter the 15-character code to send a join request to the group admin.",
+            )}
           </DialogDescription>
         </DialogHeader>
         <div className="flex gap-2">
@@ -201,11 +210,11 @@ export function JoinGroupDialog() {
             aria-label="15桁のグループコード"
           />
           <Button type="button" variant="outline" onClick={() => setScanOpen(true)}>
-            QR読取
+            {localizedUiText(language, "QR読取", "Scan QR")}
           </Button>
         </div>
         <Button disabled={busy || code.length !== 15} onClick={submit}>
-          {busy ? "申請中…" : "参加申請を送る"}
+          {busy ? "Sending…" : localizedUiText(language, "参加申請を送る", "Send join request")}
         </Button>
       </DialogContent>
       <FriendQrScanner
@@ -236,6 +245,7 @@ export function CreateGroupDialog({
   friends: Profile[];
   onCreated: (id: string) => void;
 }) {
+  const { language } = useUiPreferences();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -264,7 +274,7 @@ export function CreateGroupDialog({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>グループを作る</DialogTitle>
+          <DialogTitle>{localizedUiText(language, "グループを作る", "Create a group")}</DialogTitle>
           <DialogDescription>
             名前を決めて、招待するフレンドを選んでください。招待された人が「参加する」を押すとグループに入ります。
           </DialogDescription>
@@ -278,7 +288,11 @@ export function CreateGroupDialog({
         />
         <FriendPicker friends={friends} picked={picked} setPicked={setPicked} />
         <Button disabled={busy || !name.trim() || !picked.length} onClick={create}>
-          {picked.length}人を招待してグループを作る
+          {localizedUiText(
+            language,
+            `${picked.length}人を招待してグループを作る`,
+            `Invite ${picked.length} people and create group`,
+          )}
         </Button>
       </DialogContent>
     </Dialog>

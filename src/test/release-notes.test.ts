@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.82",
       "3.4.81",
       "3.4.80",
       "3.4.79",
@@ -141,7 +142,7 @@ describe("Release notes and device targeting", () => {
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
       new Set(["改善", "不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("共通翻訳リソース");
+    expect(latest?.items[0]).toContain("グループ参加");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(3);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
 
