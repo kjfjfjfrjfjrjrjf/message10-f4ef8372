@@ -1556,7 +1556,7 @@ function CallPage() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">カメラ</label>
                 <Select
-                  value={activeCameraId || undefined}
+                  {...(activeCameraId ? { value: activeCameraId } : {})}
                   onValueChange={(deviceId) => void switchCallDevice("videoinput", deviceId)}
                   disabled={!localMediaReady || cameraDevices.length === 0}
                 >
@@ -1576,7 +1576,7 @@ function CallPage() {
             <div className="space-y-2">
               <label className="text-sm font-medium">マイク</label>
               <Select
-                value={activeMicrophoneId || undefined}
+                {...(activeMicrophoneId ? { value: activeMicrophoneId } : {})}
                 onValueChange={(deviceId) => void switchCallDevice("audioinput", deviceId)}
                 disabled={!localMediaReady || microphoneDevices.length === 0}
               >
@@ -1596,7 +1596,7 @@ function CallPage() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">スピーカー</label>
                 <Select
-                  value={activeSpeakerId || undefined}
+                  {...(activeSpeakerId ? { value: activeSpeakerId } : {})}
                   onValueChange={(deviceId) => void switchCallSpeaker(deviceId)}
                   disabled={!localMediaReady || speakerDevices.length === 0}
                 >

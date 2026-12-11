@@ -2,6 +2,9 @@ import { buildPushHTTPRequest } from "@pushforge/builder";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { displayMentionText, mentionedUserIds } from "@/lib/group-mentions";
 import { isQuietHoursNow, type QuietHours } from "@/lib/quiet-hours";
+import type { SupabaseClient } from "@supabase/supabase-js";
+// Untyped: optional push tables/columns may be missing; code falls back at runtime.
+const db = supabaseAdmin as unknown as SupabaseClient;
 
 export type PushCategory = "messages" | "calls" | "friend_requests";
 export type PushPayload = {
@@ -66,14 +69,14 @@ async function pruneOldClaims() {
   if (sendsSincePrune < PRUNE_EVERY) return;
   sendsSincePrune = 0;
   const cutoff = new Date(Date.now() - CLAIM_RETENTION_DAYS * 86400_000).toISOString();
-  const { error } = await supabaseAdmin.from("push_sent").delete().lt("created_at", cutoff);
+  const { error } = await db.from("push_sent").delete().lt("created_at", cutoff);
   if (error) console.error("push claim cleanup failed", error.message);
 }
 
 /** Consecutive failures of one saved subscription. Zero when unknown. */
 async function deviceFailureCount(subId: string): Promise<number> {
   if (deviceStatusUnavailable) return 0;
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await db
     .from(DEVICE_STATUS_TABLE)
     .select("consecutive_failures")
     .eq("subscription_id", subId)
@@ -88,7 +91,7 @@ async function deviceFailureCount(subId: string): Promise<number> {
 /** Remembers the last successful delivery of a device and clears its failure count. */
 async function recordSuccess(subId: string, userId: string) {
   if (deviceStatusUnavailable) return;
-  const { error } = await supabaseAdmin.from(DEVICE_STATUS_TABLE).upsert(
+  const { error } = await db.from(DEVICE_STATUS_TABLE).upsert(
     {
       subscription_id: subId,
       user_id: userId,
@@ -106,7 +109,7 @@ async function recordSuccess(subId: string, userId: string) {
 /** Counts one more failure for a device and warns once it is paused. */
 async function recordFailure(subId: string, userId: string, status: number | null) {
   if (deviceStatusUnavailable) return;
-  const { data, error } = await supabaseAdmin.rpc("record_push_failure", {
+  const { data, error } = await db.rpc("record_push_failure", {
     _subscription_id: subId,
     _user_id: userId,
     _error_status: status,
@@ -151,7 +154,7 @@ async function deliverToDevice(opts: {
       if (res.status === 404 || res.status === 410) {
         // The push service says this device is gone. Drop the row so the next send
         // does not repeat the same failure; the app makes a new subscription.
-        const { error } = await supabaseAdmin
+        const { error } = await db
           .from("push_subscriptions")
           .delete()
           .eq("id", opts.sub.id);
@@ -178,7 +181,7 @@ async function deliverToDevice(opts: {
 
 /** Consecutive failures of one saved subscription, and whether it is paused. */
 export async function deviceDeliveryHealth(userId: string, endpoint: string) {
-  const { data: sub } = await supabaseAdmin
+  const { data: sub } = await db
     .from("push_subscriptions")
     .select("id")
     .eq("user_id", userId)
@@ -195,7 +198,7 @@ export async function sendTestPushToUser(
 ): Promise<{ sent: number; failed: number; removed: number }> {
   const jwk = process.env["VAPID_PRIVATE_JWK"];
   if (!jwk) return { sent: 0, failed: 0, removed: 0 };
-  const { data: subs, error } = await supabaseAdmin
+  const { data: subs, error } = await db
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
     .eq("user_id", userId);
@@ -246,7 +249,7 @@ export async function sendPushToUser(opts: {
     return 0;
   }
 
-  const { data: settings, error: settingsError } = await supabaseAdmin
+  const { data: settings, error: settingsError } = await db
     .from("notification_settings")
     .select("*")
     .eq("user_id", opts.userId)
@@ -268,7 +271,7 @@ export async function sendPushToUser(opts: {
   )
     return 0;
   if (opts.fromUserId) {
-    const { data: mute, error: muteError } = await supabaseAdmin
+    const { data: mute, error: muteError } = await db
       .from("friend_mutes")
       .select("user_id")
       .eq("user_id", opts.userId)
@@ -278,7 +281,7 @@ export async function sendPushToUser(opts: {
     if (mute) return 0;
   }
 
-  const { data: subs, error: subsError } = await supabaseAdmin
+  const { data: subs, error: subsError } = await db
     .from("push_subscriptions")
     .select("id, endpoint, p256dh, auth")
     .eq("user_id", opts.userId);
@@ -290,7 +293,7 @@ export async function sendPushToUser(opts: {
   void pruneOldClaims();
 
   // Preserve dedupe rows written by older versions before using per-device keys.
-  const { data: legacyClaim, error: legacyClaimError } = await supabaseAdmin
+  const { data: legacyClaim, error: legacyClaimError } = await db
     .from("push_sent")
     .select("key")
     .eq("key", opts.dedupeKey)
@@ -311,7 +314,7 @@ export async function sendPushToUser(opts: {
       }
 
       const deliveryKey = `${opts.dedupeKey}:device:${s.id}`;
-      const { error: claimError } = await supabaseAdmin
+      const { error: claimError } = await db
         .from("push_sent")
         .insert({ key: deliveryKey });
       if (claimError) {
@@ -348,7 +351,7 @@ export async function sendPushToUser(opts: {
         console.error("push error", e);
       } finally {
         if (!delivered) {
-          const { error } = await supabaseAdmin.from("push_sent").delete().eq("key", deliveryKey);
+          const { error } = await db.from("push_sent").delete().eq("key", deliveryKey);
           if (error) console.error("push retry claim cleanup failed", error.message);
         }
       }
@@ -360,16 +363,16 @@ export async function sendPushToUser(opts: {
 /** Unread direct + group messages for a user: the number shown on the home-screen app icon. */
 export async function unreadCount(userId: string): Promise<number> {
   const [{ count: direct }, { data: memberships }] = await Promise.all([
-    supabaseAdmin
+    db
       .from("messages")
       .select("id", { count: "exact", head: true })
       .eq("receiver_id", userId)
       .is("read_at", null),
-    supabaseAdmin.from("group_members").select("group_id, last_read_at").eq("user_id", userId),
+    db.from("group_members").select("group_id, last_read_at").eq("user_id", userId),
   ]);
   const groupCounts = await Promise.all(
     (memberships ?? []).map(async (g) => {
-      let query = supabaseAdmin
+      let query = db
         .from("group_messages")
         .select("id", { count: "exact", head: true })
         .eq("group_id", g.group_id)
@@ -384,7 +387,7 @@ export async function unreadCount(userId: string): Promise<number> {
 }
 
 export async function displayName(userId: string): Promise<string> {
-  const { data } = await supabaseAdmin
+  const { data } = await db
     .from("profiles")
     .select("display_name")
     .eq("id", userId)
@@ -407,7 +410,7 @@ export function previewOf(m: {
 }
 
 export async function pushForMessage(messageId: string) {
-  const { data: m } = await supabaseAdmin
+  const { data: m } = await db
     .from("messages")
     .select("id, sender_id, receiver_id, body, file_type, image_path")
     .eq("id", messageId)
@@ -431,15 +434,15 @@ export async function pushForMessage(messageId: string) {
 }
 
 export async function pushForGroupMessage(messageId: string) {
-  const { data: m } = await supabaseAdmin
+  const { data: m } = await db
     .from("group_messages")
     .select("id, group_id, sender_id, body, file_type, image_path")
     .eq("id", messageId)
     .maybeSingle();
   if (!m) return 0;
   const [{ data: group }, { data: members }, sender] = await Promise.all([
-    supabaseAdmin.from("chat_groups").select("name").eq("id", m.group_id).maybeSingle(),
-    supabaseAdmin.from("group_members").select("user_id, muted").eq("group_id", m.group_id),
+    db.from("chat_groups").select("name").eq("id", m.group_id).maybeSingle(),
+    db.from("group_members").select("user_id, muted").eq("group_id", m.group_id),
     displayName(m.sender_id),
   ]);
   const mentioned = new Set(mentionedUserIds(m.body));

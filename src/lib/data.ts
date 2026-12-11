@@ -1,4 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
+// Untyped access for optional notification columns that may not exist yet.
+const looseDb = supabase as unknown as SupabaseClient;
 import { notifyEvent } from "@/lib/notify.functions";
 
 export type Profile = {
@@ -271,7 +274,7 @@ function legacyNotificationSettings(row: Partial<NotifSettings> | null): NotifSe
 }
 
 export async function getNotifSettings(userId: string): Promise<NotifSettings> {
-  const advanced = await supabase
+  const advanced = await looseDb
     .from("notification_settings")
     .select(
       "messages, calls, ringtone, friend_requests, hide_content, quiet_hours_enabled, quiet_hours_start, quiet_hours_end, quiet_hours_days, quiet_hours_timezone",
@@ -292,7 +295,7 @@ export async function getNotifSettings(userId: string): Promise<NotifSettings> {
 
 export async function saveNotifSettings(userId: string, s: NotifSettings) {
   const { advanced_settings_available: _available, ...values } = s;
-  const advanced = await supabase
+  const advanced = await looseDb
     .from("notification_settings")
     .upsert({ user_id: userId, ...values, updated_at: new Date().toISOString() });
   if (!advanced.error) return;
