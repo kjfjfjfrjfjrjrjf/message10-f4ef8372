@@ -80,6 +80,20 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.75",
+    date: "2026-12-11",
+    title: "背景ぼかしのプレビュー反映を修正",
+    items: ["背景ぼかしをオン・オフした直後に、自分のプレビューにも処理済み映像を反映します。"],
+    details: [
+      {
+        text: "LiveKitの背景ぼかしプロセッサーを切り替えた後、ローカルプレビューが元のカメラトラックを表示し続ける問題を修正しました。送信映像と自分のプレビューが同じ処理済みトラックになります。",
+        category: "不具合修正",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.74",
     date: "2026-12-11",
     title: "通話カメラの逆光補正と背景ぼかしに対応",

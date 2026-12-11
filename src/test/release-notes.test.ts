@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.75",
       "3.4.74",
       "3.4.72",
       "3.4.71",
@@ -132,11 +133,15 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["不具合修正", "新機能"]),
+      new Set(["不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("逆光");
-    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(2);
+    expect(latest?.items[0]).toContain("プレビュー");
+    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
+
+    const cameraEffectsUpdate = RELEASE_NOTES.find((release) => release.version === "3.4.74");
+    expect(cameraEffectsUpdate?.items[0]).toContain("逆光");
+    expect(cameraEffectsUpdate?.details?.filter((detail) => detail.new)).toHaveLength(2);
 
     const stabilityUpdate = RELEASE_NOTES.find((release) => release.version === "3.4.70");
     expect(stabilityUpdate?.items[0]).toContain("通知とログイン状態");

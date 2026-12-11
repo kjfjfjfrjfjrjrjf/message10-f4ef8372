@@ -208,6 +208,9 @@ function CallPage() {
       await applyBackgroundBlur(room, next);
       backgroundBlurRef.current = next;
       setBackgroundBlur(next);
+      // The local preview is managed through our own MediaStream rather than
+      // LiveKit's attach helper, so refresh it after the processed track swaps in.
+      localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not toggle call background blur", error);
       toast.error(
