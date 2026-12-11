@@ -24,7 +24,7 @@ import {
   VideoOff,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { applySfuDeviceToggle } from "@/lib/call-toggle";
+import { applySfuDeviceToggle, setSfuCameraEnabled } from "@/lib/call-toggle";
 import { getMe, getProfiles } from "@/lib/data";
 import {
   getCallParticipantPage,
@@ -636,22 +636,13 @@ function CallPage() {
         const cameraSetup =
           call.kind === "audio"
             ? Promise.resolve()
-            : room.localParticipant
-                .setCameraEnabled(
-                  true,
-                  {
-                    resolution: CALL_VIDEO_RESOLUTION,
-                    frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
-                  },
-                  {
-                    degradationPreference: CALL_CAMERA_DEGRADATION_PREFERENCE,
-                  },
-                )
-                .catch((error) => {
-                  console.error("Could not start call camera", error);
-                  setCam(false);
-                  toast.error(getCallMediaErrorMessage(error, "video"));
-                });
+            : setSfuCameraEnabled(room.localParticipant, true, {
+                degradationPreference: CALL_CAMERA_DEGRADATION_PREFERENCE,
+              }).catch((error) => {
+                console.error("Could not start call camera", error);
+                setCam(false);
+                toast.error(getCallMediaErrorMessage(error, "video"));
+              });
         await Promise.all([microphoneSetup, cameraSetup]);
         updateLocal();
         setLocalMediaReady(true);

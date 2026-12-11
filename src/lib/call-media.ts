@@ -10,6 +10,11 @@ export const CALL_VIDEO_RESOLUTION = {
   height: 2160,
   frameRate: 30,
 } as const;
+export const CALL_VIDEO_FALLBACK_RESOLUTIONS = [
+  CALL_VIDEO_RESOLUTION,
+  { width: 2560, height: 1440, frameRate: 30 },
+  { width: 1920, height: 1080, frameRate: 30 },
+] as const;
 
 export const CALL_VIDEO_MAX_BITRATE = 8_000_000;
 export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;

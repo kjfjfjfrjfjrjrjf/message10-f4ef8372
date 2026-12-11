@@ -54,7 +54,7 @@ describe("applySfuDeviceToggle", () => {
     expect(toastError).toHaveBeenCalledWith(getCallMediaErrorMessage(error, "audio"));
   });
 
-  it("updates UI state after an 8K camera toggle resolves", async () => {
+  it("updates UI state after a camera disable resolves", async () => {
     const setCameraEnabled = vi.fn().mockResolvedValue(undefined);
     const onSuccess = vi.fn();
 
@@ -65,10 +65,7 @@ describe("applySfuDeviceToggle", () => {
       onSuccess,
     );
 
-    expect(setCameraEnabled).toHaveBeenCalledWith(false, {
-      resolution: CALL_VIDEO_RESOLUTION,
-      frameRate: { ideal: 30 },
-    });
+    expect(setCameraEnabled).toHaveBeenCalledWith(false);
     expect(onSuccess).toHaveBeenCalledOnce();
     expect(toastError).not.toHaveBeenCalled();
   });
@@ -86,11 +83,33 @@ describe("applySfuDeviceToggle", () => {
       onSuccess,
     );
 
-    expect(setCameraEnabled).toHaveBeenCalledWith(false, {
-      resolution: CALL_VIDEO_RESOLUTION,
-      frameRate: { ideal: 30 },
-    });
+    expect(setCameraEnabled).toHaveBeenCalledWith(false);
     expect(onSuccess).not.toHaveBeenCalled();
     expect(toastError).toHaveBeenCalledWith(getCallMediaErrorMessage(error, "video"));
+  });
+
+  it("falls back from 4K when the camera does not support it", async () => {
+    const setCameraEnabled = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("4K unsupported"))
+      .mockResolvedValueOnce(undefined);
+    const onSuccess = vi.fn();
+
+    await applySfuDeviceToggle(
+      "video",
+      true,
+      { setMicrophoneEnabled: vi.fn(), setCameraEnabled },
+      onSuccess,
+    );
+
+    expect(setCameraEnabled).toHaveBeenCalledTimes(2);
+    expect(setCameraEnabled.mock.calls[0]?.[1]).toMatchObject({
+      resolution: CALL_VIDEO_RESOLUTION,
+    });
+    expect(setCameraEnabled.mock.calls[1]?.[1]).toMatchObject({
+      resolution: { width: 2560, height: 1440, frameRate: 30 },
+    });
+    expect(onSuccess).toHaveBeenCalledOnce();
+    expect(toastError).not.toHaveBeenCalled();
   });
 });
