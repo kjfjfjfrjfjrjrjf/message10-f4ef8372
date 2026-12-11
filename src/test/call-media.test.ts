@@ -92,7 +92,31 @@ describe("applyCallCameraExposureCorrection", () => {
 
     await expect(applyCallCameraExposureCorrection(track)).resolves.toBe(true);
     expect(applyConstraints).toHaveBeenCalledWith({
-      advanced: [{ exposureMode: "continuous", exposureCompensation: -1, torch: false }],
+      advanced: [
+        {
+          exposureMode: "continuous",
+          exposureCompensation: -1,
+          whiteBalanceMode: "continuous",
+          torch: false,
+        },
+      ],
+    });
+  });
+
+  it("adds a stronger highlight reduction when HDR-style correction is enabled", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = { applyConstraints } as unknown as MediaStreamTrack;
+
+    await expect(applyCallCameraExposureCorrection(track, -1, true)).resolves.toBe(true);
+    expect(applyConstraints).toHaveBeenCalledWith({
+      advanced: [
+        {
+          exposureMode: "continuous",
+          exposureCompensation: -1.5,
+          whiteBalanceMode: "continuous",
+          torch: false,
+        },
+      ],
     });
   });
 

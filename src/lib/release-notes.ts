@@ -80,6 +80,42 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.76",
+    date: "2026-12-11",
+    title: "通話映像のぼかし強度と露出を調整可能に改善",
+    items: [
+      "通話設定から背景ぼかしの強度をスライダーで変更できるようにしました。",
+      "露出補正とHDR風補正を追加し、強い光の反射や白飛びを抑えやすくしました。",
+    ],
+    details: [
+      {
+        text: "背景ぼかしを0〜24の範囲で動的に調整し、設定変更を送信映像と自分のプレビューへ反映します。",
+        category: "新機能",
+        usage:
+          "通話設定の「背景ぼかしの強度」スライダーから調整します。背景ぼかしがオンのときに変更できます。",
+        platforms: {
+          ipad: "対応ブラウザーのみ",
+          iphone: "対応ブラウザーのみ",
+          android: "対応ブラウザーのみ",
+          desktop: "対応ブラウザーのみ",
+        },
+        new: true,
+      },
+      {
+        text: "露出補正を-2〜0で調整し、HDR風補正ではハイライトを抑える露出・連続ホワイトバランス・プレビューコントラストを適用します。実際のHDR撮影ではなく、カメラが対応する制約だけを安全に利用します。",
+        category: "改善",
+        usage: "通話設定の「露出補正（白飛び抑制）」と「HDR風補正」から調整します。",
+        platforms: {
+          ipad: "対応カメラのみ",
+          iphone: "対応カメラのみ",
+          android: "対応カメラのみ",
+          desktop: "対応カメラのみ",
+        },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.75",
     date: "2026-12-11",
     title: "背景ぼかしのプレビュー反映を修正",

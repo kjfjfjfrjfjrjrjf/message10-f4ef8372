@@ -34,14 +34,20 @@ export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as
  */
 export async function applyCallCameraExposureCorrection(
   track: MediaStreamTrack | null | undefined,
+  exposureCompensation = -1,
+  hdrStyle = false,
 ): Promise<boolean> {
   if (!track?.applyConstraints) return false;
   try {
+    const compensation = hdrStyle
+      ? Math.max(-2, Math.min(0, exposureCompensation - 0.5))
+      : Math.max(-2, Math.min(0, exposureCompensation));
     await track.applyConstraints({
       advanced: [
         {
           exposureMode: "continuous",
-          exposureCompensation: -1,
+          exposureCompensation: compensation,
+          whiteBalanceMode: "continuous",
           torch: false,
         },
       ],

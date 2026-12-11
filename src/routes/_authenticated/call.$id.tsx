@@ -121,6 +121,7 @@ async function applyBackgroundBlurForRoom(
   room: Room,
   enabled: boolean,
   processorRef: { current: BackgroundProcessorWrapper | null },
+  blurRadius: number,
 ) {
   const track = getLocalCameraTrack(room);
   if (!enabled) {
@@ -131,9 +132,25 @@ async function applyBackgroundBlurForRoom(
   if (!supportsBackgroundProcessors()) {
     throw new Error("このブラウザーでは背景ぼかしを利用できません");
   }
-  const processor = BackgroundProcessor({ mode: "background-blur", blurRadius: 10 });
+  if (processorRef.current) {
+    await processorRef.current.updateTransformerOptions({ blurRadius });
+    return;
+  }
+  const processor = BackgroundProcessor({ mode: "background-blur", blurRadius });
   await track.setProcessor(processor);
   processorRef.current = processor;
+}
+
+async function applyCameraImageSettings(
+  room: Room,
+  exposureCompensation: number,
+  hdrStyle: boolean,
+) {
+  await applyCallCameraExposureCorrection(
+    getLocalCameraTrack(room).mediaStreamTrack,
+    exposureCompensation,
+    hdrStyle,
+  );
 }
 
 type Peer = { id: string; userId?: string; name: string; stream: MediaStream | null };
@@ -158,6 +175,9 @@ function CallPage() {
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
   const [backgroundBlur, setBackgroundBlur] = useState(false);
+  const [blurRadius, setBlurRadius] = useState(10);
+  const [exposureCompensation, setExposureCompensation] = useState(-1);
+  const [hdrStyle, setHdrStyle] = useState(false);
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
   const [microphoneDevices, setMicrophoneDevices] = useState<MediaDeviceInfo[]>([]);
   const [speakerDevices, setSpeakerDevices] = useState<MediaDeviceInfo[]>([]);
@@ -167,6 +187,9 @@ function CallPage() {
   const previousCameraIdRef = useRef("");
   const cameraRecoveryInFlightRef = useRef(false);
   const backgroundBlurRef = useRef(false);
+  const blurRadiusRef = useRef(10);
+  const exposureCompensationRef = useRef(-1);
+  const hdrStyleRef = useRef(false);
   const backgroundProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
   const [activeMicrophoneId, setActiveMicrophoneId] = useState("");
   const [activeSpeakerId, setActiveSpeakerId] = useState("");
@@ -197,7 +220,7 @@ function CallPage() {
   const retryConnections = useRef<(() => void) | null>(null);
 
   async function applyBackgroundBlur(room: Room, enabled: boolean) {
-    await applyBackgroundBlurForRoom(room, enabled, backgroundProcessorRef);
+    await applyBackgroundBlurForRoom(room, enabled, backgroundProcessorRef, blurRadiusRef.current);
   }
 
   async function toggleBackgroundBlur() {
@@ -218,6 +241,37 @@ function CallPage() {
           ? "背景ぼかしを開始できません。このブラウザーまたは端末では利用できません"
           : "背景ぼかしを解除できませんでした",
       );
+    }
+  }
+
+  async function changeBlurRadius(value: number) {
+    const next = Math.max(0, Math.min(24, value));
+    blurRadiusRef.current = next;
+    setBlurRadius(next);
+    if (!backgroundBlurRef.current || !sfuRoom.current) return;
+    try {
+      await applyBackgroundBlur(sfuRoom.current, true);
+      localPreviewUpdate.current?.();
+    } catch (error) {
+      console.error("Could not update call background blur strength", error);
+      toast.error("背景ぼかしの強度を変更できませんでした");
+    }
+  }
+
+  async function changeCameraImageSettings(nextExposure: number, nextHdr: boolean) {
+    const exposure = Math.max(-2, Math.min(0, nextExposure));
+    exposureCompensationRef.current = exposure;
+    hdrStyleRef.current = nextHdr;
+    setExposureCompensation(exposure);
+    setHdrStyle(nextHdr);
+    const room = sfuRoom.current;
+    if (!room || !cam || !localMediaReady) return;
+    try {
+      await applyCameraImageSettings(room, exposure, nextHdr);
+      localPreviewUpdate.current?.();
+    } catch (error) {
+      console.error("Could not update call camera image settings", error);
+      toast.error("露出補正を変更できませんでした");
     }
   }
 
@@ -377,9 +431,14 @@ function CallPage() {
     try {
       if (kind === "videoinput") {
         await replaceSfuCameraTrack(room, deviceId);
-        await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+        await applyCameraImageSettings(room, exposureCompensationRef.current, hdrStyleRef.current);
         if (backgroundBlurRef.current)
-          await applyBackgroundBlurForRoom(room, true, backgroundProcessorRef);
+          await applyBackgroundBlurForRoom(
+            room,
+            true,
+            backgroundProcessorRef,
+            blurRadiusRef.current,
+          );
       } else {
         const switched = await room.switchActiveDevice(kind, deviceId, true);
         if (!switched) throw new Error(`Could not activate ${kind} device`);
@@ -709,9 +768,18 @@ function CallPage() {
               });
         await Promise.all([microphoneSetup, cameraSetup]);
         if (call.kind !== "audio") {
-          await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+          await applyCameraImageSettings(
+            room,
+            exposureCompensationRef.current,
+            hdrStyleRef.current,
+          );
           if (backgroundBlurRef.current)
-            await applyBackgroundBlurForRoom(room, true, backgroundProcessorRef);
+            await applyBackgroundBlurForRoom(
+              room,
+              true,
+              backgroundProcessorRef,
+              blurRadiusRef.current,
+            );
         }
         updateLocal();
         setLocalMediaReady(true);
@@ -831,7 +899,11 @@ function CallPage() {
         else {
           setCam(enabled);
           if (enabled) {
-            await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+            await applyCameraImageSettings(
+              room,
+              exposureCompensationRef.current,
+              hdrStyleRef.current,
+            );
             if (backgroundBlurRef.current) await applyBackgroundBlur(room, true);
           }
         }
@@ -911,6 +983,11 @@ function CallPage() {
           playsInline
           muted
           className={`h-full w-full bg-black ${screenSharing ? "object-contain" : "object-cover -scale-x-100"}`}
+          style={
+            !screenSharing && hdrStyle
+              ? { filter: "brightness(0.92) contrast(1.14) saturate(1.08)" }
+              : undefined
+          }
         />
       )}
     </Tile>
@@ -1195,6 +1272,75 @@ function CallPage() {
                     ))}
                   </SelectContent>
                 </Select>
+              </div>
+            )}
+            {kind === "video" && (
+              <div className="space-y-4 rounded-xl border border-border/60 p-3">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="call-blur-radius" className="text-sm font-medium">
+                      背景ぼかしの強度
+                    </label>
+                    <span className="text-xs text-muted-foreground">{blurRadius}</span>
+                  </div>
+                  <input
+                    id="call-blur-radius"
+                    type="range"
+                    min="0"
+                    max="24"
+                    step="1"
+                    value={blurRadius}
+                    onChange={(event) => void changeBlurRadius(Number(event.target.value))}
+                    disabled={!localMediaReady || !cam || !backgroundBlur}
+                    className="w-full accent-primary"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    先に通話画面の「背景ぼかし」をオンにしてください。
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="call-exposure" className="text-sm font-medium">
+                      露出補正（白飛び抑制）
+                    </label>
+                    <span className="text-xs text-muted-foreground">
+                      {exposureCompensation.toFixed(2)}
+                    </span>
+                  </div>
+                  <input
+                    id="call-exposure"
+                    type="range"
+                    min="-2"
+                    max="0"
+                    step="0.25"
+                    value={exposureCompensation}
+                    onChange={(event) =>
+                      void changeCameraImageSettings(Number(event.target.value), hdrStyle)
+                    }
+                    disabled={!localMediaReady || !cam}
+                    className="w-full accent-primary"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    左へ動かすほど明るい照明や窓の白飛びを抑えます。対応カメラのみ有効です。
+                  </p>
+                </div>
+                <label className="flex items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={hdrStyle}
+                    onChange={(event) =>
+                      void changeCameraImageSettings(exposureCompensation, event.target.checked)
+                    }
+                    disabled={!localMediaReady || !cam}
+                    className="mt-0.5 h-4 w-4 accent-primary"
+                  />
+                  <span>
+                    <span className="font-medium">HDR風補正</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      ハイライトを抑え、暗部を見やすくする露出・コントラスト補正です。実際のHDR撮影ではありません。
+                    </span>
+                  </span>
+                </label>
               </div>
             )}
             <div className="space-y-2">
