@@ -99,8 +99,14 @@ async function replaceSfuCameraTrack(room: Room, deviceId: string) {
 
   // setDeviceId stops the current camera before opening the next one, which is
   // much faster on phones and tablets than opening two cameras at once.
-  const switched = await cameraTrack.setDeviceId({ exact: deviceId });
-  if (switched) return;
+  try {
+    const switched = await cameraTrack.setDeviceId({ exact: deviceId });
+    if (switched) return;
+  } catch (error) {
+    // Some browsers (notably mobile Safari) reject setDeviceId even though
+    // getUserMedia can open the selected device. Use the replacement path below.
+    console.warn("LiveKit setDeviceId failed; falling back to track replacement", error);
+  }
   await replaceCallCameraTrack(
     deviceId,
     (constraints) => navigator.mediaDevices.getUserMedia(constraints),
