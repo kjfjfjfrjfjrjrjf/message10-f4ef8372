@@ -3,17 +3,21 @@ import { VideoPresets } from "livekit-client";
 export type CallMediaKind = "audio" | "video";
 export type CallMediaErrorKind = CallMediaKind | "screen";
 
-// 1080p improves camera clarity while the bitrate cap and simulcast keep queues short.
-// LiveKit can select the 360p or 720p layer for weaker receivers and congested links.
+// 4K gives supported cameras maximum clarity; bitrate and simulcast prevent queue growth.
+// LiveKit can select 360p, 720p, or 1080p for weaker receivers and congested links.
 export const CALL_VIDEO_RESOLUTION = {
-  width: 1920,
-  height: 1080,
+  width: 3840,
+  height: 2160,
   frameRate: 30,
 } as const;
 
-export const CALL_VIDEO_MAX_BITRATE = 3_500_000;
-export const CALL_SCREEN_SHARE_MAX_BITRATE = 2_000_000;
-export const CALL_VIDEO_SIMULCAST_LAYERS = [VideoPresets.h360, VideoPresets.h720];
+export const CALL_VIDEO_MAX_BITRATE = 8_000_000;
+export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
+export const CALL_VIDEO_SIMULCAST_LAYERS = [
+  VideoPresets.h360,
+  VideoPresets.h720,
+  VideoPresets.h1080,
+];
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
@@ -86,7 +90,7 @@ export async function replaceCallCameraTrack(
   }
 }
 
-/** Request 1080p30 where supported; browser and device constraints remain best-effort. */
+/** Request 4K30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
@@ -113,7 +117,7 @@ export function getCameraSwitchConstraints(deviceId: string): MediaStreamConstra
   };
 }
 
-/** Prefer 1080p30 display capture where the browser and display support it. */
+/** Prefer 4K30 display capture where the browser and display support it. */
 export function getScreenShareConstraints(): MediaStreamConstraints {
   return {
     video: {
