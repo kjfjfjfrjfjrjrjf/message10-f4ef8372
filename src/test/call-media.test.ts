@@ -19,6 +19,10 @@ import {
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
   applyCallCameraExposureCorrection,
+  CALL_AUDIO_PROCESSING_DEFAULTS,
+  getCallAudioCaptureConstraints,
+  getCallCameraExposureConstraints,
+  getCallCameraPreviewFilter,
 } from "@/lib/call-media";
 
 const report = (stats: Record<string, unknown>[]): RTCStatsReport =>
@@ -126,6 +130,70 @@ describe("applyCallCameraExposureCorrection", () => {
     } as unknown as MediaStreamTrack;
 
     await expect(applyCallCameraExposureCorrection(track)).resolves.toBe(false);
+  });
+
+  it("sends only supported camera keys and clamps to the camera range", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = {
+      applyConstraints,
+      getCapabilities: () => ({
+        exposureCompensation: { min: -1, max: 1, step: 0.5 },
+        exposureMode: ["manual"],
+        whiteBalanceMode: ["continuous"],
+        torch: false,
+      }),
+    } as unknown as MediaStreamTrack;
+
+    await expect(applyCallCameraExposureCorrection(track, -2, true)).resolves.toBe(true);
+    expect(applyConstraints).toHaveBeenCalledWith({
+      advanced: [
+        {
+          exposureCompensation: -1,
+          exposureMode: "manual",
+          whiteBalanceMode: "continuous",
+        },
+      ],
+    });
+  });
+
+  it("skips exposure correction when a camera has no exposure capability", async () => {
+    const applyConstraints = vi.fn();
+    const track = {
+      applyConstraints,
+      getCapabilities: () => ({ exposureMode: ["continuous"] }),
+    } as unknown as MediaStreamTrack;
+
+    await expect(applyCallCameraExposureCorrection(track)).resolves.toBe(false);
+    expect(applyConstraints).not.toHaveBeenCalled();
+    expect(getCallCameraExposureConstraints(track)).toBeNull();
+  });
+});
+
+describe("call audio processing design", () => {
+  it("keeps browser-native noise suppression defaults in one overridable contract", () => {
+    expect(CALL_AUDIO_PROCESSING_DEFAULTS).toEqual({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    });
+    expect(getCallAudioCaptureConstraints({ noiseSuppression: false })).toEqual({
+      echoCancellation: true,
+      noiseSuppression: false,
+      autoGainControl: true,
+    });
+  });
+});
+
+describe("call camera preview correction", () => {
+  it("darkens highlights for the exposure slider even without camera support", () => {
+    expect(getCallCameraPreviewFilter(-2, false)).toBe("brightness(0.76) contrast(1) saturate(1)");
+    expect(getCallCameraPreviewFilter(0, false)).toBe("brightness(1.00) contrast(1) saturate(1)");
+  });
+
+  it("combines highlight reduction with the HDR-style preview adjustment", () => {
+    expect(getCallCameraPreviewFilter(-1, true)).toBe(
+      "brightness(0.88) contrast(1.14) saturate(1.08)",
+    );
   });
 });
 

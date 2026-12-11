@@ -28,6 +28,92 @@ export const CALL_VIDEO_SIMULCAST_LAYERS = [
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
+export const CALL_AUDIO_PROCESSING_DEFAULTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+} as const;
+
+export type CallAudioProcessingOptions = {
+  echoCancellation: boolean;
+  noiseSuppression: boolean;
+  autoGainControl: boolean;
+};
+
+/**
+ * Browser-native audio processing defaults for the next noise-control UI.
+ * Keep this as a single contract so a future per-call setting can be added
+ * without changing every getUserMedia/LiveKit call site.
+ */
+export function getCallAudioCaptureConstraints(
+  overrides: Partial<CallAudioProcessingOptions> = {},
+): MediaTrackConstraints {
+  return { ...CALL_AUDIO_PROCESSING_DEFAULTS, ...overrides };
+}
+
+type CallCameraExposureCapabilities = {
+  exposureCompensation?: { min?: number; max?: number; step?: number };
+  exposureMode?: readonly string[];
+  whiteBalanceMode?: readonly string[];
+  torch?: boolean;
+};
+
+function clampCameraExposure(
+  value: number,
+  range?: CallCameraExposureCapabilities["exposureCompensation"],
+): number {
+  const safeValue = Number.isFinite(value) ? value : -1;
+  const min = typeof range?.min === "number" ? range.min : -2;
+  const max = typeof range?.max === "number" ? range.max : 0;
+  const clamped = Math.max(min, Math.min(max, safeValue));
+  const step = typeof range?.step === "number" && range.step > 0 ? range.step : 0;
+  if (!step) return clamped;
+  return Math.max(min, Math.min(max, Math.round((clamped - min) / step) * step + min));
+}
+
+export function getCallCameraExposureConstraints(
+  track: MediaStreamTrack,
+  exposureCompensation = -1,
+  hdrStyle = false,
+): MediaTrackConstraints | null {
+  const requested = hdrStyle ? exposureCompensation - 0.5 : exposureCompensation;
+  const capabilities =
+    typeof track.getCapabilities === "function"
+      ? (track.getCapabilities() as CallCameraExposureCapabilities)
+      : null;
+  const compensationRange = capabilities?.exposureCompensation;
+
+  // If capabilities are available, never include an unsupported advanced key:
+  // one rejected key would otherwise reject the entire advanced constraint set.
+  if (capabilities && !compensationRange) return null;
+  const advanced: Record<string, unknown> = {
+    exposureCompensation: clampCameraExposure(requested, compensationRange),
+  };
+  if (!capabilities) {
+    advanced["exposureMode"] = "continuous";
+    advanced["whiteBalanceMode"] = "continuous";
+    advanced["torch"] = false;
+  } else {
+    if (capabilities.exposureMode?.includes("manual")) advanced["exposureMode"] = "manual";
+    else if (capabilities.exposureMode?.includes("continuous"))
+      advanced["exposureMode"] = "continuous";
+    if (capabilities.whiteBalanceMode?.includes("continuous"))
+      advanced["whiteBalanceMode"] = "continuous";
+    if (capabilities.torch === true) advanced["torch"] = false;
+  }
+  return { advanced: [advanced] } as unknown as MediaTrackConstraints;
+}
+
+/** Keep the local preview useful even when the camera lacks exposure controls. */
+export function getCallCameraPreviewFilter(exposureCompensation = 0, hdrStyle = false): string {
+  const exposure = Math.max(
+    -2,
+    Math.min(0, Number.isFinite(exposureCompensation) ? exposureCompensation : 0),
+  );
+  const brightness = (1 + exposure * 0.12).toFixed(2);
+  return `brightness(${brightness}) contrast(${hdrStyle ? "1.14" : "1"}) saturate(${hdrStyle ? "1.08" : "1"})`;
+}
+
 /**
  * Reduce clipped highlights when the camera is pointed toward a bright window or lamp.
  * Exposure compensation is optional in browsers, so unsupported cameras safely keep auto exposure.
@@ -39,19 +125,9 @@ export async function applyCallCameraExposureCorrection(
 ): Promise<boolean> {
   if (!track?.applyConstraints) return false;
   try {
-    const compensation = hdrStyle
-      ? Math.max(-2, Math.min(0, exposureCompensation - 0.5))
-      : Math.max(-2, Math.min(0, exposureCompensation));
-    await track.applyConstraints({
-      advanced: [
-        {
-          exposureMode: "continuous",
-          exposureCompensation: compensation,
-          whiteBalanceMode: "continuous",
-          torch: false,
-        },
-      ],
-    } as unknown as MediaTrackConstraints);
+    const constraints = getCallCameraExposureConstraints(track, exposureCompensation, hdrStyle);
+    if (!constraints) return false;
+    await track.applyConstraints(constraints);
     return true;
   } catch {
     // Not all cameras expose exposure controls. Do not interrupt the call for this enhancement.

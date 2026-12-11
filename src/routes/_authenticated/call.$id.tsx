@@ -49,6 +49,7 @@ import {
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
   applyCallCameraExposureCorrection,
+  getCallCameraPreviewFilter,
   type CallNetworkStats,
 } from "@/lib/call-media";
 import { getLiveKitConnection, type LiveKitConnection } from "@/lib/livekit.functions";
@@ -70,6 +71,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { setChatConversationActive } from "@/lib/chat-layout-preferences";
+import { useUiPreferences } from "@/lib/ui-preferences";
 
 export const Route = createFileRoute("/_authenticated/call/$id")({
   head: () => ({
@@ -161,6 +163,8 @@ type CallPeer = Peer & { status: PeerConnectionStatus };
 function CallPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
+  const { language } = useUiPreferences();
+  const english = language === "en";
   const callStageRef = useRef<HTMLDivElement>(null);
   const localRef = useRef<HTMLVideoElement>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
@@ -238,8 +242,12 @@ function CallPage() {
       console.error("Could not toggle call background blur", error);
       toast.error(
         next
-          ? "背景ぼかしを開始できません。このブラウザーまたは端末では利用できません"
-          : "背景ぼかしを解除できませんでした",
+          ? english
+            ? "Background blur is not available in this browser or device"
+            : "背景ぼかしを開始できません。このブラウザーまたは端末では利用できません"
+          : english
+            ? "Could not disable background blur"
+            : "背景ぼかしを解除できませんでした",
       );
     }
   }
@@ -254,7 +262,11 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not update call background blur strength", error);
-      toast.error("背景ぼかしの強度を変更できませんでした");
+      toast.error(
+        english
+          ? "Could not change background blur strength"
+          : "背景ぼかしの強度を変更できませんでした",
+      );
     }
   }
 
@@ -271,7 +283,9 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not update call camera image settings", error);
-      toast.error("露出補正を変更できませんでした");
+      toast.error(
+        english ? "Could not change exposure correction" : "露出補正を変更できませんでした",
+      );
     }
   }
 
@@ -984,8 +998,8 @@ function CallPage() {
           muted
           className={`h-full w-full bg-black ${screenSharing ? "object-contain" : "object-cover -scale-x-100"}`}
           style={
-            !screenSharing && hdrStyle
-              ? { filter: "brightness(0.92) contrast(1.14) saturate(1.08)" }
+            !screenSharing
+              ? { filter: getCallCameraPreviewFilter(exposureCompensation, hdrStyle) }
               : undefined
           }
         />
@@ -1172,11 +1186,27 @@ function CallPage() {
             variant={backgroundBlur ? "default" : "secondary"}
             className="h-11 rounded-full px-4 text-slate-950 dark:text-slate-100 sm:h-10"
             onClick={() => void toggleBackgroundBlur()}
-            aria-label={backgroundBlur ? "背景ぼかしをオフ" : "背景ぼかしをオン"}
-            title={backgroundBlur ? "背景ぼかしをオフ" : "背景ぼかしをオン"}
+            aria-label={
+              backgroundBlur
+                ? english
+                  ? "Turn off background blur"
+                  : "背景ぼかしをオフ"
+                : english
+                  ? "Turn on background blur"
+                  : "背景ぼかしをオン"
+            }
+            title={
+              backgroundBlur
+                ? english
+                  ? "Turn off background blur"
+                  : "背景ぼかしをオフ"
+                : english
+                  ? "Turn on background blur"
+                  : "背景ぼかしをオン"
+            }
             disabled={!localMediaReady || !cam || screenSharing}
           >
-            背景ぼかし
+            {english ? "Background blur" : "背景ぼかし"}
           </Button>
         )}
         {kind === "video" && cameraDevices.length > 1 && (
@@ -1279,7 +1309,7 @@ function CallPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="call-blur-radius" className="text-sm font-medium">
-                      背景ぼかしの強度
+                      {english ? "Background blur strength" : "背景ぼかしの強度"}
                     </label>
                     <span className="text-xs text-muted-foreground">{blurRadius}</span>
                   </div>
@@ -1295,13 +1325,17 @@ function CallPage() {
                     className="w-full accent-primary"
                   />
                   <p className="text-xs text-muted-foreground">
-                    先に通話画面の「背景ぼかし」をオンにしてください。
+                    {english
+                      ? 'Turn on "Background blur" in the call controls first.'
+                      : "先に通話画面の「背景ぼかし」をオンにしてください。"}
                   </p>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="call-exposure" className="text-sm font-medium">
-                      露出補正（白飛び抑制）
+                      {english
+                        ? "Exposure correction (highlight reduction)"
+                        : "露出補正（白飛び抑制）"}
                     </label>
                     <span className="text-xs text-muted-foreground">
                       {exposureCompensation.toFixed(2)}
@@ -1321,7 +1355,9 @@ function CallPage() {
                     className="w-full accent-primary"
                   />
                   <p className="text-xs text-muted-foreground">
-                    左へ動かすほど明るい照明や窓の白飛びを抑えます。対応カメラのみ有効です。
+                    {english
+                      ? "Move left to reduce clipped highlights from bright lights or windows. Supported cameras only."
+                      : "左へ動かすほど明るい照明や窓の白飛びを抑えます。対応カメラのみ有効です。"}
                   </p>
                 </div>
                 <label className="flex items-start gap-3 text-sm">
@@ -1335,9 +1371,13 @@ function CallPage() {
                     className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>
-                    <span className="font-medium">HDR風補正</span>
+                    <span className="font-medium">
+                      {english ? "HDR-style correction" : "HDR風補正"}
+                    </span>
                     <span className="mt-1 block text-xs text-muted-foreground">
-                      ハイライトを抑え、暗部を見やすくする露出・コントラスト補正です。実際のHDR撮影ではありません。
+                      {english
+                        ? "Exposure and contrast correction to reduce highlights and reveal shadows. This is not true HDR capture."
+                        : "ハイライトを抑え、暗部を見やすくする露出・コントラスト補正です。実際のHDR撮影ではありません。"}
                     </span>
                   </span>
                 </label>

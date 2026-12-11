@@ -80,6 +80,52 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.77",
+    date: "2026-12-11",
+    title: "白飛び抑制の適用と通話設定の表示を改善",
+    items: [
+      "カメラが対応する露出制約だけを適用し、白飛び抑制が未対応制約に阻害される問題を修正しました。",
+      "音声エコーキャンセル・ノイズ抑制・自動ゲイン制御を将来の通話設定へ追加できる共通設計を用意しました。",
+      "背景ぼかしと露出補正の新しい設定を英語表示に対応し、翻訳キーへ移行しやすい構造にしました。",
+    ],
+    details: [
+      {
+        text: "カメラのgetCapabilities()を確認し、対応している露出補正・露出モード・ホワイトバランスだけを送信します。補正値はカメラのmin/max/stepへ合わせて丸めます。",
+        category: "不具合修正",
+        usage:
+          "通話設定の露出補正スライダーを使用します。端末が露出制御に対応している場合にカメラへ反映されます。",
+        platforms: {
+          ipad: "対応カメラのみ",
+          iphone: "対応カメラのみ",
+          android: "対応カメラのみ",
+          desktop: "対応カメラのみ",
+        },
+        new: true,
+      },
+      {
+        text: "音声処理の既定値をエコーキャンセル・ノイズ抑制・自動ゲイン制御の1つの設定契約へ集約しました。次回以降、ブラウザー標準処理のオン・オフUIや端末別フォールバックを安全に追加できます。",
+        category: "性能・安全性",
+        usage:
+          "現時点では将来の設定追加に向けた共通設計です。端末ごとの音声処理性能を確認してからUIを公開します。",
+        platforms: {
+          ipad: "対応予定",
+          iphone: "対応予定",
+          android: "対応予定",
+          desktop: "対応予定",
+        },
+        new: true,
+      },
+      {
+        text: "新しく追加した通話映像設定を日本語・英語の表示設定に接続しました。翻訳文を追加する場合も設定キーを増やせるため、将来の多言語化を妨げません。",
+        category: "改善",
+        usage:
+          "表示設定から日本語またはEnglishを選択します。未対応言語は英語へ安全にフォールバックできます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.76",
     date: "2026-12-11",
     title: "通話映像のぼかし強度と露出を調整可能に改善",
