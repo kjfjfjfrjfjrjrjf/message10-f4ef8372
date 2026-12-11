@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  AudioPresets,
   LocalVideoTrack,
   RemoteTrackPublication,
   Room,
@@ -407,6 +408,9 @@ function CallPage() {
         frameRate: { ideal: CALL_VIDEO_RESOLUTION.frameRate },
       },
       publishDefaults: {
+        audioPreset: AudioPresets.speech,
+        dtx: true,
+        red: true,
         videoEncoding: {
           maxBitrate: CALL_VIDEO_MAX_BITRATE,
           maxFramerate: CALL_VIDEO_RESOLUTION.frameRate,
@@ -569,6 +573,7 @@ function CallPage() {
             if (closed) return;
             return room.connect(sfuConnection.serverUrl, sfuConnection.token, {
               autoSubscribe: false,
+              subscriberAllowPause: true,
             });
           }),
         ]);

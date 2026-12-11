@@ -3,15 +3,17 @@ import { VideoPresets } from "livekit-client";
 export type CallMediaKind = "audio" | "video";
 export type CallMediaErrorKind = CallMediaKind | "screen";
 
+// 720p keeps the real-time queue short on long-distance or congested links.
+// LiveKit still publishes a 360p simulcast layer for weaker receivers.
 export const CALL_VIDEO_RESOLUTION = {
-  width: 2560,
-  height: 1440,
+  width: 1280,
+  height: 720,
   frameRate: 30,
 } as const;
 
-export const CALL_VIDEO_MAX_BITRATE = 5_000_000;
-export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
-export const CALL_VIDEO_SIMULCAST_LAYERS = [VideoPresets.h360, VideoPresets.h720];
+export const CALL_VIDEO_MAX_BITRATE = 2_000_000;
+export const CALL_SCREEN_SHARE_MAX_BITRATE = 2_000_000;
+export const CALL_VIDEO_SIMULCAST_LAYERS = [VideoPresets.h360, VideoPresets.h540];
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
