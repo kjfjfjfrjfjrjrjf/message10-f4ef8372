@@ -43,6 +43,13 @@
       "when": 1796723685402,
       "tag": "0005_fix_call_invites_schedule_passcode_group_join",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796959546384,
+      "tag": "0010_security_hardening",
+      "breakpoints": true
     }
   ]
 }

@@ -47,6 +47,23 @@ describe("exportChatHistory", () => {
     expect(result.split("\r\n")).toHaveLength(3);
   });
 
+  it("keeps formula-looking message, name, and attachment cells as text", () => {
+    const result = exportChatHistory(
+      [
+        message({
+          body: '=HYPERLINK("https://attacker.invalid","開く")',
+          image_path: "alice/private-storage/path-id",
+          file_name: "@cmd.csv",
+        }),
+      ],
+      new Map([["alice", "+悪意ある名前"]]),
+    );
+
+    expect(result).toContain("'+悪意ある名前");
+    expect(result).toContain("'=HYPERLINK");
+    expect(result).toContain("'@cmd.csv");
+  });
+
   it("accepts a record of names and does not reveal an unknown sender ID", () => {
     const result = exportChatHistory([message()], { alice: " アリス\nさん " });
     expect(result).toContain("アリス さん,こんにちは,");

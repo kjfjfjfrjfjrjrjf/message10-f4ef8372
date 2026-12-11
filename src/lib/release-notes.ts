@@ -80,6 +80,31 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.80",
+    date: "2026-12-11",
+    title: "権限管理とデータ出力の安全性を強化",
+    items: [
+      "グループ所属・管理者ロール・保留中の招待情報を本人または作成者に限定しました。",
+      "拒否済み通話招待の再利用と、受信者の承認なしにフレンド状態を作る経路を防止しました。",
+      "チャットCSVの式注入と、通知送信先を悪用した任意外部サイトへのサーバー通信を防止しました。",
+    ],
+    details: [
+      {
+        text: "グループ・通話・友だち・管理者ロールのRLSとRPC認可を強化しました。",
+        category: "性能・安全性",
+        new: true,
+      },
+      {
+        text: "CSVエクスポートのユーザー入力を数式として実行されないセルへ変換しました。",
+        category: "不具合修正",
+      },
+      {
+        text: "Web Pushの送信先を正式なプッシュサービスのHTTPSホストに限定しました。",
+        category: "性能・安全性",
+      },
+    ],
+  },
+  {
     version: "3.4.79",
     date: "2026-12-11",
     title: "対応カメラの実HDR撮影と露出制御を改善",

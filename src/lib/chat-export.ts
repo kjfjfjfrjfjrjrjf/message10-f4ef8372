@@ -92,7 +92,10 @@ function isDeletedOrRevoked(message: ChatExportMessage): boolean {
 
 /** Escape one field according to RFC 4180 CSV quoting rules. */
 function csvField(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  // Message text, names, and filenames are attacker-controlled. Keep formula
+  // looking cells as text when opened by Excel/Sheets.
+  const safeValue = /^[=+\-@]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safeValue) ? `"${safeValue.replace(/"/g, '""')}"` : safeValue;
 }
 
 /**
