@@ -33,12 +33,12 @@ describe("getCallMediaConstraints", () => {
     expect(getNextCameraDevice(cameras.slice(0, 1), "front")).toBeNull();
   });
 
-  it("requests low-latency 720p30 video capture for long-distance calls", () => {
+  it("requests high-quality 1080p30 video capture with bounded latency", () => {
     expect(getCallMediaConstraints("video")).toEqual({
       audio: true,
       video: {
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
         frameRate: { ideal: 30 },
       },
     });
@@ -48,13 +48,13 @@ describe("getCallMediaConstraints", () => {
     expect(getCallMediaConstraints("audio")).toEqual({ audio: true, video: false });
   });
 
-  it("requests a selected camera while retaining the low-latency constraints", () => {
+  it("requests a selected camera while retaining the high-quality constraints", () => {
     expect(getCameraSwitchConstraints("rear")).toEqual({
       audio: false,
       video: {
         deviceId: { exact: "rear" },
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
         frameRate: { ideal: 30 },
       },
     });
@@ -156,11 +156,11 @@ describe("getCallMediaErrorMessage", () => {
 });
 
 describe("getScreenShareConstraints", () => {
-  it("requests 720p30 display capture where supported", () => {
+  it("requests 1080p30 display capture where supported", () => {
     expect(getScreenShareConstraints()).toEqual({
       video: {
-        width: { ideal: 1280 },
-        height: { ideal: 720 },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
         frameRate: { ideal: 30 },
       },
       audio: false,
@@ -188,16 +188,16 @@ describe("call track subscriptions", () => {
     expect(shouldSubscribeCallTrack("video", false)).toBe(false);
   });
 
-  it("targets 720p 30fps capture to keep long-distance calls responsive", () => {
-    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 1280, height: 720, frameRate: 30 });
+  it("targets 1080p 30fps capture with a bounded real-time queue", () => {
+    expect(CALL_VIDEO_RESOLUTION).toEqual({ width: 1920, height: 1080, frameRate: 30 });
   });
 
   it("caps camera and screen-share bandwidth to reduce congestion over long routes", () => {
-    expect(CALL_VIDEO_MAX_BITRATE).toBe(2_000_000);
+    expect(CALL_VIDEO_MAX_BITRATE).toBe(3_500_000);
     expect(CALL_SCREEN_SHARE_MAX_BITRATE).toBe(2_000_000);
     expect(CALL_VIDEO_SIMULCAST_LAYERS.map(({ width, height }) => [width, height])).toEqual([
       [640, 360],
-      [960, 540],
+      [1280, 720],
     ]);
   });
 
