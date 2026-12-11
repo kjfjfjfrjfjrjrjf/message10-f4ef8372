@@ -28,6 +28,31 @@ export const CALL_VIDEO_SIMULCAST_LAYERS = [
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
 
+/**
+ * Reduce clipped highlights when the camera is pointed toward a bright window or lamp.
+ * Exposure compensation is optional in browsers, so unsupported cameras safely keep auto exposure.
+ */
+export async function applyCallCameraExposureCorrection(
+  track: MediaStreamTrack | null | undefined,
+): Promise<boolean> {
+  if (!track?.applyConstraints) return false;
+  try {
+    await track.applyConstraints({
+      advanced: [
+        {
+          exposureMode: "continuous",
+          exposureCompensation: -1,
+          torch: false,
+        },
+      ],
+    } as unknown as MediaTrackConstraints);
+    return true;
+  } catch {
+    // Not all cameras expose exposure controls. Do not interrupt the call for this enhancement.
+    return false;
+  }
+}
+
 export function getCallMediaErrorMessage(error: unknown, kind: CallMediaErrorKind): string {
   const label = kind === "audio" ? "マイク" : kind === "video" ? "カメラ" : "画面共有";
   const errorName =

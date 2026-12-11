@@ -18,6 +18,7 @@ import {
   updateCallTrackSubscription,
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
+  applyCallCameraExposureCorrection,
 } from "@/lib/call-media";
 
 const report = (stats: Record<string, unknown>[]): RTCStatsReport =>
@@ -81,6 +82,26 @@ describe("getCallMediaConstraints", () => {
 
     await expect(requestCallMedia("audio", getUserMedia)).rejects.toThrow("microphone unavailable");
     expect(getUserMedia).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("applyCallCameraExposureCorrection", () => {
+  it("requests continuous exposure control without failing the call", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = { applyConstraints } as unknown as MediaStreamTrack;
+
+    await expect(applyCallCameraExposureCorrection(track)).resolves.toBe(true);
+    expect(applyConstraints).toHaveBeenCalledWith({
+      advanced: [{ exposureMode: "continuous", exposureCompensation: -1, torch: false }],
+    });
+  });
+
+  it("ignores cameras that do not expose exposure controls", async () => {
+    const track = {
+      applyConstraints: vi.fn().mockRejectedValue(new Error("unsupported")),
+    } as unknown as MediaStreamTrack;
+
+    await expect(applyCallCameraExposureCorrection(track)).resolves.toBe(false);
   });
 });
 

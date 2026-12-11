@@ -11,6 +11,11 @@ import {
   type Participant,
 } from "livekit-client";
 import {
+  BackgroundProcessor,
+  supportsBackgroundProcessors,
+  type BackgroundProcessorWrapper,
+} from "@livekit/track-processors";
+import {
   Maximize2,
   Minimize2,
   Mic,
@@ -43,6 +48,7 @@ import {
   updateCallTrackSubscription,
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
+  applyCallCameraExposureCorrection,
   type CallNetworkStats,
 } from "@/lib/call-media";
 import { getLiveKitConnection, type LiveKitConnection } from "@/lib/livekit.functions";
@@ -103,6 +109,33 @@ async function replaceSfuCameraTrack(room: Room, deviceId: string) {
   );
 }
 
+function getLocalCameraTrack(room: Room): LocalVideoTrack {
+  const track = room.localParticipant
+    .getTrackPublications()
+    .find((publication) => publication.source === Track.Source.Camera)?.track;
+  if (!(track instanceof LocalVideoTrack)) throw new Error("通話カメラ映像が見つかりません");
+  return track;
+}
+
+async function applyBackgroundBlurForRoom(
+  room: Room,
+  enabled: boolean,
+  processorRef: { current: BackgroundProcessorWrapper | null },
+) {
+  const track = getLocalCameraTrack(room);
+  if (!enabled) {
+    await track.stopProcessor();
+    processorRef.current = null;
+    return;
+  }
+  if (!supportsBackgroundProcessors()) {
+    throw new Error("このブラウザーでは背景ぼかしを利用できません");
+  }
+  const processor = BackgroundProcessor({ mode: "background-blur", blurRadius: 10 });
+  await track.setProcessor(processor);
+  processorRef.current = processor;
+}
+
 type Peer = { id: string; userId?: string; name: string; stream: MediaStream | null };
 type Face = { name: string; avatar: string | null };
 type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
@@ -124,6 +157,7 @@ function CallPage() {
   const [kind, setKind] = useState<"video" | "audio">("video");
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(true);
+  const [backgroundBlur, setBackgroundBlur] = useState(false);
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
   const [microphoneDevices, setMicrophoneDevices] = useState<MediaDeviceInfo[]>([]);
   const [speakerDevices, setSpeakerDevices] = useState<MediaDeviceInfo[]>([]);
@@ -132,6 +166,8 @@ function CallPage() {
   const activeCameraIdRef = useRef("");
   const previousCameraIdRef = useRef("");
   const cameraRecoveryInFlightRef = useRef(false);
+  const backgroundBlurRef = useRef(false);
+  const backgroundProcessorRef = useRef<BackgroundProcessorWrapper | null>(null);
   const [activeMicrophoneId, setActiveMicrophoneId] = useState("");
   const [activeSpeakerId, setActiveSpeakerId] = useState("");
   const [audioOutputSupported, setAudioOutputSupported] = useState(false);
@@ -159,6 +195,28 @@ function CallPage() {
   const visibleParticipantIds = useRef(new Set<string>());
   const desiredTrackSubscriptions = useRef(new Map<string, boolean>());
   const retryConnections = useRef<(() => void) | null>(null);
+
+  async function applyBackgroundBlur(room: Room, enabled: boolean) {
+    await applyBackgroundBlurForRoom(room, enabled, backgroundProcessorRef);
+  }
+
+  async function toggleBackgroundBlur() {
+    const room = sfuRoom.current;
+    if (!room || !cam || screenSharing || !localMediaReady) return;
+    const next = !backgroundBlurRef.current;
+    try {
+      await applyBackgroundBlur(room, next);
+      backgroundBlurRef.current = next;
+      setBackgroundBlur(next);
+    } catch (error) {
+      console.error("Could not toggle call background blur", error);
+      toast.error(
+        next
+          ? "背景ぼかしを開始できません。このブラウザーまたは端末では利用できません"
+          : "背景ぼかしを解除できませんでした",
+      );
+    }
+  }
 
   useEffect(() => {
     if (access !== "ok" || !navigator.mediaDevices?.enumerateDevices) return;
@@ -316,6 +374,9 @@ function CallPage() {
     try {
       if (kind === "videoinput") {
         await replaceSfuCameraTrack(room, deviceId);
+        await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+        if (backgroundBlurRef.current)
+          await applyBackgroundBlurForRoom(room, true, backgroundProcessorRef);
       } else {
         const switched = await room.switchActiveDevice(kind, deviceId, true);
         if (!switched) throw new Error(`Could not activate ${kind} device`);
@@ -644,6 +705,11 @@ function CallPage() {
                 toast.error(getCallMediaErrorMessage(error, "video"));
               });
         await Promise.all([microphoneSetup, cameraSetup]);
+        if (call.kind !== "audio") {
+          await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+          if (backgroundBlurRef.current)
+            await applyBackgroundBlurForRoom(room, true, backgroundProcessorRef);
+        }
         updateLocal();
         setLocalMediaReady(true);
         cameraSwitchControl.current = async (requestedDeviceId) => {
@@ -757,9 +823,15 @@ function CallPage() {
     if (!localMediaReady) return;
     if (room) {
       const enabled = type === "audio" ? !mic : !cam;
-      void applySfuDeviceToggle(type, enabled, room.localParticipant, () => {
+      void applySfuDeviceToggle(type, enabled, room.localParticipant, async () => {
         if (type === "audio") setMic(enabled);
-        else setCam(enabled);
+        else {
+          setCam(enabled);
+          if (enabled) {
+            await applyCallCameraExposureCorrection(getLocalCameraTrack(room).mediaStreamTrack);
+            if (backgroundBlurRef.current) await applyBackgroundBlur(room, true);
+          }
+        }
         // LiveKit restarts the camera with a new track when it is turned back on.
         localPreviewUpdate.current?.();
       });
@@ -1012,6 +1084,19 @@ function CallPage() {
             disabled={!localMediaReady || screenSharing}
           >
             {cam ? <Video /> : <VideoOff />}
+          </Button>
+        )}
+        {kind === "video" && (
+          <Button
+            size="lg"
+            variant={backgroundBlur ? "default" : "secondary"}
+            className="h-11 rounded-full px-4 text-slate-950 dark:text-slate-100 sm:h-10"
+            onClick={() => void toggleBackgroundBlur()}
+            aria-label={backgroundBlur ? "背景ぼかしをオフ" : "背景ぼかしをオン"}
+            title={backgroundBlur ? "背景ぼかしをオフ" : "背景ぼかしをオン"}
+            disabled={!localMediaReady || !cam || screenSharing}
+          >
+            背景ぼかし
           </Button>
         )}
         {kind === "video" && cameraDevices.length > 1 && (

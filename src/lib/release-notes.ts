@@ -80,6 +80,41 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.74",
+    date: "2026-12-11",
+    title: "通話カメラの逆光補正と背景ぼかしに対応",
+    items: [
+      "強い光や逆光で映像が白飛びしやすい場合に、対応カメラの露出を自動補正します。",
+      "通話中に背景ぼかしをオン・オフでき、相手へ送信するカメラ映像にも適用します。",
+    ],
+    details: [
+      {
+        text: "カメラ開始・切替・再接続時に対応ブラウザーの連続露出と露出補正を要求し、非対応カメラでは通話を止めず自動露出を維持します。",
+        category: "不具合修正",
+        platforms: {
+          ipad: "対応カメラのみ",
+          iphone: "対応カメラのみ",
+          android: "対応カメラのみ",
+          desktop: "対応カメラのみ",
+        },
+        new: true,
+      },
+      {
+        text: "LiveKitの映像プロセッサーで人物を保ったまま背景をぼかす機能を追加しました。処理に対応しないブラウザーでは通常のカメラ映像を維持します。",
+        category: "新機能",
+        usage:
+          "通話中の「背景ぼかし」ボタンから切り替えます。背景ぼかしは端末性能とブラウザーの対応状況により利用できない場合があります。",
+        platforms: {
+          ipad: "対応ブラウザーのみ",
+          iphone: "対応ブラウザーのみ",
+          android: "対応ブラウザーのみ",
+          desktop: "対応ブラウザーのみ",
+        },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.72",
     date: "2026-12-11",
     title: "4K通話映像に対応",

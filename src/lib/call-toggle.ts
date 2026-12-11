@@ -47,7 +47,7 @@ export async function applySfuDeviceToggle(
   type: "audio" | "video",
   enabled: boolean,
   participant: SfuMediaParticipant,
-  onSuccess: () => void,
+  onSuccess: () => void | Promise<void>,
 ) {
   try {
     if (type === "audio") {
@@ -55,7 +55,7 @@ export async function applySfuDeviceToggle(
     } else {
       await setSfuCameraEnabled(participant, enabled);
     }
-    onSuccess();
+    await onSuccess();
   } catch (error) {
     console.error(`Could not toggle call ${type}`, error);
     toast.error(getCallMediaErrorMessage(error, type));
