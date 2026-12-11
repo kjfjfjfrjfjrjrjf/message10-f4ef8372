@@ -44,11 +44,11 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.70",
       "3.4.61",
       "3.4.60",
       "3.4.59",
       "3.4.57",
-      "3.4.55",
       "3.4.48",
       "3.4.47",
       "3.4.46",
@@ -129,10 +129,10 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["不具合修正"]),
+      new Set(["不具合修正", "性能・安全性", "改善"]),
     );
-    expect(latest?.items[0]).toContain("失敗した理由");
-    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
+    expect(latest?.items[0]).toContain("通知とログイン状態");
+    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(3);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
 
     const cameraSwitchFix = RELEASE_NOTES.find((release) => release.version === "3.4.60");

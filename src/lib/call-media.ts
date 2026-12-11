@@ -3,15 +3,15 @@ import { VideoPresets } from "livekit-client";
 export type CallMediaKind = "audio" | "video";
 export type CallMediaErrorKind = CallMediaKind | "screen";
 
-// 4K gives supported cameras maximum clarity; bitrate and simulcast prevent queue growth.
-// LiveKit can select 360p, 720p, or 1080p for weaker receivers and congested links.
+// Request 2K for supported cameras; simulcast and adaptive subscription prevent queue growth.
+// LiveKit can select 360p or 720p for weaker receivers and congested links.
 export const CALL_VIDEO_RESOLUTION = {
-  width: 3840,
-  height: 2160,
+  width: 2560,
+  height: 1440,
   frameRate: 30,
 } as const;
 
-export const CALL_VIDEO_MAX_BITRATE = 8_000_000;
+export const CALL_VIDEO_MAX_BITRATE = 5_000_000;
 export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
 export const CALL_VIDEO_SIMULCAST_LAYERS = [
   VideoPresets.h360,

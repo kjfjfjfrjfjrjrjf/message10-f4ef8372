@@ -1,5 +1,3 @@
-import { summarizeTranscript } from "@/lib/voice-summary";
-
 /** Monday 00:00 (viewer-local) of the week containing `d`. */
 export function weekStart(d: Date): Date {
   const s = new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -9,7 +7,7 @@ export function weekStart(d: Date): Date {
 
 export type WeekSummary = { start: Date; count: number; people: number; summary: string };
 
-/** Groups messages by week (newest first) and makes a short on-device summary for each. Free: no AI service. */
+/** Groups messages by week (newest first) and makes a short local excerpt for each. */
 export function summarizeByWeek(
   rows: { body: string; sender_id: string; created_at: string }[],
   maxChars = 120,
@@ -34,7 +32,7 @@ export function summarizeByWeek(
       count: w.count,
       people: w.senders.size,
       summary: w.bodies.length
-        ? summarizeTranscript(w.bodies.join(" "), maxChars)
+        ? w.bodies.join(" ").slice(0, Math.max(1, maxChars))
         : "（文字のメッセージはありません）",
     }));
 }
