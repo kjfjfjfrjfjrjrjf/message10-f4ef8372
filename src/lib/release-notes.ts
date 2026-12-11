@@ -80,6 +80,27 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.83",
+    date: "2026-12-11",
+    title: "アプリアイコンの青空を濃く調整",
+    items: [
+      "ホーム画面、ブラウザータブ、PWA通知で使うアイコンの青空を濃くし、白い雲とのコントラストを高めました。",
+      "favicon、ホーム画面アイコン、512pxアイコンの色と形を統一しました。",
+    ],
+    details: [
+      {
+        text: "青空部分だけを調整し、白い雲の形と明るさは維持しました。",
+        category: "改善",
+        new: true,
+      },
+      {
+        text: "PNG・ICOの各サイズを同じ元画像から再生成し、表示先ごとの色ずれを抑えました。",
+        category: "不具合修正",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.82",
     date: "2026-12-11",
     title: "グループ・通知・操作ヘルプの翻訳範囲を拡大",
