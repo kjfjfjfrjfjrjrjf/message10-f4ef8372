@@ -80,6 +80,30 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.72",
+    date: "2026-12-11",
+    title: "4K通話映像に対応",
+    items: [
+      "対応するカメラ・端末・回線では4K（3840×2160）/30fpsを要求できるようにしました。",
+      "LiveKitの360p・720p・1080p・2K・4Kレイヤーから、受信側の表示サイズと回線状況に応じて選択します。",
+    ],
+    details: [
+      {
+        text: "通話カメラと画面共有の要求解像度を4K/30fpsへ拡張し、カメラ映像の送信上限を8Mbpsに設定しました。端末・ブラウザー・LiveKit・回線が対応しない場合は利用可能な品質へ適応します。",
+        category: "改善",
+        usage:
+          "通話中に自動で適用されます。4K対応カメラと十分な帯域がある場合に4K表示を利用できます。",
+        platforms: {
+          ipad: "対応端末のみ",
+          iphone: "対応端末のみ",
+          android: "対応端末のみ",
+          desktop: "対応端末のみ",
+        },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.71",
     date: "2026-12-11",
     title: "2K通話の映像レイヤーを改善",

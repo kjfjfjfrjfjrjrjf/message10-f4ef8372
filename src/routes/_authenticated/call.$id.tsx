@@ -920,7 +920,7 @@ function CallPage() {
           role="status"
           className="mb-2 shrink-0 rounded-xl border border-amber-400/50 bg-amber-500/10 p-3 text-sm"
         >
-          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。カメラは端末・回線が対応する範囲で最大2K/30fpsを要求し、受信映像は表示サイズに合わせて品質を調整します。
+          回線が不安定です。Wi-Fiルーターに近づくか、電波の強い場所へ移動し、ほかの大きな通信を控えると改善する場合があります。カメラは端末・回線が対応する範囲で最大4K/30fpsを要求し、受信映像は表示サイズに合わせて品質を調整します。
         </div>
       )}
       {participantPageInfo.pageCount > 1 && (

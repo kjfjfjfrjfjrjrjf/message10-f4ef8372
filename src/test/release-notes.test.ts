@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.72",
       "3.4.71",
       "3.4.70",
       "3.4.61",
@@ -129,10 +130,8 @@ describe("Release notes and device targeting", () => {
   it("categorizes latest update items by their actual effect", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
-    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["性能・安全性"]),
-    );
-    expect(latest?.items[0]).toContain("2K");
+    expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(new Set(["改善"]));
+    expect(latest?.items[0]).toContain("4K");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
 
