@@ -126,6 +126,7 @@ import {
   removeQueuedTextMessage,
   subscribeToSendQueue,
 } from "@/lib/message-send-queue";
+import { intlLocaleForUiLanguage, useAppI18n } from "@/lib/app-i18n";
 
 export const Route = createFileRoute("/_authenticated/chats")({
   validateSearch: z.object({
@@ -163,10 +164,12 @@ type Msg = {
 
 type CallRequest = { kind: "video" | "audio"; ids: string[]; passcode?: string };
 
-const time = (d: string) =>
-  new Date(d).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" });
+const time = (d: string, locale: string) =>
+  new Date(d).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 function ChatsPage() {
+  const { language } = useAppI18n();
+  const locale = intlLocaleForUiLanguage(language);
   const navigate = useNavigate();
   const qc = useQueryClient();
   const search = Route.useSearch();
@@ -535,6 +538,7 @@ function ChatsPage() {
             friend={sel}
             forwardFriends={friends.data ?? []}
             forwardGroups={groups.data ?? []}
+            locale={locale}
             wideChat={wideChat}
             onToggleWideChat={toggleWideChat}
             onBack={closeAll}
@@ -875,6 +879,7 @@ function Conversation({
   friend,
   forwardFriends,
   forwardGroups,
+  locale,
   wideChat,
   onToggleWideChat,
   onBack,
@@ -884,6 +889,7 @@ function Conversation({
   friend: Profile;
   forwardFriends: Profile[];
   forwardGroups: import("@/lib/data").Group[];
+  locale: string;
   wideChat: boolean;
   onToggleWideChat: () => void;
   onBack: () => void;
@@ -1593,7 +1599,7 @@ function Conversation({
                         <span>
                           {m.edited_at && "編集済み・"}
                           {isMine ? "送信 " : ""}
-                          <time dateTime={m.created_at}>{time(m.created_at)}</time>
+                          <time dateTime={m.created_at}>{time(m.created_at, locale)}</time>
                         </span>
                         {isMine &&
                           !deleted &&
@@ -1605,7 +1611,7 @@ function Conversation({
                                   month: "numeric",
                                   day: "numeric",
                                 })}{" "}
-                                {time(m.read_at)}
+                                {time(m.read_at, locale)}
                               </time>
                             </span>
                           ) : (

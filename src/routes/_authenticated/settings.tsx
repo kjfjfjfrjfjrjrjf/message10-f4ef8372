@@ -33,6 +33,7 @@ import { switchToAccount } from "@/lib/account-switcher";
 import { forgetAccount, readAccounts } from "@/lib/accounts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useAppI18n } from "@/lib/app-i18n";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({
@@ -55,11 +56,12 @@ function SettingsPage() {
   const [current, setCurrent] = useState("");
   const [pw, setPw] = useState("");
   const [busy, setBusy] = useState(false);
+  const { t } = useAppI18n();
 
   async function changePassword(e: React.FormEvent) {
     e.preventDefault();
     if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/[0-9]/.test(pw)) {
-      toast.error("パスワードは8文字以上で、英字と数字の両方を含めてください");
+      toast.error(t("passwordRequirements"));
       return;
     }
     setBusy(true);
@@ -74,7 +76,7 @@ function SettingsPage() {
     }
     setCurrent("");
     setPw("");
-    toast.success("パスワードを変更しました");
+    toast.success(t("changePassword"));
   }
   const removeAccount = useServerFn(deleteMyAccount);
   const [confirm, setConfirm] = useState("");
@@ -122,13 +124,13 @@ function SettingsPage() {
   return (
     <div className="mx-auto max-w-xl space-y-4">
       <section className="rounded-3xl bg-card p-6 shadow-soft">
-        <h1 className="mb-4 text-lg font-bold">通知</h1>
+        <h1 className="mb-4 text-lg font-bold">{t("settingsNotifications")}</h1>
         <NotificationSettingsPanel userId={userId} />
       </section>
       <NotificationHistoryPanel userId={userId} />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">
-          <FileArchive className="h-5 w-5 text-primary" /> 添付ファイル
+          <FileArchive className="h-5 w-5 text-primary" /> {t("attachments")}
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
           写真・動画・音声・ZIP・その他のファイルを、専用ページで確認できます。
@@ -137,12 +139,12 @@ function SettingsPage() {
           to="/attachments"
           className="mt-4 flex items-center justify-center rounded-xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground hover:opacity-90"
         >
-          添付ファイル一覧を開く
+          {t("openAttachmentList")}
         </Link>
       </section>
       <SessionManagementPanel onSignOutAll={signOutAllDevices} />
       <section className="flex items-center justify-between rounded-3xl bg-card p-6 shadow-soft">
-        <h2 className="font-bold">表示（ライト／ダーク）</h2>
+        <h2 className="font-bold">{t("appearance")}</h2>
         <ThemeToggle />
       </section>
       <ChatDisplaySetting />
@@ -150,19 +152,19 @@ function SettingsPage() {
       <PhotoUploadSettings userId={userId} />
       <EncryptedBackupPanel userId={userId} />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
-        <h2 className="font-bold">初回ガイド</h2>
+        <h2 className="font-bold">{t("firstRunGuide")}</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           アプリの主な操作をもう一度確認できます。
         </p>
         <Button className="mt-3" variant="outline" onClick={reopenFirstRunGuide}>
-          ガイドを見る
+          {t("viewGuide")}
         </Button>
       </section>
       <AppVersion />
       <section className="rounded-3xl bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold">
           <KeyRound className="h-4 w-4" />
-          パスワード変更
+          {t("changePassword")}
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           Googleでログインしている場合は不要です。
@@ -170,32 +172,32 @@ function SettingsPage() {
         <form onSubmit={changePassword} className="mt-3 space-y-2">
           <Input
             type="password"
-            placeholder="今のパスワード"
+            placeholder={t("currentPassword")}
             autoComplete="current-password"
             value={current}
             onChange={(e) => setCurrent(e.target.value)}
           />
           <Input
             type="password"
-            placeholder="新しいパスワード（8文字以上・英字と数字）"
+            placeholder={t("newPassword")}
             autoComplete="new-password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
           />
           <Button disabled={busy || !pw} className="w-full rounded-full">
-            変更する
+            {t("change")}
           </Button>
         </form>
       </section>
       <AccountSwitcher userId={userId} />
       <Button variant="outline" className="w-full rounded-full" onClick={signOut}>
         <LogOut className="h-4 w-4" />
-        ログアウト
+        {t("logout")}
       </Button>
       <section className="rounded-3xl border border-destructive/40 bg-card p-6 shadow-soft">
         <h2 className="flex items-center gap-2 font-bold text-destructive">
           <Trash2 className="h-4 w-4" />
-          アカウントの完全削除
+          {t("deleteAccount")}
         </h2>
         <p className="mt-1 text-xs text-muted-foreground">
           メッセージ・フレンド・送ったファイルなど、このアカウントのデータがすべて消えます。元に戻すことはできません。
@@ -208,7 +210,7 @@ function SettingsPage() {
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
+              <AlertDialogTitle>{t("confirmDelete")}</AlertDialogTitle>
               <AlertDialogDescription>
                 このアカウントとすべてのデータが消え、元に戻せません。続けるには下の欄に「
                 {DELETE_CONFIRM_WORD}」と入力してください。

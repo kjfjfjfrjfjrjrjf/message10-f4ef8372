@@ -63,6 +63,7 @@ import {
   type DeviceUnreadConversation,
 } from "@/lib/device-unread";
 import { useUiPreferences } from "@/lib/ui-preferences";
+import { useAppI18n } from "@/lib/app-i18n";
 
 function ring(): () => void {
   try {
@@ -125,9 +126,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { language, easyMode } = useUiPreferences();
-  // Until a screen has a dedicated resource, every non-Japanese locale uses
-  // the existing English fallback instead of mixing an unknown locale with Japanese.
-  const english = language !== "ja";
+  const { t } = useAppI18n();
   const [chatFocusActive, setChatFocusActiveState] = useState(false);
   const [chatConversationActive, setChatConversationActiveState] = useState(false);
   useEffect(() => {
@@ -1010,35 +1009,35 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       <nav
-        aria-label={english ? "Main menu" : "メインメニュー"}
+        aria-label={t("mainMenu")}
         className={`z-20 shrink-0 border-t bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-xl">
           <Link to="/friends" className={tab} activeProps={active}>
             <span className="relative">
               <Users className="h-6 w-6" />
-              {dot(pending, `未対応の申請 ${pending}件`)}
+              {dot(pending, t("pendingRequests", { count: pending }))}
             </span>
-            {english ? "Friends" : "友だち"}
+            {t("friends")}
           </Link>
           <Link to="/chats" search={{}} className={tab} activeProps={active}>
             <span className="relative">
               <MessageCircle className="h-6 w-6" />
-              {dot(unreadTotal, `未読 ${unreadTotal}件`)}
+              {dot(unreadTotal, t("unread", { count: unreadTotal }))}
             </span>
-            {english ? "Chats" : "トーク"}
+            {t("chats")}
           </Link>
           <Link to="/online" className={tab} activeProps={active}>
             <Radio className="h-6 w-6" />
-            {english ? "Online" : "オンライン"}
+            {t("online")}
           </Link>
           <Link to="/attachments" className={tab} activeProps={active}>
             <Paperclip className="h-6 w-6" />
-            {english ? "Files" : "添付"}
+            {t("files")}
           </Link>
           <Link to="/settings" className={tab} activeProps={active}>
             <Settings className="h-6 w-6" />
-            {english ? "Settings" : "設定"}
+            {t("settings")}
           </Link>
         </div>
       </nav>

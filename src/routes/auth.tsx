@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { useResumeSession } from "@/hooks/use-resume-session";
 import { authEmailErrorMessage, isAuthEmailRateLimited } from "@/lib/auth-email";
+import { useAppI18n } from "@/lib/app-i18n";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -34,6 +35,7 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const { add, reason } = Route.useSearch();
+  const { t } = useAppI18n();
   const checking = useResumeSession(!!add);
   const navigate = useNavigate();
   // Adding a second account: reload so nothing from the previous account stays on screen.
@@ -168,7 +170,7 @@ function AuthPage() {
         role="status"
         className="flex min-h-screen items-center justify-center bg-sky text-muted-foreground"
       >
-        そらトークを開いています…
+        {t("openApp")}
       </div>
     );
   return (
@@ -182,22 +184,20 @@ function AuthPage() {
             role="alert"
             className="mb-4 rounded-2xl bg-amber-50 p-3 text-center text-sm text-amber-900"
           >
-            {reason === "expired"
-              ? "ログインの有効期限が切れました。再度ログインしてください。"
-              : "この端末のログイン状態が終了しました。再度ログインしてください。"}
+            {reason === "expired" ? t("loginExpired") : t("signedOut")}
           </p>
         )}
         {add && (
           <p className="mb-4 rounded-2xl bg-muted p-3 text-center text-sm">
             追加するアカウントでログインしてください。今のアカウントは保存されたままです。
             <Link to="/settings" className="ml-1 text-primary underline">
-              戻る
+              {t("back")}
             </Link>
           </p>
         )}
         {forgot ? (
           <div className="space-y-4">
-            <h1 className="text-center text-lg font-bold">パスワードを忘れた方</h1>
+            <h1 className="text-center text-lg font-bold">{t("forgotPassword")}</h1>
             {resetSent ? (
               <p className="text-center text-sm text-muted-foreground">
                 {email}{" "}
@@ -217,7 +217,7 @@ function AuthPage() {
                   />
                 </Field>
                 <Button className="w-full rounded-full" disabled={busy}>
-                  再設定メールを送る
+                  {t("sendResetEmail")}
                 </Button>
               </form>
             )}
@@ -229,12 +229,12 @@ function AuthPage() {
                 setResetSent(false);
               }}
             >
-              ログインに戻る
+              {t("returnToLogin")}
             </Button>
           </div>
         ) : verifying ? (
           <div className="space-y-4 text-center">
-            <h1 className="text-lg font-bold">メールを確認してください</h1>
+            <h1 className="text-lg font-bold">{t("checkEmail")}</h1>
             <p className="text-sm text-muted-foreground">
               {email}{" "}
               に届いた確認コードを入力するか、メール内のリンクを開いてください。届くまで数分かかる場合があります。迷惑メールもご確認ください。
@@ -253,7 +253,7 @@ function AuthPage() {
               disabled={busy || code.length < 6}
               onClick={verify}
             >
-              確認する
+              {t("verify")}
             </Button>
             <Button
               variant="ghost"
@@ -262,10 +262,10 @@ function AuthPage() {
               onClick={resendSignupEmail}
             >
               {resending
-                ? "再送中…"
+                ? "Sending…"
                 : resendCooldown > 0
-                  ? `あと${resendCooldown}秒後に再送できます`
-                  : "コードを再送"}
+                  ? `Resend in ${resendCooldown}s`
+                  : t("resendCode")}
             </Button>
           </div>
         ) : (
@@ -300,16 +300,16 @@ function AuthPage() {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
                 />
               </svg>
-              Googleで続ける
+              {t("googleContinue")}
             </button>
-            <div className="mb-2 text-center text-xs text-muted-foreground">または</div>
+            <div className="mb-2 text-center text-xs text-muted-foreground">{t("or")}</div>
             <Tabs defaultValue="login">
               <TabsList className="grid w-full grid-cols-2 rounded-full">
                 <TabsTrigger value="login" className="rounded-full">
-                  ログイン
+                  {t("login")}
                 </TabsTrigger>
                 <TabsTrigger value="signup" className="rounded-full">
-                  新規登録
+                  {t("signUp")}
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="login">
@@ -331,20 +331,20 @@ function AuthPage() {
                     />
                   </Field>
                   <Button className="w-full rounded-full" disabled={busy}>
-                    ログイン
+                    {t("login")}
                   </Button>
                   <button
                     type="button"
                     className="w-full text-center text-sm text-primary underline-offset-4 hover:underline"
                     onClick={() => setForgot(true)}
                   >
-                    パスワードを忘れた方
+                    {t("forgotPassword")}
                   </button>
                 </form>
               </TabsContent>
               <TabsContent value="signup">
                 <form onSubmit={signUp} className="mt-4 space-y-4">
-                  <Field label="表示名">
+                  <Field label={t("displayName")}>
                     <Input
                       required
                       maxLength={30}
@@ -360,7 +360,7 @@ function AuthPage() {
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </Field>
-                  <Field label="パスワード（8文字以上・英字と数字）">
+                  <Field label={t("passwordRequirements")}>
                     <Input
                       type="password"
                       required
@@ -371,7 +371,7 @@ function AuthPage() {
                     />
                   </Field>
                   <Button className="w-full rounded-full" disabled={busy}>
-                    登録して確認コードを受け取る
+                    {t("receiveVerificationCode")}
                   </Button>
                 </form>
               </TabsContent>

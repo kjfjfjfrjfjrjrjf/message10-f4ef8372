@@ -80,6 +80,33 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.81",
+    date: "2026-12-11",
+    title: "アプリ全体の言語切替を改善",
+    items: [
+      "メインメニュー、認証、設定画面の主要な操作文言を共通翻訳リソースへ移行しました。",
+      "未翻訳ロケールでは日本語を混在させず、英語へフォールバックするようにしました。",
+      "チャットの時刻表示を選択中の言語に合わせ、言語変更を開いている画面にも反映します。",
+    ],
+    details: [
+      {
+        text: "共通のAppTranslationKeyとReactフックを追加し、言語変更イベント後に画面全体を再描画します。",
+        category: "改善",
+        new: true,
+      },
+      {
+        text: "ログイン・登録・パスワード再設定、通知・添付・表示・アカウント操作の主要ラベルを翻訳キー化しました。",
+        category: "不具合修正",
+        new: true,
+      },
+      {
+        text: "チャット時刻のIntlロケールを固定のja-JPから選択言語へ変更しました。",
+        category: "改善",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.80",
     date: "2026-12-11",
     title: "権限管理とデータ出力の安全性を強化",
