@@ -128,7 +128,7 @@ function CallPage() {
   const [screen, setScreen] = useState<MediaStream | null>(null);
   const [screenSharing, setScreenSharing] = useState(false);
   const screenControl = useRef<(() => Promise<void>) | null>(null);
-  const cameraSwitchControl = useRef<(() => Promise<void>) | null>(null);
+  const cameraSwitchControl = useRef<((deviceId?: string) => Promise<void>) | null>(null);
   const localPreviewUpdate = useRef<(() => void) | null>(null);
   const [peers, setPeers] = useState<Record<string, CallPeer>>({});
   const [participantPage, setParticipantPage] = useState(0);
@@ -141,6 +141,8 @@ function CallPage() {
   const cameraDevicesRef = useRef<MediaDeviceInfo[]>([]);
   const [activeCameraId, setActiveCameraId] = useState("");
   const activeCameraIdRef = useRef("");
+  const previousCameraIdRef = useRef("");
+  const cameraRecoveryInFlightRef = useRef(false);
   const [activeMicrophoneId, setActiveMicrophoneId] = useState("");
   const [activeSpeakerId, setActiveSpeakerId] = useState("");
   const [audioOutputSupported, setAudioOutputSupported] = useState(false);
@@ -185,21 +187,37 @@ function CallPage() {
         const speakers = supportsAudioOutput
           ? devices.filter((device) => device.kind === "audiooutput")
           : [];
+        const room = sfuRoom.current;
+        const trackDeviceId = local?.getVideoTracks()[0]?.getSettings().deviceId;
+        const roomDeviceId = room?.getActiveDevice("videoinput");
+        const currentDeviceId = activeCameraIdRef.current || trackDeviceId || roomDeviceId || "";
+        const currentCameraMissing =
+          !!currentDeviceId && !cameras.some((device) => device.deviceId === currentDeviceId);
+        const recoveryDevice = cameras.find(
+          (device) => device.deviceId === previousCameraIdRef.current,
+        );
         cameraDevicesRef.current = cameras;
         setCameraDevices(cameras);
         setMicrophoneDevices(microphones);
         setSpeakerDevices(speakers);
         setAudioOutputSupported(supportsAudioOutput);
-        const room = sfuRoom.current;
-        const trackDeviceId = local?.getVideoTracks()[0]?.getSettings().deviceId;
-        const roomDeviceId = room?.getActiveDevice("videoinput");
-        const currentDeviceId = trackDeviceId ?? activeCameraIdRef.current ?? roomDeviceId;
         if (currentDeviceId && cameras.some((device) => device.deviceId === currentDeviceId)) {
           activeCameraIdRef.current = currentDeviceId;
           setActiveCameraId(currentDeviceId);
-        } else if (cameras[0]) {
+        } else if (!currentCameraMissing && cameras[0]) {
           activeCameraIdRef.current = cameras[0].deviceId;
           setActiveCameraId(cameras[0].deviceId);
+        }
+        if (
+          currentCameraMissing &&
+          recoveryDevice &&
+          !cameraRecoveryInFlightRef.current &&
+          cameraSwitchControl.current
+        ) {
+          cameraRecoveryInFlightRef.current = true;
+          void cameraSwitchControl.current(recoveryDevice.deviceId).finally(() => {
+            cameraRecoveryInFlightRef.current = false;
+          });
         }
         const microphoneId =
           room?.getActiveDevice("audioinput") ??
@@ -646,15 +664,19 @@ function CallPage() {
         await Promise.all([microphoneSetup, cameraSetup]);
         updateLocal();
         setLocalMediaReady(true);
-        cameraSwitchControl.current = async () => {
-          const device = getNextCameraDevice(
-            cameraDevicesRef.current,
-            activeCameraIdRef.current ?? room.getActiveDevice("videoinput"),
-          );
+        cameraSwitchControl.current = async (requestedDeviceId) => {
+          const activeDeviceId =
+            activeCameraIdRef.current || room.getActiveDevice("videoinput") || "";
+          const device = requestedDeviceId
+            ? cameraDevicesRef.current.find((item) => item.deviceId === requestedDeviceId)
+            : getNextCameraDevice(cameraDevicesRef.current, activeDeviceId);
           if (!device) return;
           setCameraSwitching(true);
           try {
             await replaceSfuCameraTrack(room, device.deviceId);
+            if (activeDeviceId && activeDeviceId !== device.deviceId) {
+              previousCameraIdRef.current = activeDeviceId;
+            }
             activeCameraIdRef.current = device.deviceId;
             setActiveCameraId(device.deviceId);
             updateLocal();
@@ -1057,8 +1079,11 @@ function CallPage() {
         }
       };
 
-      cameraSwitchControl.current = async () => {
-        const device = getNextCameraDevice(cameraDevicesRef.current, activeCameraIdRef.current);
+      cameraSwitchControl.current = async (requestedDeviceId) => {
+        const activeDeviceId = activeCameraIdRef.current;
+        const device = requestedDeviceId
+          ? cameraDevicesRef.current.find((item) => item.deviceId === requestedDeviceId)
+          : getNextCameraDevice(cameraDevicesRef.current, activeDeviceId);
         const oldTracks = stream?.getVideoTracks() ?? [];
         const oldTrack = oldTracks[0];
         if (!device || !stream || !oldTrack) return;
@@ -1066,8 +1091,6 @@ function CallPage() {
         let nextStream: MediaStream | null = null;
         const replacedSenders: RTCRtpSender[] = [];
         try {
-          // Release the current camera first: phones open the next one much faster.
-          oldTracks.forEach((track) => track.stop());
           nextStream = await navigator.mediaDevices.getUserMedia(
             getCameraSwitchConstraints(device.deviceId),
           );
@@ -1083,6 +1106,9 @@ function CallPage() {
           stream = new MediaStream([...stream.getAudioTracks(), nextTrack]);
           setLocal(stream);
           oldTracks.forEach((track) => track.stop());
+          if (activeDeviceId && activeDeviceId !== device.deviceId) {
+            previousCameraIdRef.current = activeDeviceId;
+          }
           activeCameraIdRef.current = device.deviceId;
           setActiveCameraId(device.deviceId);
         } catch (error) {
