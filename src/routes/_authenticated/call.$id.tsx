@@ -97,6 +97,10 @@ async function replaceSfuCameraTrack(room: Room, deviceId: string) {
   if (!(cameraTrack instanceof LocalVideoTrack))
     throw new Error("The call has no published camera track");
 
+  // setDeviceId stops the current camera before opening the next one, which is
+  // much faster on phones and tablets than opening two cameras at once.
+  const switched = await cameraTrack.setDeviceId({ exact: deviceId });
+  if (switched) return;
   await replaceCallCameraTrack(
     deviceId,
     (constraints) => navigator.mediaDevices.getUserMedia(constraints),
@@ -1056,6 +1060,8 @@ function CallPage() {
         let nextStream: MediaStream | null = null;
         const replacedSenders: RTCRtpSender[] = [];
         try {
+          // Release the current camera first: phones open the next one much faster.
+          oldTracks.forEach((track) => track.stop());
           nextStream = await navigator.mediaDevices.getUserMedia(
             getCameraSwitchConstraints(device.deviceId),
           );
