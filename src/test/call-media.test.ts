@@ -19,9 +19,11 @@ import {
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
   applyCallCameraExposureCorrection,
+  applyCallCameraHdrCapture,
   CALL_AUDIO_PROCESSING_DEFAULTS,
   getCallAudioCaptureConstraints,
   getCallCameraExposureConstraints,
+  getCallCameraHdrConstraints,
   getCallCameraPreviewFilter,
 } from "@/lib/call-media";
 
@@ -194,6 +196,36 @@ describe("call camera preview correction", () => {
     expect(getCallCameraPreviewFilter(-1, true)).toBe(
       "brightness(0.88) contrast(1.14) saturate(1.08)",
     );
+  });
+});
+
+describe("hardware HDR camera capture", () => {
+  it("requests high dynamic range only when the camera advertises it", async () => {
+    const applyConstraints = vi.fn().mockResolvedValue(undefined);
+    const track = {
+      applyConstraints,
+      getCapabilities: () => ({ dynamicRange: ["standard", "high"] }),
+    } as unknown as MediaStreamTrack;
+
+    expect(getCallCameraHdrConstraints(track)).toEqual({
+      advanced: [{ dynamicRange: "high" }],
+    });
+    await expect(applyCallCameraHdrCapture(track)).resolves.toBe(true);
+    expect(applyConstraints).toHaveBeenCalledWith({
+      advanced: [{ dynamicRange: "high" }],
+    });
+  });
+
+  it("keeps the call on exposure and preview fallback when hardware HDR is unavailable", async () => {
+    const applyConstraints = vi.fn();
+    const track = {
+      applyConstraints,
+      getCapabilities: () => ({ dynamicRange: ["standard"] }),
+    } as unknown as MediaStreamTrack;
+
+    expect(getCallCameraHdrConstraints(track)).toBeNull();
+    await expect(applyCallCameraHdrCapture(track)).resolves.toBe(false);
+    expect(applyConstraints).not.toHaveBeenCalled();
   });
 });
 

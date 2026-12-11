@@ -80,6 +80,44 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.79",
+    date: "2026-12-11",
+    title: "対応カメラの実HDR撮影と露出制御を改善",
+    items: [
+      "カメラが実HDRのdynamicRangeを公開している場合だけ、ハードウェアHDR撮影を要求するようにしました。",
+      "実HDR非対応端末では通話を止めず、露出補正とプレビュー補正へ安全にフォールバックします。",
+      "HDR設定の説明を実HDR撮影とHDR風プレビュー補正に分け、実際の対応状況が分かるようにしました。",
+    ],
+    details: [
+      {
+        text: "getCapabilities()でdynamicRange=highを確認できたカメラにだけ、実HDRの制約を適用します。対応可否を偽装せず、ブラウザー・OS・カメラの組み合わせに合わせて動作します。",
+        category: "改善",
+        usage:
+          "通話設定の「HDR撮影（端末対応時）」をオンにします。対応カメラではハードウェアHDR、非対応カメラではフォールバックが使用されます。",
+        platforms: {
+          ipad: "対応カメラ・ブラウザーのみ",
+          iphone: "対応カメラ・ブラウザーのみ",
+          android: "対応カメラ・ブラウザーのみ",
+          desktop: "対応カメラ・ブラウザーのみ",
+        },
+        new: true,
+      },
+      {
+        text: "HDR有効時も露出補正を先に適用し、非対応時にはローカルプレビューの白飛び抑制を継続します。",
+        category: "不具合修正",
+        usage:
+          "露出補正スライダーを左へ動かすほど白飛びを抑えます。実際の送信映像への露出はカメラが対応している場合に適用されます。",
+        platforms: {
+          ipad: "対応カメラのみ",
+          iphone: "対応カメラのみ",
+          android: "対応カメラのみ",
+          desktop: "対応カメラのみ",
+        },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.78",
     date: "2026-12-11",
     title: "通話設定を翻訳キーと多言語リソースへ移行",

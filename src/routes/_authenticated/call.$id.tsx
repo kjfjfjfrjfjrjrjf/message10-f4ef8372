@@ -49,6 +49,7 @@ import {
   mergeCallNetworkStats,
   summarizeCallNetworkStats,
   applyCallCameraExposureCorrection,
+  applyCallCameraHdrCapture,
   getCallCameraPreviewFilter,
   type CallNetworkStats,
 } from "@/lib/call-media";
@@ -149,11 +150,9 @@ async function applyCameraImageSettings(
   exposureCompensation: number,
   hdrStyle: boolean,
 ) {
-  await applyCallCameraExposureCorrection(
-    getLocalCameraTrack(room).mediaStreamTrack,
-    exposureCompensation,
-    hdrStyle,
-  );
+  const track = getLocalCameraTrack(room).mediaStreamTrack;
+  await applyCallCameraExposureCorrection(track, exposureCompensation, hdrStyle);
+  if (hdrStyle) await applyCallCameraHdrCapture(track);
 }
 
 type Peer = { id: string; userId?: string; name: string; stream: MediaStream | null };

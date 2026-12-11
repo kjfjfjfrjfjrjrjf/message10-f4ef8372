@@ -58,6 +58,12 @@ type CallCameraExposureCapabilities = {
   torch?: boolean;
 };
 
+type CallCameraHdrCapabilities = {
+  // dynamicRange is intentionally optional: it is not part of the common
+  // Media Capture API yet and is exposed only by some browser/device stacks.
+  dynamicRange?: readonly string[];
+};
+
 function clampCameraExposure(
   value: number,
   range?: CallCameraExposureCapabilities["exposureCompensation"],
@@ -112,6 +118,33 @@ export function getCallCameraPreviewFilter(exposureCompensation = 0, hdrStyle = 
   );
   const brightness = (1 + exposure * 0.12).toFixed(2);
   return `brightness(${brightness}) contrast(${hdrStyle ? "1.14" : "1"}) saturate(${hdrStyle ? "1.08" : "1"})`;
+}
+
+/**
+ * Return a hardware-HDR request only when the camera explicitly advertises it.
+ * This avoids sending a non-standard constraint to browsers that cannot use it.
+ */
+export function getCallCameraHdrConstraints(track: MediaStreamTrack): MediaTrackConstraints | null {
+  if (typeof track.getCapabilities !== "function") return null;
+  const capabilities = track.getCapabilities() as CallCameraHdrCapabilities;
+  const supportsHighDynamicRange = capabilities.dynamicRange?.some(
+    (range) => range.toLowerCase() === "high",
+  );
+  return supportsHighDynamicRange
+    ? ({ advanced: [{ dynamicRange: "high" }] } as unknown as MediaTrackConstraints)
+    : null;
+}
+
+export async function applyCallCameraHdrCapture(track: MediaStreamTrack): Promise<boolean> {
+  if (!track?.applyConstraints) return false;
+  try {
+    const constraints = getCallCameraHdrConstraints(track);
+    if (!constraints) return false;
+    await track.applyConstraints(constraints);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

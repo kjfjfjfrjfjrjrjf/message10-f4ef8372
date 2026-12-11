@@ -36,9 +36,9 @@ const english: CallTranslations = {
   exposureHint:
     "Move left to reduce clipped highlights from bright lights or windows. Supported cameras only.",
   exposureError: "Could not change exposure correction",
-  hdrStyle: "HDR-style correction",
+  hdrStyle: "HDR capture (device-supported)",
   hdrHint:
-    "Exposure and contrast correction to reduce highlights and reveal shadows. This is not true HDR capture.",
+    "Requests hardware HDR when the camera advertises it. Otherwise, exposure and preview correction are used; this is not true HDR capture.",
   callSettings: "Call settings",
   callSettingsDescription: "Choose the camera, microphone, and speaker used for the call.",
   camera: "Camera",
@@ -60,9 +60,9 @@ const japanese: CallTranslations = {
   exposureCorrection: "露出補正（白飛び抑制）",
   exposureHint: "左へ動かすほど明るい照明や窓の白飛びを抑えます。対応カメラのみ有効です。",
   exposureError: "露出補正を変更できませんでした",
-  hdrStyle: "HDR風補正",
+  hdrStyle: "HDR撮影（端末対応時）",
   hdrHint:
-    "ハイライトを抑え、暗部を見やすくする露出・コントラスト補正です。実際のHDR撮影ではありません。",
+    "カメラが対応している場合は実HDR撮影を要求します。非対応時は露出補正とプレビュー補正へフォールバックします。",
   callSettings: "通話設定",
   callSettingsDescription: "通話で使用するカメラ・マイク・スピーカーを選択します。",
   camera: "カメラ",

@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.79",
       "3.4.78",
       "3.4.77",
       "3.4.76",
@@ -136,9 +137,9 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["改善", "性能・安全性"]),
+      new Set(["改善", "不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("翻訳キー");
+    expect(latest?.items[0]).toContain("実HDR");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(2);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
 
