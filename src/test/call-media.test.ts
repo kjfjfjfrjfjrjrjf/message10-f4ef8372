@@ -5,6 +5,7 @@ import {
   getScreenShareConstraints,
   getCallParticipantPage,
   getNextCameraDevice,
+  getCallMediaErrorMessage,
   replaceCallCameraTrack,
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
@@ -129,6 +130,28 @@ describe("replaceCallCameraTrack", () => {
       replaceCallCameraTrack("rear", vi.fn().mockResolvedValue(stream), vi.fn()),
     ).rejects.toThrow("The selected camera returned no video track");
     expect(audioTrack.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("getCallMediaErrorMessage", () => {
+  it("explains browser permission failures for each capture type", () => {
+    const error = new DOMException("Permission denied", "NotAllowedError");
+
+    expect(getCallMediaErrorMessage(error, "audio")).toContain("マイクの使用がブラウザーで拒否");
+    expect(getCallMediaErrorMessage(error, "video")).toContain("カメラの使用がブラウザーで拒否");
+    expect(getCallMediaErrorMessage(error, "screen")).toContain("画面共有が許可されていない");
+  });
+
+  it("distinguishes missing and busy devices from unsupported constraints", () => {
+    expect(getCallMediaErrorMessage(new DOMException("", "NotFoundError"), "audio")).toContain(
+      "マイク機器が見つかりません",
+    );
+    expect(getCallMediaErrorMessage(new DOMException("", "NotReadableError"), "video")).toContain(
+      "別のアプリが使用中",
+    );
+    expect(
+      getCallMediaErrorMessage(new DOMException("", "OverconstrainedError"), "video"),
+    ).toContain("設定に対応していません");
   });
 });
 

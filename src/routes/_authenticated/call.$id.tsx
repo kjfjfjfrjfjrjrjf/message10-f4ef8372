@@ -37,6 +37,7 @@ import {
   CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
   getNextCameraDevice,
   replaceCallCameraTrack,
+  getCallMediaErrorMessage,
   setCallAudioOutput,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -313,11 +314,7 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error(`Could not switch call ${kind}`, error);
-      toast.error(
-        kind === "videoinput"
-          ? "カメラを切り替えられませんでした"
-          : "マイクを切り替えられませんでした",
-      );
+      toast.error(getCallMediaErrorMessage(error, kind === "videoinput" ? "video" : "audio"));
     }
   }
 
@@ -593,9 +590,10 @@ function CallPage() {
             );
           }
         }
-        const microphoneSetup = room.localParticipant.setMicrophoneEnabled(true).catch(() => {
+        const microphoneSetup = room.localParticipant.setMicrophoneEnabled(true).catch((error) => {
+          console.error("Could not start call microphone", error);
           setMic(false);
-          toast.error("マイクを利用できません。ブラウザーの許可を確認してください");
+          toast.error(getCallMediaErrorMessage(error, "audio"));
         });
         const cameraSetup =
           call.kind === "audio"
@@ -611,9 +609,10 @@ function CallPage() {
                     degradationPreference: CALL_CAMERA_DEGRADATION_PREFERENCE,
                   },
                 )
-                .catch(() => {
+                .catch((error) => {
+                  console.error("Could not start call camera", error);
                   setCam(false);
-                  toast.error("カメラを利用できません。ブラウザーの許可を確認してください");
+                  toast.error(getCallMediaErrorMessage(error, "video"));
                 });
         await Promise.all([microphoneSetup, cameraSetup]);
         updateLocal();
@@ -655,8 +654,9 @@ function CallPage() {
               );
             }
             updateLocal();
-          } catch {
-            toast.error("画面共有を開始できませんでした");
+          } catch (error) {
+            console.error("Could not toggle call screen sharing", error);
+            toast.error(getCallMediaErrorMessage(error, "screen"));
           }
         };
       } catch (error) {
@@ -1069,7 +1069,7 @@ function CallPage() {
           toast.error(
             rollbackFailed
               ? "カメラの切替に失敗しました。通話を再接続してください"
-              : "カメラを切り替えられませんでした",
+              : getCallMediaErrorMessage(error, "video"),
           );
         } finally {
           setCameraSwitching(false);

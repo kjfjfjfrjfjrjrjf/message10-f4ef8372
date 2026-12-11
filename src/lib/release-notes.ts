@@ -80,6 +80,22 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.61",
+    date: "2026-12-11",
+    title: "通話機器のエラーを分かりやすく表示",
+    items: [
+      "カメラ・マイク・画面共有が失敗した理由を記録し、権限や機器の状態に応じた案内を表示します。",
+    ],
+    details: [
+      {
+        text: "通話操作が失敗したとき、ブラウザーの権限拒否、機器が未接続、他アプリによる使用中、設定非対応を区別して案内し、原因調査用のエラーも記録します。",
+        category: "不具合修正",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.60",
     date: "2026-12-11",
     title: "カメラ切替後の映像停止を修正",

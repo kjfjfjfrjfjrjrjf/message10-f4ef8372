@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const toastError = vi.hoisted(() => vi.fn());
 
@@ -9,10 +9,14 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { applySfuDeviceToggle } from "@/lib/call-toggle";
-import { CALL_VIDEO_RESOLUTION } from "@/lib/call-media";
+import { CALL_VIDEO_RESOLUTION, getCallMediaErrorMessage } from "@/lib/call-media";
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe("applySfuDeviceToggle", () => {
@@ -33,8 +37,10 @@ describe("applySfuDeviceToggle", () => {
   });
 
   it("does not update UI state and reports failure when microphone toggling rejects", async () => {
-    const setMicrophoneEnabled = vi.fn().mockRejectedValue(new Error("microphone denied"));
+    const error = new Error("microphone denied");
+    const setMicrophoneEnabled = vi.fn().mockRejectedValue(error);
     const onSuccess = vi.fn();
+    vi.spyOn(console, "error").mockImplementation(() => {});
 
     await applySfuDeviceToggle(
       "audio",
@@ -45,7 +51,7 @@ describe("applySfuDeviceToggle", () => {
 
     expect(setMicrophoneEnabled).toHaveBeenCalledWith(false);
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith("通話デバイスを切り替えられませんでした");
+    expect(toastError).toHaveBeenCalledWith(getCallMediaErrorMessage(error, "audio"));
   });
 
   it("updates UI state after an 8K camera toggle resolves", async () => {
@@ -68,8 +74,10 @@ describe("applySfuDeviceToggle", () => {
   });
 
   it("does not update UI state and reports failure when camera toggling rejects", async () => {
-    const setCameraEnabled = vi.fn().mockRejectedValue(new Error("camera denied"));
+    const error = new Error("camera denied");
+    const setCameraEnabled = vi.fn().mockRejectedValue(error);
     const onSuccess = vi.fn();
+    vi.spyOn(console, "error").mockImplementation(() => {});
 
     await applySfuDeviceToggle(
       "video",
@@ -83,6 +91,6 @@ describe("applySfuDeviceToggle", () => {
       frameRate: { ideal: 30 },
     });
     expect(onSuccess).not.toHaveBeenCalled();
-    expect(toastError).toHaveBeenCalledWith("通話デバイスを切り替えられませんでした");
+    expect(toastError).toHaveBeenCalledWith(getCallMediaErrorMessage(error, "video"));
   });
 });

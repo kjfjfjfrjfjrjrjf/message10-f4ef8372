@@ -1,6 +1,6 @@
 import type { VideoCaptureOptions } from "livekit-client";
 import { toast } from "sonner";
-import { CALL_VIDEO_RESOLUTION } from "@/lib/call-media";
+import { CALL_VIDEO_RESOLUTION, getCallMediaErrorMessage } from "@/lib/call-media";
 
 export async function applySfuDeviceToggle(
   type: "audio" | "video",
@@ -21,7 +21,8 @@ export async function applySfuDeviceToggle(
       });
     }
     onSuccess();
-  } catch {
-    toast.error("通話デバイスを切り替えられませんでした");
+  } catch (error) {
+    console.error(`Could not toggle call ${type}`, error);
+    toast.error(getCallMediaErrorMessage(error, type));
   }
 }

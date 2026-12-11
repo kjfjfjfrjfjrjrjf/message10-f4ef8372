@@ -1,6 +1,7 @@
 import { VideoPresets } from "livekit-client";
 
 export type CallMediaKind = "audio" | "video";
+export type CallMediaErrorKind = CallMediaKind | "screen";
 
 export const CALL_VIDEO_RESOLUTION = {
   width: 2560,
@@ -13,6 +14,35 @@ export const CALL_SCREEN_SHARE_MAX_BITRATE = 4_000_000;
 export const CALL_VIDEO_SIMULCAST_LAYERS = [VideoPresets.h360, VideoPresets.h720];
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
+
+export function getCallMediaErrorMessage(error: unknown, kind: CallMediaErrorKind): string {
+  const label = kind === "audio" ? "マイク" : kind === "video" ? "カメラ" : "画面共有";
+  const errorName =
+    typeof error === "object" && error !== null && "name" in error && typeof error.name === "string"
+      ? error.name
+      : "";
+
+  if (errorName === "NotAllowedError" || errorName === "PermissionDeniedError") {
+    return kind === "screen"
+      ? "画面共有が許可されていないか、選択がキャンセルされました。共有ボタンから画面を選び直し、ブラウザーのサイト設定で許可してください。"
+      : `${label}の使用がブラウザーで拒否されました。アドレスバー左のサイト設定で許可し、ページを再読み込みしてください。`;
+  }
+  if (errorName === "NotFoundError" || errorName === "DevicesNotFoundError") {
+    return `${label}機器が見つかりません。機器を接続してからもう一度お試しください。`;
+  }
+  if (errorName === "NotReadableError" || errorName === "TrackStartError") {
+    return `${label}を開始できません。別のアプリが使用中でないか確認して、もう一度お試しください。`;
+  }
+  if (errorName === "OverconstrainedError" || errorName === "ConstraintNotSatisfiedError") {
+    return `${label}がこの端末の映像・音声設定に対応していません。別の機器を選ぶか、設定を確認してください。`;
+  }
+  if (errorName === "AbortError") {
+    return kind === "screen"
+      ? "画面共有が中断されました。もう一度共有ボタンを押して画面を選択してください。"
+      : `${label}の切替が中断されました。もう一度お試しください。`;
+  }
+  return `${label}を開始できませんでした。通話接続、ブラウザーの権限、機器の接続を確認してもう一度お試しください。`;
+}
 
 type MediaElementWithSinkId = HTMLMediaElement & {
   setSinkId?: (sinkId: string) => Promise<void>;
