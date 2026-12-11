@@ -70,16 +70,16 @@ describe("App version display", () => {
     expect(document.getElementById(historyDetailsId)).not.toBeVisible();
   });
 
-  it("shows the latest call media error guidance", () => {
+  it("shows call media error guidance in the stability update", () => {
     render(<UpdateNotice />);
     fireEvent.click(
       screen.getByRole("button", {
         name: new RegExp(`最新の更新情報 v${LATEST_RELEASE_VERSION}`),
       }),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[0]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[1]!);
 
-    const details = screen.getByLabelText(`v${LATEST_RELEASE_VERSION}の詳細`);
+    const details = screen.getByLabelText("v3.4.70の詳細");
     expect(within(details).getByLabelText("不具合修正")).toBeInTheDocument();
     expect(within(details).getByText(/権限拒否、機器が未接続/)).toBeInTheDocument();
     expect(within(details).queryByText("主な変更点")).not.toBeInTheDocument();

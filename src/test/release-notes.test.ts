@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.71",
       "3.4.70",
       "3.4.61",
       "3.4.60",
@@ -129,11 +130,15 @@ describe("Release notes and device targeting", () => {
     const latest = RELEASE_NOTES[0];
     expect(latest?.details?.length).toBeGreaterThan(0);
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
-      new Set(["不具合修正", "性能・安全性", "改善"]),
+      new Set(["性能・安全性"]),
     );
-    expect(latest?.items[0]).toContain("通知とログイン状態");
-    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(3);
+    expect(latest?.items[0]).toContain("2K");
+    expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(1);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
+
+    const stabilityUpdate = RELEASE_NOTES.find((release) => release.version === "3.4.70");
+    expect(stabilityUpdate?.items[0]).toContain("通知とログイン状態");
+    expect(stabilityUpdate?.details?.filter((detail) => detail.new)).toHaveLength(3);
 
     const cameraSwitchFix = RELEASE_NOTES.find((release) => release.version === "3.4.60");
     expect(cameraSwitchFix?.items[0]).toContain("画面が黒くなる");

@@ -80,6 +80,24 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.71",
+    date: "2026-12-11",
+    title: "2K通話の映像レイヤーを改善",
+    items: [
+      "対応する端末・回線では2K（2560×1440）の高品質レイヤーを選べるようにし、遠距離回線ではLiveKitが状況に応じて補助レイヤーを選択します。",
+    ],
+    details: [
+      {
+        text: "2Kカメラ映像に360p・720p・1080p・2Kのシミュルキャストレイヤーを用意し、受信側の表示サイズと回線状況に合わせて購読します。遅延ゼロや全端末での2K表示は保証しません。",
+        category: "性能・安全性",
+        usage:
+          "通話中に自動で適用されます。LiveKitと端末・ブラウザーが対応する範囲で利用できます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.70",
     date: "2026-12-11",
     title: "メッセージ・通知とLiveKit通話を安定化",

@@ -17,6 +17,7 @@ export const CALL_VIDEO_SIMULCAST_LAYERS = [
   VideoPresets.h360,
   VideoPresets.h720,
   VideoPresets.h1080,
+  VideoPresets.h1440,
 ];
 export const CALL_CAMERA_DEGRADATION_PREFERENCE = "maintain-framerate" as const;
 export const CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE = "maintain-resolution" as const;
@@ -90,7 +91,7 @@ export async function replaceCallCameraTrack(
   }
 }
 
-/** Request 4K30 where supported; browser and device constraints remain best-effort. */
+/** Request 2K30 where supported; browser and device constraints remain best-effort. */
 export function getCallMediaConstraints(kind: CallMediaKind): MediaStreamConstraints {
   return {
     audio: true,
@@ -117,7 +118,7 @@ export function getCameraSwitchConstraints(deviceId: string): MediaStreamConstra
   };
 }
 
-/** Prefer 4K30 display capture where the browser and display support it. */
+/** Prefer 2K30 display capture where the browser and display support it. */
 export function getScreenShareConstraints(): MediaStreamConstraints {
   return {
     video: {
