@@ -125,7 +125,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { language, easyMode } = useUiPreferences();
-  const english = language === "en";
+  // Until a screen has a dedicated resource, every non-Japanese locale uses
+  // the existing English fallback instead of mixing an unknown locale with Japanese.
+  const english = language !== "ja";
   const [chatFocusActive, setChatFocusActiveState] = useState(false);
   const [chatConversationActive, setChatConversationActiveState] = useState(false);
   useEffect(() => {

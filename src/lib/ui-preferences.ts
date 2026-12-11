@@ -1,6 +1,28 @@
 import { useEffect, useState } from "react";
 
-export type UiLanguage = "ja" | "en";
+export const UI_LANGUAGES = [
+  "ja",
+  "en",
+  "es",
+  "fr",
+  "de",
+  "zh-CN",
+  "zh-TW",
+  "ko",
+  "pt",
+  "ru",
+  "ar",
+  "hi",
+  "it",
+  "nl",
+  "tr",
+  "pl",
+  "sv",
+  "id",
+  "th",
+  "vi",
+] as const;
+export type UiLanguage = (typeof UI_LANGUAGES)[number];
 export const UI_PREFERENCES_CHANGE_EVENT = "soratalk:ui-preferences-change";
 const LANGUAGE_KEY = "soratalk-ui-language";
 const EASY_MODE_KEY = "soratalk-easy-mode";
@@ -8,7 +30,9 @@ const EASY_MODE_KEY = "soratalk-easy-mode";
 export function getUiLanguage(): UiLanguage {
   if (typeof window === "undefined") return "ja";
   try {
-    return window.localStorage.getItem(LANGUAGE_KEY) === "en" ? "en" : "ja";
+    const stored = window.localStorage.getItem(LANGUAGE_KEY);
+    if (stored && (UI_LANGUAGES as readonly string[]).includes(stored)) return stored as UiLanguage;
+    return "ja";
   } catch {
     return "ja";
   }

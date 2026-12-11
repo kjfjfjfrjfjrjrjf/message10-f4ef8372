@@ -80,6 +80,32 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.78",
+    date: "2026-12-11",
+    title: "通話設定を翻訳キーと多言語リソースへ移行",
+    items: [
+      "背景ぼかし・露出補正・HDR風補正・通話設定の文言を翻訳キー経由に変更しました。",
+      "日本語・英語・スペイン語・フランス語・ドイツ語・中国語・韓国語・ポルトガル語・ロシア語・アラビア語の通話リソースを追加しました。",
+      "未収録の言語は英語へ安全にフォールバックし、言語リソースを追加するだけで拡張できる構造にしました。",
+    ],
+    details: [
+      {
+        text: "通話画面の新しい設定文言をCallTranslationKeyから取得する方式へ移行しました。",
+        category: "改善",
+        usage: "設定画面で言語を選択すると、通話設定の翻訳リソースが反映されます。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+      {
+        text: "UI言語コードを拡張可能な一覧にし、未翻訳の言語でも英語を表示するフォールバックを追加しました。",
+        category: "性能・安全性",
+        usage: "翻訳がない言語を選択しても、空のラベルやキー名は表示されません。",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.77",
     date: "2026-12-11",
     title: "白飛び抑制の適用と通話設定の表示を改善",

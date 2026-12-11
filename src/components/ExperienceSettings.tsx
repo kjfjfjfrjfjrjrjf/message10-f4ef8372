@@ -1,8 +1,31 @@
-import { useUiPreferences } from "@/lib/ui-preferences";
+import { UI_LANGUAGES, useUiPreferences, type UiLanguage } from "@/lib/ui-preferences";
+
+const LANGUAGE_LABELS: Record<UiLanguage, string> = {
+  ja: "日本語",
+  en: "English",
+  es: "Español",
+  fr: "Français",
+  de: "Deutsch",
+  "zh-CN": "简体中文",
+  "zh-TW": "繁體中文",
+  ko: "한국어",
+  pt: "Português",
+  ru: "Русский",
+  ar: "العربية",
+  hi: "हिन्दी",
+  it: "Italiano",
+  nl: "Nederlands",
+  tr: "Türkçe",
+  pl: "Polski",
+  sv: "Svenska",
+  id: "Bahasa Indonesia",
+  th: "ไทย",
+  vi: "Tiếng Việt",
+};
 
 export function ExperienceSettings() {
   const { language, easyMode, setLanguage, setEasyMode } = useUiPreferences();
-  const english = language === "en";
+  const english = language !== "ja";
 
   return (
     <section className="space-y-5 rounded-3xl bg-card p-6 shadow-soft">
@@ -19,10 +42,17 @@ export function ExperienceSettings() {
             aria-label={english ? "Display language" : "表示言語"}
             className="h-10 min-w-32 rounded-xl border border-input bg-background px-3"
             value={language}
-            onChange={(event) => setLanguage(event.target.value === "en" ? "en" : "ja")}
+            onChange={(event) => {
+              const next = event.target.value;
+              if ((UI_LANGUAGES as readonly string[]).includes(next))
+                setLanguage(next as UiLanguage);
+            }}
           >
-            <option value="ja">日本語</option>
-            <option value="en">English</option>
+            {UI_LANGUAGES.map((code) => (
+              <option key={code} value={code}>
+                {LANGUAGE_LABELS[code]}
+              </option>
+            ))}
           </select>
         </label>
       </div>

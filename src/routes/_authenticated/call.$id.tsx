@@ -72,6 +72,7 @@ import {
 } from "@/components/ui/select";
 import { setChatConversationActive } from "@/lib/chat-layout-preferences";
 import { useUiPreferences } from "@/lib/ui-preferences";
+import { getCallTranslation } from "@/lib/call-i18n";
 
 export const Route = createFileRoute("/_authenticated/call/$id")({
   head: () => ({
@@ -164,7 +165,7 @@ function CallPage() {
   const { id } = Route.useParams();
   const navigate = useNavigate();
   const { language } = useUiPreferences();
-  const english = language === "en";
+  const t = (key: Parameters<typeof getCallTranslation>[1]) => getCallTranslation(language, key);
   const callStageRef = useRef<HTMLDivElement>(null);
   const localRef = useRef<HTMLVideoElement>(null);
   const [local, setLocal] = useState<MediaStream | null>(null);
@@ -240,15 +241,7 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not toggle call background blur", error);
-      toast.error(
-        next
-          ? english
-            ? "Background blur is not available in this browser or device"
-            : "背景ぼかしを開始できません。このブラウザーまたは端末では利用できません"
-          : english
-            ? "Could not disable background blur"
-            : "背景ぼかしを解除できませんでした",
-      );
+      toast.error(next ? t("backgroundBlurStartError") : t("backgroundBlurStopError"));
     }
   }
 
@@ -262,11 +255,7 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not update call background blur strength", error);
-      toast.error(
-        english
-          ? "Could not change background blur strength"
-          : "背景ぼかしの強度を変更できませんでした",
-      );
+      toast.error(t("backgroundBlurStrengthError"));
     }
   }
 
@@ -283,9 +272,7 @@ function CallPage() {
       localPreviewUpdate.current?.();
     } catch (error) {
       console.error("Could not update call camera image settings", error);
-      toast.error(
-        english ? "Could not change exposure correction" : "露出補正を変更できませんでした",
-      );
+      toast.error(t("exposureError"));
     }
   }
 
@@ -1186,27 +1173,11 @@ function CallPage() {
             variant={backgroundBlur ? "default" : "secondary"}
             className="h-11 rounded-full px-4 text-slate-950 dark:text-slate-100 sm:h-10"
             onClick={() => void toggleBackgroundBlur()}
-            aria-label={
-              backgroundBlur
-                ? english
-                  ? "Turn off background blur"
-                  : "背景ぼかしをオフ"
-                : english
-                  ? "Turn on background blur"
-                  : "背景ぼかしをオン"
-            }
-            title={
-              backgroundBlur
-                ? english
-                  ? "Turn off background blur"
-                  : "背景ぼかしをオフ"
-                : english
-                  ? "Turn on background blur"
-                  : "背景ぼかしをオン"
-            }
+            aria-label={backgroundBlur ? t("backgroundBlurOff") : t("backgroundBlurOn")}
+            title={backgroundBlur ? t("backgroundBlurOff") : t("backgroundBlurOn")}
             disabled={!localMediaReady || !cam || screenSharing}
           >
-            {english ? "Background blur" : "背景ぼかし"}
+            {t("backgroundBlur")}
           </Button>
         )}
         {kind === "video" && cameraDevices.length > 1 && (
@@ -1277,22 +1248,20 @@ function CallPage() {
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="max-h-[85dvh] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>通話設定</DialogTitle>
-            <DialogDescription>
-              通話で使用するカメラ・マイク・スピーカーを選択します。
-            </DialogDescription>
+            <DialogTitle>{t("callSettings")}</DialogTitle>
+            <DialogDescription>{t("callSettingsDescription")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             {kind === "video" && (
               <div className="space-y-2">
-                <label className="text-sm font-medium">カメラ</label>
+                <label className="text-sm font-medium">{t("camera")}</label>
                 <Select
                   {...(activeCameraId ? { value: activeCameraId } : {})}
                   onValueChange={(deviceId) => void switchCallDevice("videoinput", deviceId)}
                   disabled={!localMediaReady || cameraDevices.length === 0}
                 >
-                  <SelectTrigger aria-label="カメラ">
-                    <SelectValue placeholder="カメラを選択" />
+                  <SelectTrigger aria-label={t("camera")}>
+                    <SelectValue placeholder={t("selectCamera")} />
                   </SelectTrigger>
                   <SelectContent>
                     {cameraDevices.map((device, index) => (
@@ -1309,7 +1278,7 @@ function CallPage() {
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="call-blur-radius" className="text-sm font-medium">
-                      {english ? "Background blur strength" : "背景ぼかしの強度"}
+                      {t("backgroundBlurStrength")}
                     </label>
                     <span className="text-xs text-muted-foreground">{blurRadius}</span>
                   </div>
@@ -1324,18 +1293,12 @@ function CallPage() {
                     disabled={!localMediaReady || !cam || !backgroundBlur}
                     className="w-full accent-primary"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {english
-                      ? 'Turn on "Background blur" in the call controls first.'
-                      : "先に通話画面の「背景ぼかし」をオンにしてください。"}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t("backgroundBlurHint")}</p>
                 </div>
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="call-exposure" className="text-sm font-medium">
-                      {english
-                        ? "Exposure correction (highlight reduction)"
-                        : "露出補正（白飛び抑制）"}
+                      {t("exposureCorrection")}
                     </label>
                     <span className="text-xs text-muted-foreground">
                       {exposureCompensation.toFixed(2)}
@@ -1354,11 +1317,7 @@ function CallPage() {
                     disabled={!localMediaReady || !cam}
                     className="w-full accent-primary"
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {english
-                      ? "Move left to reduce clipped highlights from bright lights or windows. Supported cameras only."
-                      : "左へ動かすほど明るい照明や窓の白飛びを抑えます。対応カメラのみ有効です。"}
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t("exposureHint")}</p>
                 </div>
                 <label className="flex items-start gap-3 text-sm">
                   <input
@@ -1371,20 +1330,14 @@ function CallPage() {
                     className="mt-0.5 h-4 w-4 accent-primary"
                   />
                   <span>
-                    <span className="font-medium">
-                      {english ? "HDR-style correction" : "HDR風補正"}
-                    </span>
-                    <span className="mt-1 block text-xs text-muted-foreground">
-                      {english
-                        ? "Exposure and contrast correction to reduce highlights and reveal shadows. This is not true HDR capture."
-                        : "ハイライトを抑え、暗部を見やすくする露出・コントラスト補正です。実際のHDR撮影ではありません。"}
-                    </span>
+                    <span className="font-medium">{t("hdrStyle")}</span>
+                    <span className="mt-1 block text-xs text-muted-foreground">{t("hdrHint")}</span>
                   </span>
                 </label>
               </div>
             )}
             <div className="space-y-2">
-              <label className="text-sm font-medium">マイク</label>
+              <label className="text-sm font-medium">{t("microphone")}</label>
               <Select
                 {...(activeMicrophoneId ? { value: activeMicrophoneId } : {})}
                 onValueChange={(deviceId) => void switchCallDevice("audioinput", deviceId)}
@@ -1404,7 +1357,7 @@ function CallPage() {
             </div>
             {audioOutputSupported && (
               <div className="space-y-2">
-                <label className="text-sm font-medium">スピーカー</label>
+                <label className="text-sm font-medium">{t("speaker")}</label>
                 <Select
                   {...(activeSpeakerId ? { value: activeSpeakerId } : {})}
                   onValueChange={(deviceId) => void switchCallSpeaker(deviceId)}
