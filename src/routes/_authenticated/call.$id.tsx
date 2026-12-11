@@ -399,8 +399,19 @@ function CallPage() {
       if (separator < 1) return;
       const userId = participant.identity.slice(0, separator);
       const face = profiles.get(userId);
-      const tracks = participant
+      const publications = participant
         .getTrackPublications()
+        .filter((publication) => !publication.isMuted && publication.track?.mediaStreamTrack);
+      const screenVideo = publications.find(
+        (publication) =>
+          publication.source === Track.Source.ScreenShare && publication.kind === Track.Kind.Video,
+      );
+      // Show only one video track: a screen share wins over the camera.
+      const tracks = publications
+        .filter(
+          (publication) =>
+            publication.kind !== Track.Kind.Video || !screenVideo || publication === screenVideo,
+        )
         .map((publication) => publication.track?.mediaStreamTrack)
         .filter((track): track is MediaStreamTrack => track instanceof MediaStreamTrack);
       setPeers((current) => ({
@@ -419,7 +430,7 @@ function CallPage() {
       const screenTracks: MediaStreamTrack[] = [];
       for (const publication of room.localParticipant.getTrackPublications()) {
         const track = publication.track?.mediaStreamTrack;
-        if (!track) continue;
+        if (!track || publication.isMuted || track.readyState === "ended") continue;
         if (publication.source === Track.Source.ScreenShare && track.kind === "video")
           screenTracks.push(track);
         else cameraTracks.push(track);
@@ -461,6 +472,14 @@ function CallPage() {
       updateRemote(participant),
     );
     room.on(RoomEvent.LocalTrackPublished, updateLocal);
+    room.on(RoomEvent.TrackMuted, (_publication, participant) => {
+      if (participant === room.localParticipant) updateLocal();
+      else updateRemote(participant);
+    });
+    room.on(RoomEvent.TrackUnmuted, (_publication, participant) => {
+      if (participant === room.localParticipant) updateLocal();
+      else updateRemote(participant);
+    });
     room.on(RoomEvent.LocalTrackUnpublished, updateLocal);
     room.on(RoomEvent.Reconnecting, () => {
       setSfuConnected(false);
@@ -1157,7 +1176,7 @@ function CallPage() {
 
   useEffect(() => {
     if (localRef.current) localRef.current.srcObject = screen ?? local;
-  }, [local, screen, cam]);
+  }, [local, screen, cam, screenSharing]);
 
   const list = Object.values(peers);
   const participantPageInfo = getCallParticipantPage(list.length, participantPage);
@@ -1198,6 +1217,8 @@ function CallPage() {
       void applySfuDeviceToggle(type, enabled, room.localParticipant, () => {
         if (type === "audio") setMic(enabled);
         else setCam(enabled);
+        // LiveKit restarts the camera with a new track when it is turned back on.
+        localPreviewUpdate.current?.();
       });
       return;
     }
@@ -1680,6 +1701,8 @@ function Remote({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const hasAudio = (peer.stream?.getAudioTracks().length ?? 0) > 0;
+  const hasVideo = video && (peer.stream?.getVideoTracks().length ?? 0) > 0;
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.srcObject = peer.stream
@@ -1691,15 +1714,13 @@ function Remote({
         ? new MediaStream(peer.stream.getAudioTracks())
         : null;
     }
-  }, [peer.stream]);
+  }, [peer.stream, hasVideo, hasAudio]);
   useEffect(() => {
     if (!audioOutputDeviceId) return;
     void setCallAudioOutput(audioRef.current, audioOutputDeviceId).catch((error) => {
       console.error("Could not apply call audio output", error);
     });
   }, [audioOutputDeviceId, peer.stream]);
-  const hasAudio = (peer.stream?.getAudioTracks().length ?? 0) > 0;
-  const hasVideo = video && (peer.stream?.getVideoTracks().length ?? 0) > 0;
   const statusLabel =
     peer.status === "connecting"
       ? "接続中"
