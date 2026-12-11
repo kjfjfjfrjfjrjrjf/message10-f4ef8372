@@ -5,7 +5,7 @@ import {
   getScreenShareConstraints,
   getCallParticipantPage,
   getNextCameraDevice,
-  switchCallCameraDevice,
+  replaceCallCameraTrack,
   CALL_VIDEO_RESOLUTION,
   CALL_VIDEO_MAX_BITRATE,
   CALL_SCREEN_SHARE_MAX_BITRATE,
@@ -83,37 +83,52 @@ describe("getCallMediaConstraints", () => {
   });
 });
 
-describe("switchCallCameraDevice", () => {
-  it("retries a rejected exact-device switch with a non-exact constraint", async () => {
-    const switchDevice = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+describe("replaceCallCameraTrack", () => {
+  it("requests the selected camera at 2K when supported and replaces the published track", async () => {
+    const track = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const stream = {
+      getVideoTracks: () => [track],
+      getTracks: () => [track],
+    } as MediaStream;
+    const getUserMedia = vi.fn().mockResolvedValue(stream);
+    const replaceTrack = vi.fn().mockResolvedValue(undefined);
 
-    await expect(switchCallCameraDevice("rear", switchDevice)).resolves.toBeUndefined();
-    expect(switchDevice.mock.calls).toEqual([
-      ["rear", true],
-      ["rear", false],
-    ]);
+    await replaceCallCameraTrack("rear", getUserMedia, replaceTrack);
+
+    expect(getUserMedia).toHaveBeenCalledWith(getCameraSwitchConstraints("rear"));
+    expect(replaceTrack).toHaveBeenCalledWith(track);
+    expect(track.stop).not.toHaveBeenCalled();
   });
 
-  it("does not report success when both switch attempts fail", async () => {
-    const switchDevice = vi.fn().mockResolvedValue(false);
+  it("stops a newly captured camera if replacing the published track fails", async () => {
+    const track = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const stream = {
+      getVideoTracks: () => [track],
+      getTracks: () => [track],
+    } as MediaStream;
+    const failure = new Error("replace failed");
 
-    await expect(switchCallCameraDevice("rear", switchDevice)).rejects.toThrow(
-      "The selected camera device could not be activated",
-    );
-    expect(switchDevice).toHaveBeenCalledTimes(2);
+    await expect(
+      replaceCallCameraTrack(
+        "rear",
+        vi.fn().mockResolvedValue(stream),
+        vi.fn().mockRejectedValue(failure),
+      ),
+    ).rejects.toBe(failure);
+    expect(track.stop).toHaveBeenCalledOnce();
   });
 
-  it("retries when the browser throws for an exact-device request", async () => {
-    const switchDevice = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("unsupported exact constraint"))
-      .mockResolvedValueOnce(true);
+  it("stops and rejects a capture that did not provide a video track", async () => {
+    const audioTrack = { stop: vi.fn() } as unknown as MediaStreamTrack;
+    const stream = {
+      getVideoTracks: () => [],
+      getTracks: () => [audioTrack],
+    } as unknown as MediaStream;
 
-    await expect(switchCallCameraDevice("rear", switchDevice)).resolves.toBeUndefined();
-    expect(switchDevice.mock.calls).toEqual([
-      ["rear", true],
-      ["rear", false],
-    ]);
+    await expect(
+      replaceCallCameraTrack("rear", vi.fn().mockResolvedValue(stream), vi.fn()),
+    ).rejects.toThrow("The selected camera returned no video track");
+    expect(audioTrack.stop).toHaveBeenCalledOnce();
   });
 });
 

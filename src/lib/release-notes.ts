@@ -80,6 +80,22 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.60",
+    date: "2026-12-11",
+    title: "カメラ切替後の映像停止を修正",
+    items: [
+      "切替先カメラの能力に合わせた2K優先の映像トラックへ交換し、切替後に画面が黒くなる問題を防ぎます。",
+    ],
+    details: [
+      {
+        text: "カメラ切替時に古い映像トラックを停止してから同じ解像度制約を再適用する処理を避け、2Kを希望値として新しいカメラを取得してから通話トラックを交換します。",
+        category: "不具合修正",
+        platforms: { ipad: "対応", iphone: "対応", android: "対応", desktop: "対応" },
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.59",
     date: "2026-12-10",
     title: "カメラ切替の失敗を修正",

@@ -1,7 +1,14 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { RemoteTrackPublication, Room, RoomEvent, Track, type Participant } from "livekit-client";
+import {
+  LocalVideoTrack,
+  RemoteTrackPublication,
+  Room,
+  RoomEvent,
+  Track,
+  type Participant,
+} from "livekit-client";
 import {
   Maximize2,
   Minimize2,
@@ -29,7 +36,7 @@ import {
   CALL_CAMERA_DEGRADATION_PREFERENCE,
   CALL_SCREEN_SHARE_DEGRADATION_PREFERENCE,
   getNextCameraDevice,
-  switchCallCameraDevice,
+  replaceCallCameraTrack,
   setCallAudioOutput,
   requestCallMedia,
   shouldSubscribeCallTrack,
@@ -81,6 +88,21 @@ const ICE = {
   iceServers: [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }],
   iceCandidatePoolSize: 2,
 };
+
+async function replaceSfuCameraTrack(room: Room, deviceId: string) {
+  const cameraTrack = room.localParticipant
+    .getTrackPublications()
+    .find((publication) => publication.source === Track.Source.Camera)?.track;
+  if (!(cameraTrack instanceof LocalVideoTrack))
+    throw new Error("The call has no published camera track");
+
+  await replaceCallCameraTrack(
+    deviceId,
+    (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+    (track) => cameraTrack.replaceTrack(track, false),
+  );
+}
+
 type Peer = { id: string; userId?: string; name: string; stream: MediaStream | null };
 type Face = { name: string; avatar: string | null };
 type PeerConnectionStatus = "connecting" | "connected" | "reconnecting" | "failed";
@@ -158,9 +180,9 @@ function CallPage() {
         setSpeakerDevices(speakers);
         setAudioOutputSupported(supportsAudioOutput);
         const room = sfuRoom.current;
-        const roomDeviceId = room?.getActiveDevice("videoinput");
         const trackDeviceId = local?.getVideoTracks()[0]?.getSettings().deviceId;
-        const currentDeviceId = roomDeviceId ?? trackDeviceId ?? activeCameraIdRef.current;
+        const roomDeviceId = room?.getActiveDevice("videoinput");
+        const currentDeviceId = trackDeviceId ?? activeCameraIdRef.current ?? roomDeviceId;
         if (currentDeviceId && cameras.some((device) => device.deviceId === currentDeviceId)) {
           activeCameraIdRef.current = currentDeviceId;
           setActiveCameraId(currentDeviceId);
@@ -277,9 +299,7 @@ function CallPage() {
     }
     try {
       if (kind === "videoinput") {
-        await switchCallCameraDevice(deviceId, (id, exact) =>
-          room.switchActiveDevice("videoinput", id, exact),
-        );
+        await replaceSfuCameraTrack(room, deviceId);
       } else {
         const switched = await room.switchActiveDevice(kind, deviceId, true);
         if (!switched) throw new Error(`Could not activate ${kind} device`);
@@ -601,14 +621,12 @@ function CallPage() {
         cameraSwitchControl.current = async () => {
           const device = getNextCameraDevice(
             cameraDevicesRef.current,
-            room.getActiveDevice("videoinput") ?? activeCameraIdRef.current,
+            activeCameraIdRef.current ?? room.getActiveDevice("videoinput"),
           );
           if (!device) return;
           setCameraSwitching(true);
           try {
-            await switchCallCameraDevice(device.deviceId, (id, exact) =>
-              room.switchActiveDevice("videoinput", id, exact),
-            );
+            await replaceSfuCameraTrack(room, device.deviceId);
             activeCameraIdRef.current = device.deviceId;
             setActiveCameraId(device.deviceId);
             updateLocal();

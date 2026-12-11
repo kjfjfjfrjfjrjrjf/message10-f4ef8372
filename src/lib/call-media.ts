@@ -34,20 +34,24 @@ export function getNextCameraDevice<T extends { deviceId: string }>(
   return devices[(activeIndex + 1 + devices.length) % devices.length] ?? null;
 }
 
-export async function switchCallCameraDevice(
+export async function replaceCallCameraTrack(
   deviceId: string,
-  switchDevice: (deviceId: string, exact: boolean) => Promise<boolean>,
+  getUserMedia: (constraints: MediaStreamConstraints) => Promise<MediaStream>,
+  replaceTrack: (track: MediaStreamTrack) => Promise<unknown>,
 ): Promise<void> {
-  let exactError: unknown;
-  try {
-    if (await switchDevice(deviceId, true)) return;
-  } catch (error) {
-    exactError = error;
+  const stream = await getUserMedia(getCameraSwitchConstraints(deviceId));
+  const track = stream.getVideoTracks()[0];
+  if (!track) {
+    stream.getTracks().forEach((streamTrack) => streamTrack.stop());
+    throw new Error("The selected camera returned no video track");
   }
 
-  if (await switchDevice(deviceId, false)) return;
-  if (exactError) throw exactError;
-  throw new Error("The selected camera device could not be activated");
+  try {
+    await replaceTrack(track);
+  } catch (error) {
+    stream.getTracks().forEach((streamTrack) => streamTrack.stop());
+    throw error;
+  }
 }
 
 /** Request 1440p30 where supported; browser and device constraints remain best-effort. */

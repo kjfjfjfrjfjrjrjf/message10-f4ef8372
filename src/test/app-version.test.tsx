@@ -81,7 +81,7 @@ describe("App version display", () => {
 
     const details = screen.getByLabelText(`v${LATEST_RELEASE_VERSION}の詳細`);
     expect(within(details).getByLabelText("不具合修正")).toBeInTheDocument();
-    expect(within(details).getByText(/カメラ切替結果を確認/)).toBeInTheDocument();
+    expect(within(details).getByText(/カメラ切替時に古い映像トラック/)).toBeInTheDocument();
     expect(within(details).queryByText("主な変更点")).not.toBeInTheDocument();
   });
 });
