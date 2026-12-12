@@ -227,7 +227,7 @@ describe("account-isolated signed URL LRU", () => {
     const second = data.signedUrl("chat-images", "me/photo.png", { ...data.CHAT_IMAGE_8K });
     await flush();
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(1);
-    expect(mocks.createSignedUrl).toHaveBeenCalledWith("me/photo.png", 3600, {
+    expect(mocks.createSignedUrl).toHaveBeenCalledWith("me/photo.png", 300, {
       transform: data.CHAT_IMAGE_8K,
     });
     signing.resolve({
@@ -265,7 +265,7 @@ describe("account-isolated signed URL LRU", () => {
     await data.signedUrl("avatars", "photo", base);
     await data.signedUrl("chat-images", "other-photo", base);
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(9);
-    expect(mocks.createSignedUrl.mock.calls[0]).toEqual(["photo", 3600, undefined]);
+    expect(mocks.createSignedUrl.mock.calls[0]).toEqual(["photo", 300, undefined]);
   });
 
   it("snapshots transforms before asynchronous work so caller mutation cannot poison cache keys", async () => {
@@ -273,7 +273,7 @@ describe("account-isolated signed URL LRU", () => {
     const request = data.signedUrl("chat-images", "photo", transform);
     transform.width = 512;
     await request;
-    expect(mocks.createSignedUrl).toHaveBeenCalledWith("photo", 3600, {
+    expect(mocks.createSignedUrl).toHaveBeenCalledWith("photo", 300, {
       transform: data.CHAT_IMAGE_8K,
     });
     await data.signedUrl("chat-images", "photo", data.CHAT_IMAGE_8K);
@@ -282,14 +282,14 @@ describe("account-isolated signed URL LRU", () => {
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(2);
   });
 
-  it("expires at 50 minutes, and cache hits do not extend the lifetime", async () => {
+  it("expires at 4 minutes, and cache hits do not extend the lifetime", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-01-01T00:00:00Z"));
     const first = await data.signedUrl("avatars", "avatar");
-    vi.setSystemTime(new Date("2026-01-01T00:49:59.999Z"));
+    vi.setSystemTime(new Date("2026-01-01T00:03:59.999Z"));
     expect(await data.signedUrl("avatars", "avatar")).toBe(first);
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(1);
-    vi.setSystemTime(new Date("2026-01-01T00:50:00Z"));
+    vi.setSystemTime(new Date("2026-01-01T00:04:00Z"));
     expect(await data.signedUrl("avatars", "avatar")).not.toBe(first);
     expect(mocks.createSignedUrl).toHaveBeenCalledTimes(2);
   });

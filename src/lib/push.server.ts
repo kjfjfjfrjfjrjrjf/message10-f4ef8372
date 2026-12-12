@@ -128,6 +128,29 @@ type DeliveryOutcome =
   { outcome: "sent" } | { outcome: "gone" } | { outcome: "failed"; status: number | null };
 
 /** Sends one payload to one device. Retries once on a network or server error. */
+const PUSH_HOSTS = [
+  "fcm.googleapis.com",
+  "android.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "push.services.mozilla.com",
+  "web.push.apple.com",
+  "notify.windows.com",
+];
+
+/** Only real browser push services may be contacted, so a saved address cannot point the server at other sites. */
+export function isAllowedPushEndpoint(raw: string): boolean {
+  if (/[\\\s]/.test(raw)) return false;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOSTS.some((h) => host === h || host.endsWith("." + h)) || host.endsWith(".push.apple.com");
+}
+
 async function deliverToDevice(opts: {
   sub: Device;
   jwk: string;
@@ -136,6 +159,7 @@ async function deliverToDevice(opts: {
   urgency: "normal" | "high";
 }): Promise<DeliveryOutcome> {
   let lastStatus: number | null = null;
+  if (!isAllowedPushEndpoint(opts.sub.endpoint)) return { outcome: "failed", status: null };
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const { endpoint, headers, body } = await buildPushHTTPRequest({
@@ -150,7 +174,8 @@ async function deliverToDevice(opts: {
           options: { ttl: opts.ttl, urgency: opts.urgency },
         },
       });
-      const res = await fetch(endpoint, { method: "POST", headers, body });
+      if (!isAllowedPushEndpoint(endpoint)) return { outcome: "failed", status: null };
+      const res = await fetch(endpoint, { method: "POST", headers, body, redirect: "manual" });
       if (res.status === 404 || res.status === 410) {
         // The push service says this device is gone. Drop the row so the next send
         // does not repeat the same failure; the app makes a new subscription.

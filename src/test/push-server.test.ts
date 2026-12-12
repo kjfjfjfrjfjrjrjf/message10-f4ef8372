@@ -135,7 +135,7 @@ beforeEach(async () => {
     notification_settings: { data: null, error: null },
     friend_mutes: { data: null, error: null },
     push_subscriptions: {
-      data: [{ id: "sub-1", endpoint: "https://push.test/endpoint", p256dh: "p", auth: "a" }],
+      data: [{ id: "sub-1", endpoint: "https://fcm.googleapis.com/fcm/send/endpoint", p256dh: "p", auth: "a" }],
       error: null,
     },
     push_sent: { data: null, error: null },
@@ -369,8 +369,8 @@ describe("push preference read failures", () => {
   it("retries only the device whose previous delivery failed", async () => {
     queryResults["push_subscriptions"] = {
       data: [
-        { id: "sub-1", endpoint: "https://push.test/one", p256dh: "p", auth: "a" },
-        { id: "sub-2", endpoint: "https://push.test/two", p256dh: "p", auth: "a" },
+        { id: "sub-1", endpoint: "https://fcm.googleapis.com/fcm/send/one", p256dh: "p", auth: "a" },
+        { id: "sub-2", endpoint: "https://fcm.googleapis.com/fcm/send/two", p256dh: "p", auth: "a" },
       ],
       error: null,
     };
@@ -380,7 +380,7 @@ describe("push preference read failures", () => {
       "fetch",
       vi.fn().mockImplementation(async (url: string) => {
         // The first device rejects the request once, then accepts it.
-        if (url === "https://push.test/one" && firstDeviceAttempts++ === 0)
+        if (url === "https://fcm.googleapis.com/fcm/send/one" && firstDeviceAttempts++ === 0)
           return { ok: false, status: 400, text: async () => "bad key" };
         return { ok: true, status: 201 };
       }),
@@ -401,7 +401,7 @@ describe("push preference read failures", () => {
       last_error_status: 400,
     });
 
-    expect(await push.deviceDeliveryHealth("recipient", "https://push.test/endpoint")).toEqual({
+    expect(await push.deviceDeliveryHealth("recipient", "https://fcm.googleapis.com/fcm/send/endpoint")).toEqual({
       failures: 5,
       paused: true,
     });
@@ -427,5 +427,15 @@ describe("push preference read failures", () => {
 
     // The next send must not wait on the missing table again.
     expect(await push.sendPushToUser({ ...options, dedupeKey: "call-event-2" })).toBe(1);
+  });
+});
+
+describe("push endpoint allowlist", () => {
+  it("accepts real push services and rejects lookalike addresses", async () => {
+    const { isAllowedPushEndpoint } = await import("@/lib/push.server");
+    expect(isAllowedPushEndpoint("https://fcm.googleapis.com/fcm/send/x")).toBe(true);
+    expect(isAllowedPushEndpoint("https://web.push.apple.com/abc")).toBe(true);
+    expect(isAllowedPushEndpoint("https://evil.example\\.push.apple.com/x")).toBe(false);
+    expect(isAllowedPushEndpoint("https://evil.example/x")).toBe(false);
   });
 });

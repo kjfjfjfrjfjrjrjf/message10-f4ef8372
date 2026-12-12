@@ -917,6 +917,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: string[]
       }
+      deliver_scheduled_messages_for: {
+        Args: { _sender: string }
+        Returns: string[]
+      }
       edit_chat_message: {
         Args: { _body: string; _id: string; _kind: string }
         Returns: undefined

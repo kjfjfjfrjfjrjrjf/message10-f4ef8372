@@ -67,7 +67,7 @@ export async function getProfiles(ids: string[]): Promise<Profile[]> {
 const urlCache = new Map<string, { url: string; exp: number }>();
 const urlRequests = new Map<string, Promise<string | null>>();
 const URL_CACHE_LIMIT = 100;
-const URL_CACHE_TTL = 50 * 60 * 1000;
+const URL_CACHE_TTL = 4 * 60 * 1000;
 let urlCacheUserId: string | null = null;
 let urlCacheGeneration = 0;
 let urlAuthEvents = 0;
@@ -149,7 +149,7 @@ export async function signedUrl(
   const request = (async () => {
     const { data } = await supabase.storage
       .from(bucket)
-      .createSignedUrl(path, 3600, options ? { transform: options } : undefined);
+      .createSignedUrl(path, 300, options ? { transform: options } : undefined);
     // Never hand a URL from a previous identity back to a mounted component or restore its cache.
     if (generation !== urlCacheGeneration || !data?.signedUrl) return null;
     if (urlCache.size >= URL_CACHE_LIMIT) {
