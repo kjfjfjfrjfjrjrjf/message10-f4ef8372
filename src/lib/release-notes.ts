@@ -80,6 +80,27 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.90",
+    date: "2026-12-12",
+    title: "チャット動画の表示サイズを修正",
+    items: [
+      "チャットに添付した動画が元動画の大きさに引っ張られて巨大表示される問題を修正しました。",
+      "動画をチャットバブルの幅と高さの範囲内に収め、縦横比を維持して表示するようにしました。",
+    ],
+    details: [
+      {
+        text: "添付動画にチャット幅の上限と高さの上限を適用し、画面外へはみ出さないようにしました。",
+        category: "不具合修正",
+        new: true,
+      },
+      {
+        text: "動画の縦横比を維持したまま、チャット内で見やすいサイズに収めます。",
+        category: "改善",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.89",
     date: "2026-12-12",
     title: "塗りつぶし雲マークへ統一",

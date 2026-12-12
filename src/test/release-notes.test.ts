@@ -44,6 +44,7 @@ describe("Release notes and device targeting", () => {
 
   it("retains the complete original release history", () => {
     expect(RELEASE_NOTES.map((release) => release.version)).toEqual([
+      "3.4.90",
       "3.4.89",
       "3.4.88",
       "3.4.87",
@@ -147,7 +148,7 @@ describe("Release notes and device targeting", () => {
     expect(new Set(latest?.details?.map((detail) => detail.category))).toEqual(
       new Set(["改善", "不具合修正"]),
     );
-    expect(latest?.items[0]).toContain("青空");
+    expect(latest?.items[0]).toContain("動画");
     expect(latest?.details?.filter((detail) => detail.new)).toHaveLength(2);
     expect(latest?.details?.filter((detail) => detail.important)).toHaveLength(0);
 
