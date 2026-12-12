@@ -1890,7 +1890,7 @@ function Attachment({
           controls
           playsInline
           onError={() => setBroken(true)}
-          className="block max-h-72 max-w-full rounded-2xl object-contain"
+          className="block max-h-72 max-w-full rounded-2xl object-contain sm:max-h-[240px] sm:max-w-[360px]"
         />
       </AttachmentActions>
     );

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   CHAT_PHOTO_MAX_DIMENSION,
   CHAT_PHOTO_QUALITY,
@@ -17,6 +18,18 @@ afterEach(() => {
 });
 
 describe("attachment rules", () => {
+  it("constrains rendered video attachments in direct and group chats", () => {
+    const directChat = readFileSync("src/routes/_authenticated/chats.tsx", "utf8");
+    const groupChat = readFileSync("src/components/GroupChat.tsx", "utf8");
+
+    expect(directChat).toContain(
+      "className=\"block max-h-72 max-w-full rounded-2xl object-contain sm:max-h-[240px] sm:max-w-[360px]\"",
+    );
+    expect(groupChat).toContain(
+      "className=\"block max-h-72 max-w-full rounded-2xl object-contain sm:max-h-[240px] sm:max-w-[360px]\"",
+    );
+  });
+
   it("stores photo quality separately per account and defaults to high quality", () => {
     expect(getChatPhotoPreset("user-a")).toBe("high-quality");
     expect(getChatPhotoOptions("user-a")).toEqual({ maxDimension: 7680, quality: 0.9 });
