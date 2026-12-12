@@ -80,6 +80,27 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.87",
+    date: "2026-12-12",
+    title: "アイコンとロゴの青色を濃く統一",
+    items: [
+      "提供されたアイコンを基準に、PWA・favicon・ホーム画面・通知アイコンの青空を濃い青の同じデザインへ統一しました。",
+      "画面内の横長ロゴも同じ濃い青のブランドカラーへ調整しました。",
+    ],
+    details: [
+      {
+        text: "小さい表示でも背景と白い雲が見分けやすいよう、青色のコントラストを高めました。",
+        category: "改善",
+        new: true,
+      },
+      {
+        text: "PNG・ICO・Apple Touch Iconを同じ濃色アイコンから再生成し、既存の参照先を維持しました。",
+        category: "不具合修正",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.86",
     date: "2026-12-12",
     title: "そらトークのロゴとアプリアイコンを統一",
