@@ -195,7 +195,9 @@ export function createChatExportBlob(
   messages: readonly ChatExportMessage[],
   participants: ChatExportParticipants,
 ): Blob {
-  return new Blob(["\uFEFF", exportChatHistory(messages, participants)], {
+  const utf8Bom = new Uint8Array([0xef, 0xbb, 0xbf]);
+  const csvBytes = new TextEncoder().encode(exportChatHistory(messages, participants));
+  return new Blob([utf8Bom, csvBytes], {
     type: "text/csv;charset=utf-8",
   });
 }

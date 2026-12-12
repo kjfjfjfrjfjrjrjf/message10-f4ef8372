@@ -195,7 +195,10 @@ describe("sanitizeChatExportFilename", () => {
 
 describe("createChatExportBlob", () => {
   it("creates a browser-saveable UTF-8 CSV Blob with a BOM", async () => {
-    const blob = createChatExportBlob([message()], participantMap);
+    const messages = [
+      message({ body: "日本語と絵文字😀", file_name: "旅行写真🌅.jpg", image_path: "private" }),
+    ];
+    const blob = createChatExportBlob(messages, participantMap);
     expect(blob.type).toBe("text/csv;charset=utf-8");
     const bytes = await new Promise<Uint8Array>((resolve, reject) => {
       const reader = new FileReader();
@@ -205,7 +208,7 @@ describe("createChatExportBlob", () => {
     });
     expect(Array.from(bytes.slice(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
     expect(new TextDecoder().decode(bytes.slice(3))).toBe(
-      exportChatHistory([message()], participantMap),
+      exportChatHistory(messages, participantMap),
     );
     expect(blob.size).toBe(bytes.length);
   });
