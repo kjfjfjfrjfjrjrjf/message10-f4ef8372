@@ -80,6 +80,48 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.89",
+    date: "2026-12-12",
+    title: "塗りつぶし雲マークへ統一",
+    items: [
+      "指定された水色の四角背景と白い塗りつぶし雲を、青空のfavicon・PWA・ホーム画面・通知アイコンへ統一しました。",
+      "横長ロゴの雲部分も同じ塗りつぶし雲マークへ変更しました。",
+    ],
+    details: [
+      {
+        text: "輪郭雲と塗りつぶし雲が混在していた表示を、指定アイコンのマークに統一しました。",
+        category: "不具合修正",
+        new: true,
+      },
+      {
+        text: "PNG・ICO・Apple Touch Iconを同じ塗りつぶし雲アイコンから再生成しました。",
+        category: "改善",
+        new: true,
+      },
+    ],
+  },
+  {
+    version: "3.4.88",
+    date: "2026-12-12",
+    title: "ロゴと全アイコンの雲マークを統一",
+    items: [
+      "横長ロゴにある輪郭の雲マークを抽出し、PWA・favicon・ホーム画面・通知アイコンにも同じマークを適用しました。",
+      "濃い青の背景でもロゴと同じ輪郭が見えるよう、アイコンの雲を塗りつぶしから輪郭表示へ変更しました。",
+    ],
+    details: [
+      {
+        text: "画面内ロゴと各種アイコンで雲の形が異なっていた問題を修正しました。",
+        category: "不具合修正",
+        new: true,
+      },
+      {
+        text: "favicon・ICO・Apple Touch Iconを同じ輪郭雲マークから再生成しました。",
+        category: "改善",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.87",
     date: "2026-12-12",
     title: "アイコンとロゴの青色を濃く統一",
