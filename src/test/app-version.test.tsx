@@ -77,7 +77,7 @@ describe("App version display", () => {
         name: new RegExp(`最新の更新情報 v${LATEST_RELEASE_VERSION}`),
       }),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[12]!);
+    fireEvent.click(screen.getAllByRole("button", { name: "詳しく見る" })[13]!);
 
     const details = screen.getByLabelText("v3.4.70の詳細");
     expect(within(details).getByLabelText("不具合修正")).toBeInTheDocument();

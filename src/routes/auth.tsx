@@ -1,7 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable/index";
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp
 import { useResumeSession } from "@/hooks/use-resume-session";
 import { authEmailErrorMessage, isAuthEmailRateLimited } from "@/lib/auth-email";
 import { useAppI18n } from "@/lib/app-i18n";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: (
@@ -176,8 +176,8 @@ function AuthPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-sky p-4">
       <div className="w-full max-w-md rounded-3xl bg-card p-8 shadow-soft">
-        <div className="mb-6 flex items-center justify-center gap-2 text-2xl font-extrabold text-primary">
-          <Cloud /> そらトーク
+        <div className="mb-6 flex items-center justify-center">
+          <BrandLogo className="w-56" />
         </div>
         {reason && (
           <p

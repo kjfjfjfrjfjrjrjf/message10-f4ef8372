@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyEvent } from "@/lib/notify.functions";
 import { isFriendCode } from "@/lib/friend-add";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Route = createFileRoute("/add/$code")({
   head: () => ({
@@ -128,8 +128,8 @@ function AddFriendPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-sky p-4">
       <div className="w-full max-w-md rounded-3xl bg-card p-8 text-center shadow-soft">
-        <div className="mb-5 flex items-center justify-center gap-2 text-xl font-extrabold text-primary">
-          <Cloud /> そらトーク
+        <div className="mb-5 flex items-center justify-center">
+          <BrandLogo className="w-52" />
         </div>
         {content}
       </div>

@@ -1,11 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Cloud } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
@@ -84,8 +84,8 @@ function ResetPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-sky p-4">
       <div className="w-full max-w-md rounded-3xl bg-card p-8 shadow-soft">
-        <div className="mb-6 flex items-center justify-center gap-2 text-2xl font-extrabold text-primary">
-          <Cloud /> そらトーク
+        <div className="mb-6 flex items-center justify-center">
+          <BrandLogo className="w-56" />
         </div>
         <h1 className="mb-4 text-center text-lg font-bold">新しいパスワードを設定</h1>
         {linkState === "checking" ? (

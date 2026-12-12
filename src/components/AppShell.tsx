@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useRouteContext } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MessageCircle, Users, Cloud, Paperclip, Radio, Settings } from "lucide-react";
+import { MessageCircle, Users, Paperclip, Radio, Settings } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   getFriends,
@@ -64,6 +64,7 @@ import {
 } from "@/lib/device-unread";
 import { useUiPreferences } from "@/lib/ui-preferences";
 import { useAppI18n } from "@/lib/app-i18n";
+import { BrandLogo } from "@/components/BrandLogo";
 
 function ring(): () => void {
   try {
@@ -990,12 +991,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         className={`z-10 shrink-0 border-b bg-card/80 backdrop-blur kb:hidden ${chatConversationActive || chatFocusActive ? "hidden" : ""}`}
       >
         <div className="mx-auto flex max-w-screen-2xl items-center px-4 py-2">
-          <Link
-            to="/chats"
-            search={{}}
-            className="flex items-center gap-2 text-lg font-extrabold text-primary"
-          >
-            <Cloud className="h-6 w-6" /> そらトーク
+          <Link to="/chats" search={{}} className="flex items-center">
+            <BrandLogo className="w-32" />
           </Link>
           <div className="ml-auto">
             <UpdateNotice />

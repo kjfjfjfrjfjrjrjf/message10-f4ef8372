@@ -80,22 +80,37 @@ export function getReleaseDetails(release: ReleaseNote): ReleaseDetail[] {
 /** Add every new release at the top with a new version number. */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    version: "3.4.86",
+    date: "2026-12-12",
+    title: "そらトークのロゴとアプリアイコンを統一",
+    items: [
+      "提供された青い雲の輪郭とワードマークを、ログイン・公開画面・再設定・友だち追加・アプリヘッダーへ適用し、青空のアイコンと統一しました。",
+      "favicon、ホーム画面、PWA、通知で使うアイコンを同じ雲の輪郭デザインから再生成しました。",
+    ],
+    details: [
+      {
+        text: "共通のロゴ画像を使い、画面ごとの雲アイコンと文字ロゴの見た目のずれをなくしました。",
+        category: "改善",
+        new: true,
+      },
+      {
+        text: "512px PNGを元に、favicon・ICO・Apple Touch Iconを再生成し、既存のPWAと通知参照先を維持しました。",
+        category: "不具合修正",
+        new: true,
+      },
+    ],
+  },
+  {
     version: "3.4.83",
     date: "2026-12-11",
     title: "アプリアイコンの青空を濃く調整",
     items: [
       "ホーム画面、ブラウザータブ、PWA通知で使うアイコンの青空を濃くし、白い雲とのコントラストを高めました。",
-      "favicon、ホーム画面アイコン、512pxアイコンの色と形を統一しました。",
     ],
     details: [
       {
-        text: "青空部分だけを調整し、白い雲の形と明るさは維持しました。",
+        text: "青空部分の色を調整し、小さい表示でもアイコンが見分けやすいようにしました。",
         category: "改善",
-        new: true,
-      },
-      {
-        text: "PNG・ICOの各サイズを同じ元画像から再生成し、表示先ごとの色ずれを抑えました。",
-        category: "不具合修正",
         new: true,
       },
     ],

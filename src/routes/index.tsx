@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Cloud, KeyRound, MessageCircle, Video } from "lucide-react";
+import { KeyRound, MessageCircle, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useResumeSession } from "@/hooks/use-resume-session";
+import { BrandLogo } from "@/components/BrandLogo";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -42,12 +43,9 @@ function Index() {
   return (
     <div className="min-h-screen bg-sky px-6">
       <div className="mx-auto flex max-w-4xl flex-col items-center py-24 text-center">
-        <div className="mb-6 flex h-20 w-20 items-center justify-center rounded-3xl bg-primary text-primary-foreground shadow-soft">
-          <Cloud className="h-10 w-10" />
+        <div className="mb-6 flex items-center justify-center">
+          <BrandLogo className="w-72 max-w-full" />
         </div>
-        <h1 className="text-5xl font-extrabold tracking-tight text-foreground md:text-6xl">
-          そらトーク
-        </h1>
         <p className="mt-4 max-w-md text-lg text-muted-foreground">
           空のようにひろく、かるく。フレンドとつながるメッセージ＆通話アプリ。
         </p>
